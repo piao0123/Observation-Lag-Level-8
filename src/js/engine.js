@@ -2787,15 +2787,6 @@ window.addEventListener('keydown', e => {
             }
         }
     }
-    // L7/L8 防毒面具状态切换（2026-11-09，Record 017 扩展到 L7）：按 G 在默认 / 防毒面具状态间切换（只在 L7/L8 生效）
-    if (e.code === 'KeyG') {
-        if (typeof getCurrentLevelId === 'function' && (getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test')) {
-            const next = (typeof player !== 'undefined' && player.modelVariant === 'gasmask') ? 'default' : 'gasmask';
-            setPlayerModelVariant(next);
-            if (typeof addLog === 'function') addLog(next === 'gasmask' ? '😷 已切换至防毒面具状态' : '已切换回默认状态');
-        }
-    }
-
     keys[e.code] = true; keys[e.key.toLowerCase()] = true;
 });
 
@@ -3126,7 +3117,9 @@ const LOG_TRANSLATION_MAP = {
     // 2026-11-11 V23：特殊敌人翡翠盲区误入（原 5072 行共用“暗幕干扰区”文案）与陷阱击杀分类型
     "⚠️ 误入特殊敌人翡翠盲区！便携式盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！": "⚠️ Entered special operative's emerald blind zone! Portable blind generator disrupted, blind zone forcibly collapsed!",
     "特殊敌人已被陷阱消灭": "Special operative eliminated by decoy trap",
-    "西装特工已被陷阱消灭": "Suited agent eliminated by decoy trap"
+    "西装特工已被陷阱消灭": "Suited agent eliminated by decoy trap",
+    "😷 已自动佩戴防毒面具": "😷 Gas mask auto-equipped",
+    "已自动摘下防毒面具": "Gas mask auto-removed"
 };
 
 function translateLogMessage(msg) {
@@ -4666,6 +4659,7 @@ function resetGame() {
         const banner = document.getElementById('alarm-banner');
         if (banner) banner.style.display = 'none';
         player.hp = 100; player.shield = 100; player.shieldActive = true; player.lastHitTimer = 0;
+        player.modelVariant = 'default';
         player.pendingBlindDamage = 0; player.pendingBlindShieldDamage = 0; window.__wasInEnemyBlindZone = false; // V8：重开时清掉盲区累积伤害
         
         blindActive = false; blindEnergy = MAX_BLIND_ENERGY; blindZone = null;
@@ -4774,10 +4768,22 @@ function update() {
             }
         });
 
-        // Level 8 专属：更衣消毒缓冲区喷雾时序与机械转轮气密防爆门联动系统（按通道参数化状态机）
-        // (严格仅在 level7_test 执行，隔离其他关卡；无全局状态，每条通道独立实例化与推导几何)
-        if (currentLevelId === 'level7_test') {
+        // Level 7/8 专属：更衣消毒缓冲区喷雾时序、防毒面具更衣区自动穿脱与机械转轮气密防爆门联动系统（按通道参数化状态机）
+        // (严格仅在 level7_lab / level7_test 执行，隔离其他关卡；无全局状态，每条通道独立实例化与推导几何)
+        if (currentLevelId === 'level7_lab' || currentLevelId === 'level7_test') {
             const corridors = props.filter(p => p && p.type === 'buffer_corridor_system');
+            const pointInPoly2D = (px, py, poly) => {
+                let inside = false;
+                for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                    const xi = poly[i].x, yi = poly[i].y;
+                    const xj = poly[j].x, yj = poly[j].y;
+                    const intersect = ((yi > py) !== (yj > py)) &&
+                        (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-9) + xi);
+                    if (intersect) inside = !inside;
+                }
+                return inside;
+            };
+            let inAnyCorridorFloor = false;
             corridors.forEach(corridor => {
                 const door1 = corridor.door1Id ? props.find(p => p.id === corridor.door1Id) : props.find(p => p.id === 'airtight_door_1');
                 const door2 = corridor.door2Id ? props.find(p => p.id === corridor.door2Id) : props.find(p => p.id === 'airtight_door_2');
@@ -4817,6 +4823,7 @@ function update() {
                 if (corridor.airStatus === undefined) corridor.airStatus = 'waiting';
                 if (corridor.liquidStatus === undefined) corridor.liquidStatus = 'waiting';
                 if (corridor.lastApproachSide === undefined) corridor.lastApproachSide = null;
+                if (corridor.playerWasInDressing === undefined) corridor.playerWasInDressing = false;
                 if (door1.openProgress === undefined) door1.openProgress = 0;
                 if (door2.openProgress === undefined) door2.openProgress = 0;
 
@@ -4863,6 +4870,39 @@ function update() {
                 const exitMargin = 26;
                 const inDeconInterior = inCorridorTube && (s >= sDoor1 + enterMargin) && (s <= sDoor2 - enterMargin);
                 const distFromCorridor = Math.hypot(player.x - corridor.cx, player.y - corridor.cy);
+
+                // 0. 更衣区自动佩戴 / 摘下防毒面具（沿用通道更衣区分界与来向，进出各只记一笔日志）
+                const xLocal = s - halfL;
+                const yLocal = w;
+                const splitX = (typeof corridor.deconSplitS === 'number') ? (corridor.deconSplitS - halfL) : 0;
+                const splitS = splitX + halfL;
+                const inCorridorFloor = (Array.isArray(corridor.floorClipLocal) && corridor.floorClipLocal.length >= 3)
+                    ? pointInPoly2D(xLocal, yLocal, corridor.floorClipLocal)
+                    : (s >= 0 && s <= len && Math.abs(w) <= halfW);
+                if (inCorridorFloor) inAnyCorridorFloor = true;
+                const inDressingZone = inCorridorFloor && (s < Math.min(sDoor1, splitS) - 2);
+
+                if (inDressingZone && !corridor.playerWasInDressing) {
+                    const fromWestSide =
+                        (corridor.stage === 'done' && corridor.direction === 'inbound') ||
+                        ((corridor.stage === 'phase1' || corridor.stage === 'phase2') && corridor.direction === 'inbound') ||
+                        (corridor.stage === 'idle' && corridor.lastApproachSide === 'outer' && player.modelVariant === 'gasmask');
+                    const fromCentralSide =
+                        (corridor.stage === 'idle' && (corridor.lastApproachSide === 'inner' || corridor.lastApproachSide === null || player.modelVariant !== 'gasmask'));
+
+                    if (fromWestSide) {
+                        if (player.modelVariant !== 'default') {
+                            setPlayerModelVariant('default');
+                            if (typeof addLog === 'function') addLog('已自动摘下防毒面具');
+                        }
+                    } else if (fromCentralSide) {
+                        if (player.modelVariant !== 'gasmask') {
+                            setPlayerModelVariant('gasmask');
+                            if (typeof addLog === 'function') addLog('😷 已自动佩戴防毒面具');
+                        }
+                    }
+                }
+                corridor.playerWasInDressing = inDressingZone;
 
                 // 1. 待机阶段：记录玩家处于内侧还是外侧（外门从外面靠近即自动解锁开启，无需“出去过一次”）
                 if (corridor.stage === 'idle') {
@@ -5025,6 +5065,23 @@ function update() {
                 updateAirtightDoor(door1, 95);
                 updateAirtightDoor(door2, 120);
             });
+
+            // 兜底：只要离开左侧房间且不在任一缓冲通道内（如进更衣区后马上折返中室，或瞬移离开左侧房间），自动解除佩戴状态
+            if (!inAnyCorridorFloor && player.modelVariant === 'gasmask') {
+                const westRoomPoly = [
+                    { x: 150, y: 1200 },
+                    { x: 1055, y: 490 },
+                    { x: 1110, y: 860 },
+                    { x: 1132, y: 980 },
+                    { x: 1271, y: 1775 },
+                    { x: 1292, y: 1895 },
+                    { x: 1304, y: 1960 }
+                ];
+                if (!pointInPoly2D(player.x, player.y, westRoomPoly)) {
+                    setPlayerModelVariant('default');
+                    if (typeof addLog === 'function') addLog('已自动摘下防毒面具');
+                }
+            }
         }
 
     }

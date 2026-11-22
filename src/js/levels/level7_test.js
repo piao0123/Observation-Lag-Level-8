@@ -2680,6 +2680,311 @@ function drawAutopsySupineCerberus(ctx, cx, cy, angle) {
     ctx.restore();
 }
 
+function drawAutopsySupineDemon(ctx, cx, cy, angle) {
+    // 参考 drawQuadPodDemonFull 改平躺解剖尸体姿态：按 68px 三头犬尸体比例（跨度 83.5 * 0.78 ≈ 65.1px），颜色调暗、去发光
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.scale(0.69, 0.78);
+
+    // 1) 尸体贴槽柔和接触影
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 19, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2) 收拢暗化双翼（平铺贴槽）
+    [-1, 1].forEach(side => {
+        const wGrad = ctx.createLinearGradient(side * 4, -38, side * 20, 34);
+        wGrad.addColorStop(0, '#2a0606');
+        wGrad.addColorStop(0.55, '#190303');
+        wGrad.addColorStop(1, '#0e0202');
+        ctx.fillStyle = wGrad;
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.moveTo(side * 5, -18);
+        ctx.quadraticCurveTo(side * 20.5, -39, side * 19.5, -12);
+        ctx.quadraticCurveTo(side * 18.5, 14, side * 14, 34);
+        ctx.quadraticCurveTo(side * 9, 18, side * 5, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#7c2d12';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(side * 5, -16); ctx.lineTo(side * 18.5, -33);
+        ctx.moveTo(side * 5, -10); ctx.lineTo(side * 18.5, -8);
+        ctx.moveTo(side * 6, 0); ctx.lineTo(side * 14.5, 25);
+        ctx.stroke();
+
+        ctx.fillStyle = '#9a3412';
+        ctx.beginPath();
+        ctx.arc(side * 16.8, -39, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // 3) 尾棘与四肢（去发光，爪尖暗化骨色）
+    ctx.strokeStyle = '#450a0a';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -18);
+    ctx.quadraticCurveTo(-5, -32, 2, -41);
+    ctx.stroke();
+    ctx.fillStyle = '#7c2d12';
+    ctx.beginPath();
+    ctx.moveTo(2, -41); ctx.lineTo(-1.5, -46); ctx.lineTo(5.2, -44);
+    ctx.closePath();
+    ctx.fill();
+
+    [
+        { x: -9.5, y: -21, r: 4.8, cx: -12, cy: -30 },
+        { x: 9.5, y: -21, r: 4.8, cx: 12, cy: -30 },
+        { x: -11.5, y: 14, r: 5.4, cx: -14, cy: 25 },
+        { x: 11.5, y: 14, r: 5.4, cx: 14, cy: 25 }
+    ].forEach(limb => {
+        ctx.fillStyle = '#120202';
+        ctx.strokeStyle = '#5c1414';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(limb.x, limb.y, limb.r * 0.9, limb.r * 1.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1f0404';
+        ctx.beginPath();
+        ctx.arc(limb.cx, limb.cy, limb.r * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#78716c';
+        ctx.lineWidth = 1.0;
+        const dirY = limb.cy > 0 ? 1 : -1;
+        ctx.beginPath();
+        ctx.moveTo(limb.cx - 1.6, limb.cy + dirY * 2);
+        ctx.lineTo(limb.cx - 2.3, limb.cy + dirY * 7);
+        ctx.moveTo(limb.cx + 1.6, limb.cy + dirY * 2);
+        ctx.lineTo(limb.cx + 2.3, limb.cy + dirY * 7);
+        ctx.stroke();
+    });
+
+    // 4) 躯干与法医开胸解剖切口（暗化核心腔 + 肋骨剖面）
+    const torsoGrad = ctx.createLinearGradient(-12, -22, 12, 18);
+    torsoGrad.addColorStop(0, '#090101');
+    torsoGrad.addColorStop(0.5, '#200505');
+    torsoGrad.addColorStop(1, '#100202');
+    ctx.fillStyle = torsoGrad;
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 13.0, 21.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 胸腔解剖剖口
+    ctx.fillStyle = '#2c080b';
+    ctx.beginPath();
+    ctx.ellipse(0, 1.5, 6.2, 12.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    ctx.fillStyle = '#450a0a';
+    ctx.beginPath();
+    ctx.ellipse(0, 1.5, 4.2, 9.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 熄灭的核心残窝
+    ctx.fillStyle = '#7c2d12';
+    ctx.beginPath();
+    ctx.ellipse(0, 3, 2.4, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 暴露肋骨与胸骨切线
+    ctx.strokeStyle = '#78716c';
+    ctx.lineWidth = 0.75;
+    [-6.5, -2.0, 2.5, 7.0].forEach(ry => {
+        ctx.beginPath();
+        ctx.moveTo(-7.2, ry);
+        ctx.quadraticCurveTo(-4.2, ry + 1.5, -1.5, ry + 0.8);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(7.2, ry);
+        ctx.quadraticCurveTo(4.2, ry + 1.5, 1.5, ry + 0.8);
+        ctx.stroke();
+    });
+    ctx.strokeStyle = '#a8a29e';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(0, -9.5);
+    ctx.lineTo(0, 12);
+    ctx.stroke();
+
+    // 5) 头颅、双角、熄灭眼窝、獠牙血口
+    ctx.fillStyle = '#080101';
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 23.5, 10.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    [-1, 1].forEach(side => {
+        ctx.strokeStyle = '#7c2d12';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(side * 5.8, 19.5);
+        ctx.quadraticCurveTo(side * 20, 12, side * 17.5, -2);
+        ctx.stroke();
+        ctx.fillStyle = '#450a0a';
+        ctx.beginPath();
+        ctx.arc(side * 17.5, -2, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // 熄灭暗红双目
+    ctx.fillStyle = '#450a0a';
+    ctx.fillRect(-5.2, 24.5, 3.4, 2.2);
+    ctx.fillRect(1.8, 24.5, 3.4, 2.2);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(-4.1, 25.0, 1.2, 1.1);
+    ctx.fillRect(2.9, 25.0, 1.2, 1.1);
+
+    // 暗血口与骨白獠牙
+    ctx.fillStyle = '#450a0a';
+    ctx.beginPath();
+    ctx.moveTo(-4.5, 29.8); ctx.lineTo(0, 37.5); ctx.lineTo(4.5, 29.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#d6d3d1';
+    ctx.beginPath();
+    ctx.moveTo(-3.4, 29.8); ctx.lineTo(-2.1, 33.2); ctx.lineTo(-0.9, 29.8);
+    ctx.moveTo(0.9, 29.8); ctx.lineTo(2.1, 33.2); ctx.lineTo(3.4, 29.8);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+function drawAutopsyDriedBloodSlot(ctx) {
+    // 第三解剖台：无尸体，解剖槽内暗红褐色干涸血迹、边缘干裂、几处血泊与拖痕、沿尸体轮廓留一圈血印
+    ctx.save();
+
+    // 1) 沿尸体轮廓留一圈血印（头枕端头颅轮廓 + 躯干肩背外圈血晕 + 四肢/尾端轮廓印痕）
+    ctx.save();
+    ctx.strokeStyle = 'rgba(69, 10, 10, 0.88)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.ellipse(-18, 0, 23.5, 11.8, 0.03, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(92, 20, 20, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(-18, 0, 25.2, 13.0, 0.03, 0, Math.PI * 2);
+    ctx.stroke();
+    // 头部轮廓血印（贴近西端头枕）
+    ctx.strokeStyle = 'rgba(69, 10, 10, 0.85)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(-44.5, 0.5, 7.6, 0, Math.PI * 2);
+    ctx.stroke();
+    // 轮廓内部略淡的压痕底色，突出外圈干血印
+    ctx.fillStyle = 'rgba(43, 7, 7, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(-18, 0, 21, 9.6, 0.03, 0, Math.PI * 2);
+    ctx.fill();
+    // 四肢外摊残印
+    [
+        { x: -29, y: -11.5, rx: 5.5, ry: 2.2, a: -0.35 },
+        { x: -29, y: 11.5, rx: 5.5, ry: 2.2, a: 0.35 },
+        { x: -4, y: -10.5, rx: 6.0, ry: 2.4, a: 0.28 },
+        { x: -4, y: 10.5, rx: 6.0, ry: 2.4, a: -0.28 }
+    ].forEach(lp => {
+        ctx.strokeStyle = 'rgba(76, 16, 16, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(lp.x, lp.y, lp.rx, lp.ry, lp.a, 0, Math.PI * 2);
+        ctx.stroke();
+    });
+    ctx.restore();
+
+    // 2) 几处干涸血泊 + 边缘干裂纹（暗红褐色 #3b0a0a / #4c1111 / #260505）
+    const pools = [
+        { x: -46, y: 3.5, rx: 8.2, ry: 4.5, rot: -0.22 },
+        { x: -26, y: -6.8, rx: 10.5, ry: 4.2, rot: 0.14 },
+        { x: -12, y: 7.4, rx: 9.4, ry: 4.6, rot: -0.15 },
+        { x: 9, y: -4.2, rx: 7.6, ry: 3.8, rot: 0.28 },
+        { x: 18, y: 2.2, rx: 6.2, ry: 3.5, rot: -0.1 }
+    ];
+    pools.forEach((bp, idx) => {
+        // 外层薄血渍晕边
+        ctx.fillStyle = 'rgba(69, 10, 10, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(bp.x, bp.y, bp.rx + 1.8, bp.ry + 1.3, bp.rot, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 主干涸暗红褐血泊
+        ctx.fillStyle = '#3b0a0a';
+        ctx.beginPath();
+        ctx.ellipse(bp.x, bp.y, bp.rx, bp.ry, bp.rot, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 干裂硬壳暗心
+        ctx.fillStyle = '#260505';
+        ctx.beginPath();
+        ctx.ellipse(bp.x + 0.5, bp.y + 0.3, bp.rx * 0.58, bp.ry * 0.54, bp.rot, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 边缘干裂翘边（暗褐边 + 放射细裂纹）
+        ctx.strokeStyle = '#5c1919';
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.ellipse(bp.x, bp.y, bp.rx * 0.92, bp.ry * 0.90, bp.rot, 0.2 + idx * 0.4, 2.3 + idx * 0.4);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#140303';
+        ctx.lineWidth = 0.5;
+        for (let c = 0; c < 6; c++) {
+            const ang = bp.rot + c * (Math.PI / 3) + idx * 0.3;
+            const r0 = 0.55;
+            const r1 = 1.06;
+            ctx.beginPath();
+            ctx.moveTo(bp.x + Math.cos(ang) * bp.rx * r0, bp.y + Math.sin(ang) * bp.ry * r0);
+            ctx.lineTo(bp.x + Math.cos(ang + 0.12) * bp.rx * r1, bp.y + Math.sin(ang + 0.12) * bp.ry * r1);
+            ctx.stroke();
+        }
+    });
+
+    // 3) 拖痕（从躯干区向东及槽右下缘拖出的暗红褐色刮擦/拖拽条纹）
+    ctx.lineCap = 'round';
+    [
+        { x0: -20, y0: -2.5, cx: 4, cy: 1.8, x1: 27, y1: 9.2, w: 2.2, col: 'rgba(69, 10, 10, 0.78)' },
+        { x0: -16, y0: 1.5, cx: 6, cy: 5.5, x1: 28, y1: 12.6, w: 1.7, col: 'rgba(92, 20, 20, 0.68)' },
+        { x0: -24, y0: 4.8, cx: 1, cy: 8.8, x1: 25, y1: 14.2, w: 1.3, col: 'rgba(59, 10, 10, 0.65)' },
+        { x0: -8, y0: -6.2, cx: 10, cy: -1.5, x1: 26, y1: 5.4, w: 1.1, col: 'rgba(69, 10, 10, 0.55)' },
+        { x0: -34, y0: 0.2, cx: -15, cy: 2.8, x1: 6, y1: 4.5, w: 1.5, col: 'rgba(43, 7, 7, 0.72)' }
+    ].forEach(tr => {
+        ctx.strokeStyle = tr.col;
+        ctx.lineWidth = tr.w;
+        ctx.beginPath();
+        ctx.moveTo(tr.x0, tr.y0);
+        ctx.quadraticCurveTo(tr.cx, tr.cy, tr.x1, tr.y1);
+        ctx.stroke();
+    });
+
+    // 零星干溅血点
+    [
+        [-54, -9, 1.1], [-49, 11, 1.4], [-37, -12.5, 0.9], [-18, 13.2, 1.2],
+        [4, -12.2, 1.0], [15, 11.4, 1.3], [24, -8.5, 0.95], [27, 13.8, 1.15]
+    ].forEach(([sx, sy, sr]) => {
+        ctx.fillStyle = '#3b0a0a';
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    ctx.restore();
+}
+
 function drawWestAutopsyTableDeckStatic(ctx, cx, cy, angle = 0) {
     // 0.7x 等比缩小：桌下胶垫 + 台身(2抽屉/下层搁板/交叉撑/调平脚/向东电源线插头) + 140x45 304不锈钢台面 + 28x34一体水槽 + 台面小件
     const W = 140;
@@ -3189,47 +3494,73 @@ function drawWestAutopsyTableGlowDynamicImpl(ctx, cx, cy, time, angle = 0) {
     ctx.restore();
 }
 
-function drawWestAutopsyCorpseLayerStatic(ctx, cx, cy, angle = 0) {
-    // 槽内暗色血迹 + 68px 仰躺三头犬尸体 + 2 条固定束带（皮带+扣）+ Ø37 环形灯组支架/拉链/灯控盒
+function drawWestAutopsyCorpseLayerStatic(ctx, cx, cy, angle = 0, corpseType = 'cerberus') {
+    // 槽内暗色血迹 + 尸体（三头犬 / 恶魔 / 无尸体干涸血迹） + 固定束带 + Ø37 环形灯组支架/拉链/灯控盒
     ctx.save();
     ctx.translate(cx, cy);
     if (angle) ctx.rotate(angle);
 
-    // 暗色血迹
-    [
-        { x: -32, y: 8.5, rx: 7.4, ry: 3.4, rot: 0.25 },
-        { x: -10, y: -9.5, rx: 8.5, ry: 3.1, rot: -0.18 },
-        { x: 12, y: 6.2, rx: 6.0, ry: 2.8, rot: 0.15 }
-    ].forEach(bp => {
-        ctx.fillStyle = '#450a0a';
-        ctx.beginPath();
-        ctx.ellipse(bp.x, bp.y, bp.rx, bp.ry, bp.rot, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(127, 29, 29, 0.85)';
-        ctx.beginPath();
-        ctx.ellipse(bp.x - 0.8, bp.y - 0.4, bp.rx * 0.68, bp.ry * 0.62, bp.rot, 0, Math.PI * 2);
-        ctx.fill();
-    });
+    if (corpseType === 'empty_blood') {
+        drawAutopsyDriedBloodSlot(ctx);
 
-    // 68px 平躺三头犬尸体（居中于解剖槽）
-    drawAutopsySupineCerberus(ctx, -14, 0, Math.PI);
+        // 解开的束带（垂挂/收于槽南北边缘）
+        [-22, -6].forEach(bx => {
+            [-15.5, 10.5].forEach((sy, idx) => {
+                ctx.fillStyle = '#451a03';
+                ctx.fillRect(bx - 1.6, sy, 3.2, 5.0);
+                ctx.strokeStyle = '#78350f';
+                ctx.lineWidth = 0.55;
+                ctx.strokeRect(bx - 1.6, sy, 3.2, 5.0);
+                if (idx === 0) {
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = 0.5;
+                    ctx.fillRect(bx - 1.9, sy + 2.8, 3.8, 2.2);
+                    ctx.strokeRect(bx - 1.9, sy + 2.8, 3.8, 2.2);
+                }
+            });
+        });
+    } else {
+        // 暗色血迹
+        [
+            { x: -32, y: 8.5, rx: 7.4, ry: 3.4, rot: 0.25 },
+            { x: -10, y: -9.5, rx: 8.5, ry: 3.1, rot: -0.18 },
+            { x: 12, y: 6.2, rx: 6.0, ry: 2.8, rot: 0.15 }
+        ].forEach(bp => {
+            ctx.fillStyle = '#450a0a';
+            ctx.beginPath();
+            ctx.ellipse(bp.x, bp.y, bp.rx, bp.ry, bp.rot, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(127, 29, 29, 0.85)';
+            ctx.beginPath();
+            ctx.ellipse(bp.x - 0.8, bp.y - 0.4, bp.rx * 0.68, bp.ry * 0.62, bp.rot, 0, Math.PI * 2);
+            ctx.fill();
+        });
 
-    // 2 条固定束带（横过尸体：棕色皮带 + 金属带扣 + 扣孔）
-    [-22, -6].forEach(bx => {
-        ctx.fillStyle = '#451a03';
-        ctx.fillRect(bx - 1.6, -15.5, 3.2, 31);
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 0.55;
-        ctx.strokeRect(bx - 1.6, -15.5, 3.2, 31);
-        // 金属皮带扣
-        ctx.fillStyle = '#cbd5e1';
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 0.55;
-        ctx.fillRect(bx - 2.1, -2.0, 4.2, 4.0);
-        ctx.strokeRect(bx - 2.1, -2.0, 4.2, 4.0);
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(bx - 0.8, -0.8, 1.6, 1.6);
-    });
+        // 68px 尸体（居中于解剖槽）
+        if (corpseType === 'demon') {
+            drawAutopsySupineDemon(ctx, -18, 0, Math.PI / 2);
+        } else {
+            drawAutopsySupineCerberus(ctx, -14, 0, Math.PI);
+        }
+
+        // 2 条固定束带（横过尸体：棕色皮带 + 金属带扣 + 扣孔）
+        [-22, -6].forEach(bx => {
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(bx - 1.6, -15.5, 3.2, 31);
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 0.55;
+            ctx.strokeRect(bx - 1.6, -15.5, 3.2, 31);
+            // 金属皮带扣
+            ctx.fillStyle = '#cbd5e1';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 0.55;
+            ctx.fillRect(bx - 2.1, -2.0, 4.2, 4.0);
+            ctx.strokeRect(bx - 2.1, -2.0, 4.2, 4.0);
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(bx - 0.8, -0.8, 1.6, 1.6);
+        });
+    }
 
     // 环形灯组静态支架：北侧吊臂 (550, 1278) -> (550, 1262) 即 (0, -22) -> (0, -38)
     ctx.fillStyle = '#0f172a';
@@ -3373,10 +3704,10 @@ function drawWestAutopsyRingLampsDynamicImpl(ctx, cx, cy, time, angle = 0) {
     ctx.restore();
 }
 
-function drawWestAutopsyTableAssembly(ctx, cx, cy, time = 0, angle = 0) {
+function drawWestAutopsyTableAssembly(ctx, cx, cy, time = 0, angle = 0, corpseType = 'cerberus') {
     drawWestAutopsyTableDeckStatic(ctx, cx, cy, angle);
     drawWestAutopsyTableGlowDynamic(ctx, cx, cy, time, angle);
-    drawWestAutopsyCorpseLayerStatic(ctx, cx, cy, angle);
+    drawWestAutopsyCorpseLayerStatic(ctx, cx, cy, angle, corpseType);
     drawWestAutopsyRingLampsDynamic(ctx, cx, cy, time, angle);
 }
 
@@ -3475,7 +3806,7 @@ function drawDetailedHeartOrgan(ctx, hx, hy, sc, hasCore, time = 0, phase = 0) {
     ctx.restore();
 }
 
-function drawWestAutopsyTrayStatic(ctx, cx, cy, trayKind, angle = 0) {
+function drawWestAutopsyTrayStatic(ctx, cx, cy, trayKind, angle = 0, driedBloodOnly = false) {
     // 0.7x 托盘 30x20：盘脚 + 外翻盘沿 + 角排水孔 + 蚀刻小标签 (HEART/TOOLS/LIVER/GUT)
     const W = 30, H = 20;
     const halfW = W / 2, halfH = H / 2;
@@ -3539,8 +3870,69 @@ function drawWestAutopsyTrayStatic(ctx, cx, cy, trayKind, angle = 0) {
         ctx.fill();
     });
 
-    // 4) 内容（按 0.64 缩放在内盘排布）
-    if (trayKind === 'hearts') {
+    // 4) 内容（按 0.64 缩放在内盘排布；若 driedBloodOnly 则删去内脏改为干涸血迹）
+    if (driedBloodOnly && trayKind !== 'tools') {
+        ctx.save();
+        ctx.scale(0.64, 0.64);
+        const seedIdx = trayKind === 'hearts' ? 0 : (trayKind === 'organs' ? 1 : 2);
+        const bloodBlobs = seedIdx === 0 ? [
+            { x: -7.5, y: -1.8, rx: 6.4, ry: 4.0, rot: 0.25 },
+            { x: 7.8, y: 2.2, rx: 5.5, ry: 3.4, rot: -0.3 }
+        ] : (seedIdx === 1 ? [
+            { x: -6.0, y: 1.5, rx: 7.0, ry: 4.2, rot: -0.18 },
+            { x: 6.8, y: -2.5, rx: 5.8, ry: 3.6, rot: 0.22 }
+        ] : [
+            { x: -3.5, y: -0.5, rx: 8.2, ry: 4.6, rot: 0.12 },
+            { x: 9.2, y: 3.0, rx: 4.6, ry: 2.8, rot: -0.25 }
+        ]);
+        bloodBlobs.forEach((b, idx) => {
+            ctx.fillStyle = 'rgba(69, 10, 10, 0.52)';
+            ctx.beginPath();
+            ctx.ellipse(b.x, b.y, b.rx + 1.4, b.ry + 1.0, b.rot, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#3b0a0a';
+            ctx.beginPath();
+            ctx.ellipse(b.x, b.y, b.rx, b.ry, b.rot, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#260505';
+            ctx.beginPath();
+            ctx.ellipse(b.x + 0.4, b.y + 0.2, b.rx * 0.56, b.ry * 0.52, b.rot, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#5c1919';
+            ctx.lineWidth = 0.55;
+            ctx.beginPath();
+            ctx.ellipse(b.x, b.y, b.rx * 0.9, b.ry * 0.88, b.rot, 0.3 + idx * 0.7, 2.5 + idx * 0.7);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#140303';
+            ctx.lineWidth = 0.45;
+            for (let c = 0; c < 5; c++) {
+                const ang = b.rot + c * (Math.PI * 2 / 5) + seedIdx * 0.4;
+                ctx.beginPath();
+                ctx.moveTo(b.x + Math.cos(ang) * b.rx * 0.52, b.y + Math.sin(ang) * b.ry * 0.52);
+                ctx.lineTo(b.x + Math.cos(ang + 0.12) * b.rx * 1.08, b.y + Math.sin(ang + 0.12) * b.ry * 1.08);
+                ctx.stroke();
+            }
+        });
+        // 干涸拖抹血痕与零星干血点
+        ctx.strokeStyle = 'rgba(76, 16, 16, 0.75)';
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-13.5 + seedIdx * 2, 4.5 - seedIdx * 3);
+        ctx.quadraticCurveTo(0, 1.5 - seedIdx, 12.5 - seedIdx, -3.5 + seedIdx * 2.5);
+        ctx.stroke();
+        [[-13, -6], [12, -5.5], [1.5, 6.2], [-10, 6.5]].forEach(([sx, sy], k) => {
+            ctx.fillStyle = '#3b0a0a';
+            ctx.beginPath();
+            ctx.arc(sx + (seedIdx - 1) * 1.2, sy, 0.85 + (k % 2) * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.restore();
+    } else if (trayKind === 'hearts') {
         ctx.save();
         ctx.scale(0.64, 0.64);
         ctx.lineCap = 'round';
@@ -3724,7 +4116,8 @@ function drawWestAutopsyTrayStatic(ctx, cx, cy, trayKind, angle = 0) {
 }
 
 // 2026-11-21 动态层节流缓存：每 0.1s 重绘一次进离屏缓存，其余帧直接贴图（见 __dynDrawCached）。
-function drawWestAutopsyTrayDynamic(ctx, cx, cy, trayKind, time, angle = 0) {
+function drawWestAutopsyTrayDynamic(ctx, cx, cy, trayKind, time, angle = 0, driedBloodOnly = false) {
+    if (driedBloodOnly || trayKind === 'tools') return;
     __dynDrawCached(ctx, 'drawWestAutopsyTrayDynamic', 90, 90, cx, cy, (octx) => drawWestAutopsyTrayDynamicImpl(octx, cx, cy, trayKind, time, angle));
 }
 function drawWestAutopsyTrayDynamicImpl(ctx, cx, cy, trayKind, time, angle = 0) {
@@ -3802,12 +4195,12 @@ function drawWestAutopsyTrayDynamicImpl(ctx, cx, cy, trayKind, time, angle = 0) 
     ctx.restore();
 }
 
-function drawWestAutopsyTray(ctx, cx, cy, trayKind, time = 0, angle = 0) {
-    drawWestAutopsyTrayStatic(ctx, cx, cy, trayKind, angle);
-    drawWestAutopsyTrayDynamic(ctx, cx, cy, trayKind, time, angle);
+function drawWestAutopsyTray(ctx, cx, cy, trayKind, time = 0, angle = 0, driedBloodOnly = false) {
+    drawWestAutopsyTrayStatic(ctx, cx, cy, trayKind, angle, driedBloodOnly);
+    drawWestAutopsyTrayDynamic(ctx, cx, cy, trayKind, time, angle, driedBloodOnly);
 }
 
-function getWestAutopsyTableObstacle(cx, cy, angle = 0) {
+function getWestAutopsyTableObstacle(cx, cy, angle = 0, corpseType = 'cerberus') {
     const W = 140;
     const H = 45;
     const halfW = W / 2;
@@ -3855,7 +4248,7 @@ function getWestAutopsyTableObstacle(cx, cy, angle = 0) {
                 window[deckKey] = { canvas: off, w: cw, h: ch };
             }
 
-            const corpseKey = '__westAutopsyCorpseV5_' + cx + '_' + cy + '_' + angle;
+            const corpseKey = '__westAutopsyCorpseV5_' + cx + '_' + cy + '_' + angle + '_' + corpseType;
             if (!window[corpseKey]) {
                 const off = document.createElement('canvas');
                 off.width = cw * SS;
@@ -3864,7 +4257,7 @@ function getWestAutopsyTableObstacle(cx, cy, angle = 0) {
                 octx.save();
                 octx.scale(SS, SS);
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
-                drawWestAutopsyCorpseLayerStatic(octx, cx, cy, angle);
+                drawWestAutopsyCorpseLayerStatic(octx, cx, cy, angle, corpseType);
                 octx.restore();
                 window[corpseKey] = { canvas: off, w: cw, h: ch };
             }
@@ -3894,7 +4287,7 @@ function getWestAutopsyTableObstacle(cx, cy, angle = 0) {
     return obs;
 }
 
-function getWestAutopsyTrayObstacle(cx, cy, trayKind, label, angle = 0) {
+function getWestAutopsyTrayObstacle(cx, cy, trayKind, label, angle = 0, driedBloodOnly = false) {
     const W = 30;
     const H = 20;
     const halfW = W / 2;
@@ -3925,7 +4318,7 @@ function getWestAutopsyTrayObstacle(cx, cy, trayKind, label, angle = 0) {
             const vh = window.innerHeight || 1080;
             if (cx + 45 < camX || cx - 45 > camX + vw || cy + 45 < camY || cy - 45 > camY + vh) return;
 
-            const cacheKey = '__westAutopsyTrayV5_' + trayKind + '_' + cx + '_' + cy + '_' + angle;
+            const cacheKey = '__westAutopsyTrayV5_' + trayKind + '_' + cx + '_' + cy + '_' + angle + (driedBloodOnly ? '_dry' : '');
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 52, ch = 52;
@@ -3936,7 +4329,7 @@ function getWestAutopsyTrayObstacle(cx, cy, trayKind, label, angle = 0) {
                 octx.save();
                 octx.scale(SS, SS);
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
-                drawWestAutopsyTrayStatic(octx, cx, cy, trayKind, angle);
+                drawWestAutopsyTrayStatic(octx, cx, cy, trayKind, angle, driedBloodOnly);
                 octx.restore();
                 window[cacheKey] = { canvas: off, w: cw, h: ch };
             }
@@ -3946,7 +4339,7 @@ function getWestAutopsyTrayObstacle(cx, cy, trayKind, label, angle = 0) {
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
-            drawWestAutopsyTrayDynamic(ctx, cx, cy, trayKind, time, angle);
+            drawWestAutopsyTrayDynamic(ctx, cx, cy, trayKind, time, angle, driedBloodOnly);
             ctx.restore();
         }
     };
@@ -12137,6 +12530,26 @@ const LEVEL_7_TEST = {
             getWestBucketObstacle(578.4, 1136.1, -0.665),
             getWestStepStoolObstacle(709.1, 1027.2, -0.665),
 
+            // J2. 西侧三角房 · 第二解剖台组（沿底墙平行方向左移 26px 对齐第一组轴对称位置，角度 0.5824 rad 不变、离下方试验台距离不变，尸体为恶魔标本）
+            getWestAutopsyTableObstacle(594.2, 1335.3, 0.5824, 'demon'),
+            getWestAutopsyTrayObstacle(529.0, 1327.0, 'hearts', 'AUTOPSY TRAY 2 NW (HEARTS)', 0.5824),
+            getWestAutopsyTrayObstacle(612.6, 1398.4, 'tools', 'AUTOPSY TRAY 2 NE (TOOLS)', 0.5824),
+            getWestAutopsyTrayObstacle(576.3, 1271.5, 'organs', 'AUTOPSY TRAY 2 SW (ORGANS)', 0.5824),
+            getWestAutopsyTrayObstacle(660.0, 1342.9, 'intestines', 'AUTOPSY TRAY 2 SE (INTESTINES)', 0.5824),
+            getWestToolCartObstacle(495.3, 1250.9, 0.5824),
+            getWestBucketObstacle(575.5, 1233.9, 0.5824),
+            getWestStepStoolObstacle(701.6, 1348.2, 0.5824),
+
+            // J3. 西侧三角房 · 第三解剖台组（0.5824 rad，无尸体仅干涸血迹，内脏托盘删去内脏也改为干涸血迹）
+            getWestAutopsyTableObstacle(883.7, 1524.3, 0.5824, 'empty_blood'),
+            getWestAutopsyTrayObstacle(818.5, 1516.0, 'hearts', 'AUTOPSY TRAY 3 NW (HEARTS)', 0.5824, true),
+            getWestAutopsyTrayObstacle(902.1, 1587.4, 'tools', 'AUTOPSY TRAY 3 NE (TOOLS)', 0.5824, false),
+            getWestAutopsyTrayObstacle(865.9, 1460.5, 'organs', 'AUTOPSY TRAY 3 SW (ORGANS)', 0.5824, true),
+            getWestAutopsyTrayObstacle(949.6, 1532.0, 'intestines', 'AUTOPSY TRAY 3 SE (INTESTINES)', 0.5824, true),
+            getWestToolCartObstacle(784.9, 1439.9, 0.5824),
+            getWestBucketObstacle(865.0, 1422.9, 0.5824),
+            getWestStepStoolObstacle(991.1, 1537.2, 0.5824),
+
             // K. 西侧三角房 · 0.7x 五联胶囊型培养舱 (228x114 旋转矩形 solid @ 1018.93,712.87) + 七联胶囊型培养舱 (318x114 旋转矩形 solid @ 1110.88,1239.52)
             getWestPentaIncubationUnitObstacle(),
             getWestHeptaIncubationUnitObstacle(),
@@ -12965,6 +13378,7 @@ const LEVEL_7_TEST = {
                 sprayState: 'idle', // 'idle' | 'air_spray' | 'liquid_spray' | 'done'
                 sprayTimer: 0,
                 lastApproachSide: null,
+                playerWasInDressing: false,
                 airNozzleProps: [],
                 liquidNozzleProps: [],
                 noCollision: true,
@@ -13224,6 +13638,7 @@ const LEVEL_7_TEST = {
             sprayState: 'idle',
             sprayTimer: 0,
             lastApproachSide: null,
+            playerWasInDressing: false,
             airNozzleProps: [],
             liquidNozzleProps: [],
             noCollision: true,
@@ -13274,8 +13689,10 @@ const LEVEL_7_TEST = {
             c2DeconLiqS,
             getAirtightBlastDoor('airtight_door_3', c2Door3Pos.x, c2Door3Pos.y, c2Angle, false),
             getAirtightBlastDoor('airtight_door_4', c2Door4Pos.x, c2Door4Pos.y, c2Angle, true),
-            // 12. 西侧三角房无碰撞地面盘管 (直径 24，随解剖组移至 703.3, 987.4)
-            getWestCoiledHoseProp(703.3, 987.4)
+            // 12. 西侧三角房无碰撞地面盘管 (直径 24，随解剖组移至 703.3, 987.4；新增第二、第三解剖组盘管)
+            getWestCoiledHoseProp(703.3, 987.4),
+            getWestCoiledHoseProp(694.1, 1387.7),
+            getWestCoiledHoseProp(983.6, 1576.7)
         );
 
         // =====================================================================
