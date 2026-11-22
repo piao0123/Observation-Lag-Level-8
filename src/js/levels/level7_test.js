@@ -12221,6 +12221,2586 @@ function getWestBench03Obstacle() {
     };
 }
 
+// =========================================================================
+// Level 8 · 西侧三角房 · 武器测试站（小型室内靶场，静态 + 动态分离）
+// 中心 (750, 1260)，占位 220x110，长轴角度 0.5824 rad（平行底墙）
+// 西北端(-110)为射击线+36px门洞(TEST-01)，中部为仪器区，东南端(+110)为14px挡弹墙+靶区
+// 全站含 64 件独立可辨识部件（8 格每格 >=5 件），枪械严格 <=30px（步枪28/狙击30/冲锋22/手枪12）
+// 朝向已校：屏幕/仪表/靶子朝西北，枪口朝东南
+// =========================================================================
+function drawWestWeaponRangeStatic(ctx, cx, cy, angle) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    const W = 220, H = 110;
+    const hw = W / 2, hh = H / 2; // 110, 55
+    const wt = 8;                 // 外墙厚 8px
+    const bt = 14;                // 东南挡弹墙厚 14px
+
+    // -----------------------------------------------------------------
+    // 0. 外部轻柔投影（无地面警示线）
+    // -----------------------------------------------------------------
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+    ctx.fillRect(-hw + 2, -hh + 2, W + 2, H + 2);
+
+    // -----------------------------------------------------------------
+    // 1. 室内地面垫（深灰防滑垫 + 微纹理 + 3 条亮黄射击道分界线 + 道号 1/2/3）
+    // -----------------------------------------------------------------
+    const fx0 = -hw + wt, fx1 = hw - bt; // -102 .. +96 (198px)
+    const fy0 = -hh + wt, fy1 = hh - wt; // -47 .. +47 (94px)
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+
+    // 防滑菱纹微纹理（避免单调色块）
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 0.5;
+    for (let gx = fx0 + 6; gx < fx1 - 4; gx += 10) {
+        for (let gy = fy0 + 6; gy < fy1 - 4; gy += 10) {
+            ctx.beginPath();
+            ctx.moveTo(gx - 2, gy);
+            ctx.lineTo(gx, gy - 2);
+            ctx.lineTo(gx + 2, gy);
+            ctx.lineTo(gx, gy + 2);
+            ctx.closePath();
+            ctx.stroke();
+        }
+    }
+
+    // 3 条射击道分界线（约 30px 道宽，亮黄线 + 道号 1/2/3，从西北门洞直通东南靶区）
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 1.1;
+    // 三条平行亮黄射击道分界线（-44、-15、+15）+ 底边辅助细线 (+44)
+    [-44, -15, 15].forEach(ly => {
+        ctx.beginPath();
+        ctx.setLineDash([7, 3]);
+        ctx.moveTo(fx0 + 4, ly);
+        ctx.lineTo(fx1 - 8, ly);
+        ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.50)';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(fx0 + 4, 44);
+    ctx.lineTo(fx1 - 8, 44);
+    ctx.stroke();
+
+    // 射击道编号 1 / 2 / 3（置于西北射击线清洁通道区，无遮挡）
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 4.2px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('1', -89, -30);
+    ctx.fillText('2', -89, 0);
+    ctx.fillText('3', -89, 30);
+
+    // -----------------------------------------------------------------
+    // 2. 西北端·射击线 (Col 0 & Col 1: 20 件独立部件)
+    // -----------------------------------------------------------------
+
+    // [1] 急救箱 (白箱、红十字、把手、锁扣 @ NW 墙 -96, -40)
+    ctx.save();
+    ctx.translate(-96, -40);
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-5.5, -4, 11, 8);
+    ctx.strokeRect(-5.5, -4, 11, 8);
+    // 把手
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(-2.2, -5.3, 4.4, 1.3);
+    // 锁扣 x2
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(-4.2, 3.3, 2, 1.1);
+    ctx.fillRect(2.2, 3.3, 2, 1.1);
+    // 红十字
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-1, -2.5, 2, 5);
+    ctx.fillRect(-2.5, -1, 5, 2);
+    ctx.restore();
+
+    // [2] 垃圾桶 (桶身、桶盖 @ NW 墙角 -84, -40)
+    ctx.save();
+    ctx.translate(-84, -40);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // 桶盖（半开双瓣金属盖）
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2, -0.4, Math.PI + 0.4);
+    ctx.fill();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(-2.5, 0);
+    ctx.lineTo(2.5, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // [3] 计分板 (板、计分纸、夹子、笔 @ -97, -26)
+    ctx.save();
+    ctx.translate(-97, -26);
+    ctx.fillStyle = '#d97706';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-4.2, -5.8, 8.4, 11.6);
+    ctx.strokeRect(-4.2, -5.8, 8.4, 11.6);
+    // 计分纸
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-3.2, -4.2, 6.4, 8.8);
+    // 纸上分数横格
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 0.45;
+    for (let r = -2.4; r <= 3.4; r += 1.9) {
+        ctx.beginPath(); ctx.moveTo(-2.4, r); ctx.lineTo(2.4, r); ctx.stroke();
+    }
+    // 夹子
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(-2, -6.2, 4, 1.9);
+    // 笔
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(2.2, -3.4); ctx.lineTo(3.5, 4.0); ctx.stroke();
+    ctx.restore();
+
+    // [4] 射击台 (台面、台腿×2、前挡板、台面防滑垫 @ -69, -25, 32x20)
+    ctx.save();
+    ctx.translate(-69, -25);
+    // 台腿 x2
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-14, 9, 4, 3);
+    ctx.strokeRect(-14, 9, 4, 3);
+    ctx.fillRect(10, 9, 4, 3);
+    ctx.strokeRect(10, 9, 4, 3);
+    // 前挡板（东南朝向护板）
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(14.5, -9, 2.4, 18);
+    ctx.strokeRect(14.5, -9, 2.4, 18);
+    // 台面
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-15.5, -9.5, 30, 19);
+    ctx.strokeRect(-15.5, -9.5, 30, 19);
+    // 台面防滑垫
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-13.5, -7.5, 26, 15);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 0.5;
+    ctx.strokeRect(-13.5, -7.5, 26, 15);
+    ctx.restore();
+
+    // [5] 虎钳 (钳口、角度刻度盘、锁紧手轮、底座，>=25x15 -> 26x16 @ -73, -25；刻度盘与手轮朝西北)
+    ctx.save();
+    ctx.translate(-73, -25);
+    // 底座
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-13, -8, 26, 16);
+    ctx.strokeRect(-13, -8, 26, 16);
+    // 角度刻度盘（位于西北侧 -x，朝向射手）
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(-8.5, 3.8, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+    for (let a = 0; a < 8; a++) {
+        const ang = (a * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(-8.5 + Math.cos(ang) * 2.0, 3.8 + Math.sin(ang) * 2.0);
+        ctx.lineTo(-8.5 + Math.cos(ang) * 3.3, 3.8 + Math.sin(ang) * 3.3);
+        ctx.stroke();
+    }
+    // 钳口（夹持步枪A上下颚）
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-3, -5.5, 11, 2.6);
+    ctx.strokeRect(-3, -5.5, 11, 2.6);
+    ctx.fillRect(-3, 2.6, 11, 2.6);
+    ctx.strokeRect(-3, 2.6, 11, 2.6);
+    // 锁紧手轮（位于西北侧 -x，便于射手操作）
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(-9.2, -4.4, 2.7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-11.7, -4.4); ctx.lineTo(-6.7, -4.4);
+    ctx.moveTo(-9.2, -6.9); ctx.lineTo(-9.2, -1.9);
+    ctx.stroke();
+    ctx.restore();
+
+    // [6] 步枪 A (28px: 枪管、枪身、弹匣、瞄准镜、枪托、扳机、握把，被虎钳夹持 @ -73, -26)
+    const drawWeaponRifle = (rx, ry, bodyCol, accentCol) => {
+        ctx.save();
+        ctx.translate(rx, ry); // 总长严格 -14 .. +14 = 28px
+        // 枪托 (-14 .. -8)
+        ctx.fillStyle = accentCol;
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.moveTo(-14, -1.6); ctx.lineTo(-8, -1.2); ctx.lineTo(-8, 1.4); ctx.lineTo(-14, 2.2); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // 枪身 (-8 .. +2)
+        ctx.fillStyle = bodyCol;
+        ctx.fillRect(-8, -1.5, 10, 2.9);
+        ctx.strokeRect(-8, -1.5, 10, 2.9);
+        // 枪管 (+2 .. +14)
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(2, -0.7, 12, 1.4);
+        ctx.strokeRect(2, -0.7, 12, 1.4);
+        // 瞄准镜
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-5.5, -3.2, 6.5, 1.6);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(0.2, -3.0, 1.0, 1.2);
+        // 弹匣
+        ctx.fillStyle = accentCol;
+        ctx.beginPath();
+        ctx.moveTo(-1.5, 1.4); ctx.lineTo(1, 1.4); ctx.lineTo(2, 4.4); ctx.lineTo(-0.5, 4.4); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // 扳机 + 握把
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(-6.8, 1.4); ctx.lineTo(-4.8, 1.4); ctx.lineTo(-5.8, 4.0); ctx.lineTo(-7.6, 4.0); ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 0.5;
+        ctx.beginPath(); ctx.moveTo(-3.4, 1.4); ctx.lineTo(-3.8, 2.8); ctx.stroke();
+        ctx.restore();
+    };
+    drawWeaponRifle(-70, -25, '#e2e8f0', '#475569'); // 步枪 A：亮银枪身+深板岩配饰 (28px)
+
+    // [7] 射击沙袋 (沙袋、褶皱、扎口，作枪托垫 @ -58, -20)
+    ctx.save();
+    ctx.translate(-58, -20);
+    ctx.fillStyle = '#d6b98c';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 4.5, 2.6, 0.1, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    // 褶皱
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(-2.2, -1.6); ctx.quadraticCurveTo(-0.5, 0, -2.0, 1.7);
+    ctx.moveTo(1.2, -1.5); ctx.quadraticCurveTo(0.2, 0.2, 1.5, 1.6);
+    ctx.stroke();
+    // 扎口
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(-5.1, -1.1, 1.6, 2.2);
+    ctx.restore();
+
+    // [8] 护目镜 (镜片、镜框、镜腿 @ -69, -31.5)
+    ctx.save();
+    ctx.translate(-69, -31.5);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 0.7;
+    // 镜腿
+    ctx.beginPath();
+    ctx.moveTo(-4.5, -1); ctx.lineTo(-5.2, -3.5);
+    ctx.moveTo(4.5, -1); ctx.lineTo(5.2, -3.5);
+    ctx.stroke();
+    // 镜框与琥珀镜片
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-4.2, -1.5, 3.6, 2.4);
+    ctx.fillRect(0.6, -1.5, 3.6, 2.4);
+    ctx.strokeRect(-4.4, -1.7, 4.0, 2.8);
+    ctx.strokeRect(0.4, -1.7, 4.0, 2.8);
+    ctx.restore();
+
+    // [9] 计时器静态机身/屏幕底/按钮 (屏幕与按钮朝西北，动态数字在 dynamic 层变化 @ -58, -31.5)
+    ctx.save();
+    ctx.translate(-58, -31.5);
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-4.2, -2.8, 8.4, 5.6);
+    ctx.strokeRect(-4.2, -2.8, 8.4, 5.6);
+    // 屏幕
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-3.4, -2.1, 6.8, 2.7);
+    // 按钮（朝西北）
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.arc(-1.8, 1.6, 0.7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(1.8, 1.6, 0.7, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // [10] 弹壳收集网 (网兜、支架，挂射击台侧面 @ -69, -13)
+    ctx.save();
+    ctx.translate(-69, -13);
+    // 支架
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(-4, -2.5); ctx.lineTo(-4, 2.2); ctx.lineTo(4, 2.2); ctx.lineTo(4, -2.5);
+    ctx.stroke();
+    // 网兜
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+    ctx.fillRect(-3.8, -2, 7.6, 4);
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 0.45;
+    for (let nx = -2.5; nx <= 2.5; nx += 1.7) {
+        ctx.beginPath(); ctx.moveTo(nx, -2); ctx.lineTo(nx, 2); ctx.stroke();
+    }
+    // 网内黄铜弹壳
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(-2, -0.5, 1.6, 0.8);
+    ctx.fillRect(0.6, 0.4, 1.6, 0.8);
+    ctx.restore();
+
+    // [11] 公告板 (板面、通知×2、图钉 @ NW 墙 -97, +24)
+    ctx.save();
+    ctx.translate(-97, 24);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-4.5, -5.8, 9, 11.6);
+    ctx.strokeRect(-4.5, -5.8, 9, 11.6);
+    // 通知纸 x2
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-3.4, -4.5, 6.8, 3.8);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(-3.4, 0.4, 6.8, 4.0);
+    // 图钉 x2
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(0, -4.1, 0.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(0, 0.9, 0.8, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // [12] 弹壳桶 (桶身、桶盖、桶内弹壳 @ -95, +40)
+    ctx.save();
+    ctx.translate(-95, 40);
+    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 桶内亮底与铜弹壳
+    ctx.fillStyle = '#475569';
+    ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(-2, -1.6, 1.8, 0.9);
+    ctx.fillRect(0.3, -0.4, 1.8, 0.9);
+    ctx.fillRect(-1.4, 1.0, 1.8, 0.9);
+    // 半开桶盖
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath(); ctx.arc(-1.8, -1.8, 3.2, Math.PI * 0.7, Math.PI * 1.8); ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // [13] 安全标识牌 (靶场规则牌绿底白字 @ -81, +42.5；警示牌黄底黑字 @ +38, -44.2)
+    // 规则牌（绿底白字）
+    ctx.save();
+    ctx.translate(-81, 42.5);
+    ctx.fillStyle = '#16a34a';
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-6.5, -3.0, 13, 6.0);
+    ctx.strokeRect(-6.5, -3.0, 13, 6.0);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 2.7px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SAFE', 0, -0.8);
+    ctx.fillRect(-4.5, 1.1, 9, 0.7);
+    ctx.restore();
+
+    // 警示牌（黄底黑字）
+    ctx.save();
+    ctx.translate(38, -44.2);
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-6, -2.2, 12, 4.4);
+    ctx.strokeRect(-6, -2.2, 12, 4.4);
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 2.6px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('CAUTION', 0, 0.2);
+    ctx.restore();
+
+    // [14] 武器架 (立柱×2、横轨×2、挂钩×4 @ -67, +26, 40x20)
+    ctx.save();
+    ctx.translate(-67, 26);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    // 立柱 x2
+    ctx.fillRect(-20, -9.5, 2.6, 19);
+    ctx.strokeRect(-20, -9.5, 2.6, 19);
+    ctx.fillRect(17.4, -9.5, 2.6, 19);
+    ctx.strokeRect(17.4, -9.5, 2.6, 19);
+    // 横轨 x2
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(-17.4, -5.5, 34.8, 2.0);
+    ctx.strokeRect(-17.4, -5.5, 34.8, 2.0);
+    ctx.fillRect(-17.4, 3.0, 34.8, 2.0);
+    ctx.strokeRect(-17.4, 3.0, 34.8, 2.0);
+    // 挂钩 x4
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 0.9;
+    [[-10, -5.5], [4, -5.5], [-10, 3.0], [11, 3.0]].forEach(([hx, hy]) => {
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(hx, hy + 2.2);
+        ctx.arc(hx + 1.0, hy + 2.2, 1.0, Math.PI, 0, true);
+        ctx.stroke();
+    });
+    ctx.restore();
+
+    // [15] 步枪 B (28px，沙漠金配色与 A 不同，挂武器架上排 @ -67, +19)
+    drawWeaponRifle(-67, 19, '#d97706', '#fef3c7'); // 28px
+
+    // [16] 狙击枪 (30px: 枪管、枪身、弹匣、瞄准镜、枪托、扳机、两脚架、枪口制退器 @ -67, +25)
+    ctx.save();
+    ctx.translate(-67, 25); // 严格 -15 .. +15 = 30px
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.65;
+    // 枪托 (-15 .. -9)
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.moveTo(-15, -1.6); ctx.lineTo(-9, -1.2); ctx.lineTo(-9, 1.4); ctx.lineTo(-15, 2.2); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // 枪身 (-9 .. 0)
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-9, -1.4, 9, 2.8);
+    ctx.strokeRect(-9, -1.4, 9, 2.8);
+    // 长枪管 (0 .. +12)
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(0, -0.6, 12, 1.2);
+    ctx.strokeRect(0, -0.6, 12, 1.2);
+    // 枪口制退器 (+12 .. +15)
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(12, -1.2, 3, 2.4);
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 0.4;
+    ctx.beginPath(); ctx.moveTo(13, -1); ctx.lineTo(13, 1); ctx.moveTo(14, -1); ctx.lineTo(14, 1); ctx.stroke();
+    // 瞄准镜
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-7, -3.2, 8.5, 1.6);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(0.5, -3.0, 1.2, 1.2);
+    // 弹匣
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-3.5, 1.4, 3.0, 2.5);
+    // 扳机
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(-5.2, 1.4); ctx.lineTo(-5.6, 2.6); ctx.stroke();
+    // 两脚架
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(7, 0.6); ctx.lineTo(5.2, 3.6);
+    ctx.moveTo(7, 0.6); ctx.lineTo(9.0, 3.6);
+    ctx.stroke();
+    ctx.restore();
+
+    // [17] 冲锋枪 (22px: 枪管、枪身、弹匣、瞄准镜、枪托、扳机、握把、消音器 @ -73, +31.5)
+    ctx.save();
+    ctx.translate(-73, 31.5); // 严格 -11 .. +11 = 22px
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.6;
+    // 折叠枪托 (-11 .. -7)
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(-11, -1.1, 4, 2.2);
+    ctx.strokeRect(-11, -1.1, 4, 2.2);
+    // 枪身 (-7 .. +1)
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(-7, -1.4, 8, 2.8);
+    ctx.strokeRect(-7, -1.4, 8, 2.8);
+    // 枪管 (+1 .. +5)
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(1, -0.6, 4, 1.2);
+    // 消音器 (+5 .. +11)
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(5, -1.1, 6, 2.2);
+    ctx.strokeRect(5, -1.1, 6, 2.2);
+    // 红点瞄准镜
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-4, -2.8, 3.2, 1.3);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-2.7, -2.5, 0.8, 0.7);
+    // 直弹匣
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-1.2, 1.4, 1.8, 3.0);
+    // 握把与扳机
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-5.8, 1.4, 1.8, 2.3);
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 0.45;
+    ctx.beginPath(); ctx.moveTo(-3.4, 1.4); ctx.lineTo(-3.8, 2.5); ctx.stroke();
+    ctx.restore();
+
+    // [18] 手枪 (12px: 套筒、枪身、弹匣、握把、扳机、瞄准具，挂架上 @ -55.5, +31.5)
+    ctx.save();
+    ctx.translate(-55.5, 31.5); // 严格 -6 .. +6 = 12px
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.55;
+    // 套筒 (-6 .. +6)
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-6, -1.6, 12, 1.9);
+    ctx.strokeRect(-6, -1.6, 12, 1.9);
+    // 瞄准具（前后准星）
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-5.4, -2.2, 1.0, 0.6);
+    ctx.fillRect(4.5, -2.2, 1.0, 0.6);
+    // 枪身
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(-5.2, 0.3, 9.6, 1.2);
+    // 握把 + 弹匣底板
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.moveTo(-5.2, 1.5); ctx.lineTo(-2.6, 1.5); ctx.lineTo(-3.4, 4.4); ctx.lineTo(-6.0, 4.4); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(-6.0, 4.3, 2.6, 0.8);
+    // 扳机
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 0.45;
+    ctx.beginPath(); ctx.moveTo(-1.2, 1.5); ctx.lineTo(-1.5, 2.8); ctx.stroke();
+    ctx.restore();
+
+    // [19] 耳罩×2 (罩壳、头带，置于武器架前下方挂位 @ -69, +42 和 -60, +42)
+    [[-69, 42, '#ef4444'], [-60, 42, '#facc15']].forEach(([ex, ey, col]) => {
+        ctx.save();
+        ctx.translate(ex, ey);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.8, Math.PI, 0);
+        ctx.stroke();
+        ctx.fillStyle = col;
+        ctx.fillRect(-3.6, -0.5, 2.0, 2.8);
+        ctx.strokeRect(-3.6, -0.5, 2.0, 2.8);
+        ctx.fillRect(1.6, -0.5, 2.0, 2.8);
+        ctx.strokeRect(1.6, -0.5, 2.0, 2.8);
+        ctx.restore();
+    });
+
+    // [20] 观靶镜 (镜筒、三脚架、目镜、调焦轮；目镜朝西北 @ -44, -22)
+    ctx.save();
+    ctx.translate(-44, -22);
+    // 三脚架
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(-4.5, 4.5);
+    ctx.moveTo(0, 0); ctx.lineTo(4.5, 4.5);
+    ctx.moveTo(0, 0); ctx.lineTo(0, -4.5);
+    ctx.stroke();
+    // 镜筒
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-4.5, -1.8, 10, 3.6);
+    ctx.strokeRect(-4.5, -1.8, 10, 3.6);
+    // 目镜
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-6.5, -1.2, 2.0, 2.4);
+    // 调焦轮
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(-1.0, -2.5, 2.2, 1.2);
+    ctx.restore();
+
+    // [21] 清洁套装 (通条、铜刷、枪油瓶、擦拭布、清洁垫 @ -20, -37.5, 18x11)
+    ctx.save();
+    ctx.translate(-20, -37.5);
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-9, -5.5, 18, 11);
+    ctx.strokeRect(-9, -5.5, 18, 11);
+    // 清洁垫内衬
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-7.8, -4.3, 15.6, 8.6);
+    // 通条
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(-6.5, -2.5); ctx.lineTo(6.5, -2.5); ctx.stroke();
+    // 铜刷
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(3.2, -3.5, 3.5, 2.0);
+    // 枪油瓶
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(-6.2, -0.5, 3.2, 4.0);
+    // 擦拭布
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 0.5;
+    ctx.fillRect(-1.5, 0.2, 4.5, 3.2);
+    ctx.strokeRect(-1.5, 0.2, 4.5, 3.2);
+    ctx.restore();
+
+    // [22] 弹药箱·步枪弹 (开盖在东南侧、箱内弹匣×2、标签朝西北，>=25x15 -> 26x16 @ -28, -17)
+    ctx.save();
+    ctx.translate(-28, -17);
+    ctx.rotate(Math.PI / 2);
+    // 开盖（翻开在东南侧 -y -> +x）
+    ctx.fillStyle = '#4d7c0f';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.75;
+    ctx.fillRect(-13, -10.5, 26, 3.0);
+    ctx.strokeRect(-13, -10.5, 26, 3.0);
+    // 箱身 26x16
+    ctx.fillStyle = '#65a30d';
+    ctx.fillRect(-13, -8, 26, 16);
+    ctx.strokeRect(-13, -8, 26, 16);
+    // 内腔
+    ctx.fillStyle = '#365314';
+    ctx.fillRect(-11, -6, 22, 10);
+    // 箱内弹匣 x2
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(-9, -4.5, 7, 7);
+    ctx.fillRect(0, -4.5, 7, 7);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(-8, -4.5, 5, 1.5);
+    ctx.fillRect(1, -4.5, 5, 1.5);
+    // 标签朝西北 (+y -> -x)
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(-9, 4.5, 18, 2.8);
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 2.5px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('5.56 RIFLE', 0, 5.9);
+    ctx.restore();
+
+    // [23] 弹药箱·手枪弹 (开盖在东南侧、箱内散装弹、标签朝西北，>=25x15 -> 26x16 @ -37, +29)
+    ctx.save();
+    ctx.translate(-37, 29);
+    ctx.rotate(Math.PI / 2);
+    // 开盖（翻开在东南侧 -y -> +x）
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.75;
+    ctx.fillRect(-13, -10.5, 26, 3.0);
+    ctx.strokeRect(-13, -10.5, 26, 3.0);
+    // 箱身 26x16
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(-13, -8, 26, 16);
+    ctx.strokeRect(-13, -8, 26, 16);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-11, -6, 22, 10);
+    // 散装铜弹头
+    ctx.fillStyle = '#fbbf24';
+    for (let bx = -9.5; bx <= 8.5; bx += 3) {
+        for (let by = -4.5; by <= 2; by += 2.6) {
+            ctx.beginPath(); ctx.arc(bx, by, 1.0, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+    // 标签朝西北 (+y -> -x)
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(-9, 4.5, 18, 2.8);
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 2.5px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('9MM AMMO', 0, 5.9);
+    ctx.restore();
+
+    // [24] 弹匣×3 (长短不同、一个带弹 @ -41, +10)
+    ctx.save();
+    ctx.translate(-41, 10);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.65;
+    // 短手枪弹匣
+    ctx.fillRect(-7, -2, 3.5, 5.5); ctx.strokeRect(-7, -2, 3.5, 5.5);
+    // 中等步枪弹匣（带黄铜实弹）
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(-1.8, -3.5, 4.2, 8.2); ctx.strokeRect(-1.8, -3.5, 4.2, 8.2);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(-1.2, -4.4, 3.0, 1.2); // 露出实弹头
+    // 加长冲锋枪弹匣
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(4.5, -5.0, 3.2, 10.5); ctx.strokeRect(4.5, -5.0, 3.2, 10.5);
+    ctx.restore();
+
+    // -----------------------------------------------------------------
+    // 3. 中部·仪器区 (Col 1 & Col 2: 14 件独立部件)
+    // -----------------------------------------------------------------
+
+    // [25] 测速仪光幕门×2 (门框、传感器、支架，支架高度不同 @ -15,-18 和 -16,+12)
+    [[-15, -18, 16, 4.5], [-16, 12, 14, 2.8]].forEach(([cxp, cyp, gateH, legLen]) => {
+        ctx.save();
+        ctx.translate(cxp, cyp);
+        // 门框
+        ctx.fillStyle = '#e2e8f0';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 0.75;
+        ctx.fillRect(-3.5, -gateH / 2, 7, gateH);
+        ctx.strokeRect(-3.5, -gateH / 2, 7, gateH);
+        // 光幕传感器条
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-1.2, -gateH / 2 + 1.5, 2.4, gateH - 3);
+        // 支架（高低不同）
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(-3.5, gateH / 2); ctx.lineTo(-3.5 - legLen, gateH / 2 + 2.5);
+        ctx.moveTo(3.5, gateH / 2); ctx.lineTo(3.5 + legLen, gateH / 2 + 2.5);
+        ctx.stroke();
+        ctx.restore();
+    });
+
+    // [26] 测速屏静态底座/立柱/屏框 (屏幕 >=30x20 -> 32x21，正面朝西北 @ +2, -24)
+    ctx.save();
+    ctx.translate(2, -24);
+    ctx.rotate(Math.PI / 2);
+    // 立柱（在东南后侧 -y -> +x）
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-3, -13.5, 6, 2.2);
+    ctx.strokeRect(-3, -13.5, 6, 2.2);
+    // 屏框
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(-17.5, -11.5, 35, 22.5);
+    ctx.strokeRect(-17.5, -11.5, 35, 22.5);
+    // 屏幕底 (>=30x20: 32x21)
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-16, -10.5, 32, 21);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(-16, -10.5, 32, 21);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 2.8px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('CHRONO V1', -14, -9.2);
+    ctx.restore();
+
+    // [27] 数据屏静态底座/立式支架/屏框 (屏幕 >=30x20 -> 32x21，正面朝西北 @ +25, -24)
+    ctx.save();
+    ctx.translate(25, -24);
+    ctx.rotate(Math.PI / 2);
+    // 立式支架（在东南后侧 -y -> +x）
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-4, -13.5, 8, 2.2);
+    ctx.strokeRect(-4, -13.5, 8, 2.2);
+    // 屏框
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-17.5, -11.5, 35, 22.5);
+    ctx.strokeRect(-17.5, -11.5, 35, 22.5);
+    // 屏幕 (>=30x20: 32x21)
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-16, -10.5, 32, 21);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(-16, -10.5, 32, 21);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 2.6px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('DISP 0.42MOA', -14, -9.2);
+    ctx.restore();
+
+    // [28] 靶标回收轨道 (顶轨、滑轮、钢缆，沿顶部直通东南区 @ y = -2；动态靶架滑车在 dynamic 层往返移动)
+    ctx.save();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-48, -2); ctx.lineTo(72, -2); ctx.stroke();
+    // 钢缆
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.moveTo(-48, -0.3); ctx.lineTo(72, -0.3); ctx.stroke();
+    // 滑轮 x3
+    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.6;
+    [-35, 10, 68].forEach(px => {
+        ctx.beginPath(); ctx.arc(px, -2, 2.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+    ctx.restore();
+
+    // [29] 靶标回收控制台 (面板、按钮×3、指示灯、旋钮，面板朝西北 @ +8, +12.5)
+    ctx.save();
+    ctx.translate(8, 12.5);
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-8.5, -6.5, 17, 13);
+    ctx.strokeRect(-8.5, -6.5, 17, 13);
+    // 面板内嵌
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-7, -5, 14, 10);
+    // 按钮 x3
+    ctx.fillStyle = '#22c55e'; ctx.fillRect(-5.5, -3.2, 2.6, 2.6);
+    ctx.fillStyle = '#facc15'; ctx.fillRect(-1.5, -3.2, 2.6, 2.6);
+    ctx.fillStyle = '#ef4444'; ctx.fillRect(2.5, -3.2, 2.6, 2.6);
+    // 旋钮
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath(); ctx.arc(-3.5, 2.2, 2.0, 0, Math.PI * 2); ctx.fill();
+    // 指示灯
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(3.0, 2.2, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // [30] 仪器桌 (桌面、桌腿、抽屉 @ +17, +31, 36x20)
+    ctx.save();
+    ctx.translate(17, 31);
+    // 桌腿
+    ctx.fillStyle = '#64748b';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-17, -10.5, 3, 2);
+    ctx.fillRect(14, -10.5, 3, 2);
+    // 桌面
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-18, -10, 36, 20);
+    ctx.strokeRect(-18, -10, 36, 20);
+    // 抽屉 x2 (前缘可见拉手)
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(-16, 8.2, 14, 2.2); ctx.strokeRect(-16, 8.2, 14, 2.2);
+    ctx.fillRect(2, 8.2, 14, 2.2); ctx.strokeRect(2, 8.2, 14, 2.2);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-11, 8.9, 4, 0.8);
+    ctx.fillRect(7, 8.9, 4, 0.8);
+    ctx.restore();
+
+    // [31] 笔记本电脑静态机身/黑屏/键盘 (屏幕朝西北，动态数据行在 dynamic 层滚动 @ +7, +31)
+    ctx.save();
+    ctx.translate(7, 31);
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-6.5, -5, 13, 10);
+    ctx.strokeRect(-6.5, -5, 13, 10);
+    // 屏幕（位于东南合页侧 -y -> +x）
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-5.4, -4.1, 10.8, 4.4);
+    // 键盘区（位于西北操作侧 +y -> -x）
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-5.4, 1.0, 10.8, 3.2);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 0.4;
+    for (let kx = -4.2; kx <= 4.2; kx += 2.1) {
+        ctx.beginPath(); ctx.moveTo(kx, 1.2); ctx.lineTo(kx, 4.0); ctx.stroke();
+    }
+    ctx.restore();
+
+    // [32] 备件盒 (盒盖、盒内零件：弹簧、撞针、螺丝 @ +21, +27)
+    ctx.save();
+    ctx.translate(21, 27);
+    // 开盖
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.65)';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.65;
+    ctx.fillRect(-6, -6.5, 12, 2.5);
+    ctx.strokeRect(-6, -6.5, 12, 2.5);
+    // 盒体
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-6, -4, 12, 8);
+    ctx.strokeRect(-6, -4, 12, 8);
+    // 弹簧
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(-4.8, -1.5); ctx.lineTo(-3.8, 0.5); ctx.lineTo(-2.8, -1.5); ctx.lineTo(-1.8, 0.5);
+    ctx.stroke();
+    // 撞针
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(-0.5, -1.5); ctx.lineTo(3.5, -1.5); ctx.stroke();
+    // 螺丝 x2
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.arc(1.2, 1.8, 0.9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(3.8, 1.8, 0.9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // [33] 卡尺 (尺身、刻度、滑块 @ +21, +36)
+    ctx.save();
+    ctx.translate(21, 36);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.6;
+    ctx.fillRect(-6, -1.0, 12, 2.0);
+    ctx.strokeRect(-6, -1.0, 12, 2.0);
+    // 测量爪
+    ctx.fillRect(-6, -2.5, 1.4, 4.5);
+    // 刻度
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.4;
+    for (let cxk = -4; cxk <= 4; cxk += 1.6) {
+        ctx.beginPath(); ctx.moveTo(cxk, -1.0); ctx.lineTo(cxk, -0.2); ctx.stroke();
+    }
+    // 滑块
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-2.0, -1.6, 3.6, 3.2);
+    ctx.restore();
+
+    // [34] 枪膛灯 (手电筒、灯头、开关 @ +31, +26)
+    ctx.save();
+    ctx.translate(31, 26);
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.6;
+    ctx.fillRect(-4.5, -1.2, 6.5, 2.4);
+    ctx.strokeRect(-4.5, -1.2, 6.5, 2.4);
+    // 灯头
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(2.0, -1.6, 2.4, 3.2);
+    ctx.strokeRect(2.0, -1.6, 2.4, 3.2);
+    // 开关
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-2.2, -1.8, 1.6, 0.8);
+    ctx.restore();
+
+    // [35] 润滑油瓶×2 (瓶身、标签、瓶盖，颜色不同 @ +31, +34)
+    [[29.5, 34, '#38bdf8', '#ef4444'], [33.5, 34, '#f8fafc', '#16a34a']].forEach(([ox, oy, bodyC, capC]) => {
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.fillStyle = bodyC;
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 0.6;
+        ctx.fillRect(-1.5, -2.2, 3.0, 5.2);
+        ctx.strokeRect(-1.5, -2.2, 3.0, 5.2);
+        // 标签
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-1.2, -0.2, 2.4, 2.0);
+        // 瓶盖
+        ctx.fillStyle = capC;
+        ctx.fillRect(-1.0, -3.4, 2.0, 1.2);
+        ctx.restore();
+    });
+
+    // [36] 工具架 (架板、扳手、螺丝刀、钳子、内六角，各 1 长短不同 @ +27, +13)
+    ctx.save();
+    ctx.translate(27, 13);
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-7, -7, 14, 14);
+    ctx.strokeRect(-7, -7, 14, 14);
+    // 扳手 (最长)
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-4.5, -5.2); ctx.lineTo(-4.5, 5.2); ctx.stroke();
+    // 螺丝刀 (中长)
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-1.5, -4.5); ctx.lineTo(-1.5, -1.0); ctx.stroke();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(-1.5, -1.0); ctx.lineTo(-1.5, 4.5); ctx.stroke();
+    // 钳子 (较短)
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath(); ctx.moveTo(1.5, -3.5); ctx.lineTo(1.5, 3.2); ctx.stroke();
+    // 内六角 (最短L形)
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(4.5, -2.5); ctx.lineTo(4.5, 1.8); ctx.lineTo(5.8, 1.8); ctx.stroke();
+    ctx.restore();
+
+    // [37] 线缆盘 (盘体、黑线缆绕盘、盘架 @ -8, +37)
+    ctx.save();
+    ctx.translate(-8, 37);
+    // 盘架
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(-5.5, -5.5, 11, 11);
+    // 盘体
+    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(0, 0, 4.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 黑线缆绕盘
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.arc(0, 0, 3.1, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 1.7, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    // [38] 插线板 (排插、插孔×4、开关、电线 @ +10, +44)
+    ctx.save();
+    ctx.translate(10, 44);
+    // 电线连线缆盘
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath(); ctx.moveTo(-7.5, 0); ctx.lineTo(-14, -4); ctx.stroke();
+    // 排插主体
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.65;
+    ctx.fillRect(-7.5, -2.2, 15, 4.4);
+    ctx.strokeRect(-7.5, -2.2, 15, 4.4);
+    // 插孔 x4
+    ctx.fillStyle = '#334155';
+    for (let sx = -5.5; sx <= 2.5; sx += 2.6) {
+        ctx.fillRect(sx, -1.1, 1.8, 2.2);
+    }
+    // 红色开关
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(4.8, -1.1, 1.8, 2.2);
+    ctx.restore();
+
+    // -----------------------------------------------------------------
+    // 4. 东南端·靶区 (Col 2/3: 13 件独立部件)
+    // -----------------------------------------------------------------
+
+    // [39] 明胶块×2 (透明琥珀、弹孔朝西北入射端、裂纹各不相同，分置两层搁板，每块 >=30x20 -> 31x20)
+    const drawGelatinShelf = (gx, gy, isUpper) => {
+        ctx.save();
+        ctx.translate(gx, gy);
+        // 搁板托架
+        ctx.fillStyle = '#cbd5e1';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 0.7;
+        ctx.fillRect(-16.5, -10.8, 33, 21.6);
+        ctx.strokeRect(-16.5, -10.8, 33, 21.6);
+        // 透明琥珀明胶块 31x20
+        const grad = ctx.createLinearGradient(-15.5, -10, 15.5, 10);
+        grad.addColorStop(0, 'rgba(251, 191, 36, 0.82)');
+        grad.addColorStop(0.5, 'rgba(245, 158, 11, 0.90)');
+        grad.addColorStop(1, 'rgba(217, 119, 6, 0.85)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(-15.5, -10, 31, 20);
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 0.7;
+        ctx.strokeRect(-15.5, -10, 31, 20);
+        // 弹孔从西北面(-x)入射，裂纹向东南(+x)扩散（两块位置与形态不同）
+        ctx.fillStyle = '#78350f';
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 0.55;
+        if (isUpper) {
+            ctx.beginPath(); ctx.arc(-9.5, -2.5, 1.4, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-9.5, -2.5); ctx.lineTo(3, -5.5);
+            ctx.moveTo(-9.5, -2.5); ctx.lineTo(6, 0.5);
+            ctx.moveTo(-9.5, -2.5); ctx.lineTo(1, 3.8);
+            ctx.stroke();
+        } else {
+            ctx.beginPath(); ctx.arc(-10.0, 3.2, 1.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(-8.5, -3.5, 1.2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-10.0, 3.2); ctx.lineTo(5, 1.5);
+            ctx.moveTo(-10.0, 3.2); ctx.lineTo(4, 6.2);
+            ctx.moveTo(-8.5, -3.5); ctx.lineTo(2, -5.2);
+            ctx.stroke();
+        }
+        ctx.restore();
+    };
+    drawGelatinShelf(53.5, -31.5, true);  // 上层搁板 31x20
+    drawGelatinShelf(53.5, 31.5, false);  // 下层搁板 31x20
+
+    // [40] 钢靶·圆形 (圆形靶、弹痕、靶心，立支架上朝西北，直径 >=25 -> Ø26 @ +54, -6)
+    ctx.save();
+    ctx.translate(54, -6);
+    ctx.rotate(Math.PI / 2);
+    // 支架（位于东南后侧 -y -> +x）
+    ctx.fillStyle = '#64748b';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.75;
+    ctx.fillRect(-5, -14.2, 10, 2.8);
+    ctx.strokeRect(-5, -14.2, 10, 2.8);
+    // 圆形钢板 Ø26 (r=13)
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 同心环与靶心
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, Math.PI * 2); ctx.fill();
+    // 弹痕 x3
+    ctx.fillStyle = '#334155';
+    [[-5, -4], [4, -6], [3, 5]].forEach(([ix, iy]) => {
+        ctx.beginPath(); ctx.arc(ix, iy, 1.1, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+
+    // [41] 钢靶·旋转靶 (靶片、转轴、支架，朝西北 @ +45, +14)
+    ctx.save();
+    ctx.translate(45, 14);
+    ctx.rotate(Math.PI / 2);
+    // 支架
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(-6, -5); ctx.lineTo(0, 5); ctx.lineTo(6, -5);
+    ctx.stroke();
+    // 转轴
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(-6.5, 0); ctx.lineTo(6.5, 0); ctx.stroke();
+    // 靶片 x2
+    ctx.fillStyle = '#f97316';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.65;
+    ctx.beginPath(); ctx.arc(-3.5, -2.5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.arc(3.5, 2.5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    // [42] 钢靶·人形 (人形钢板、弹痕、支架，正面朝西北 @ +61, +14)
+    ctx.save();
+    ctx.translate(61, 14);
+    ctx.rotate(Math.PI / 2);
+    // 支架（东南后侧 -y -> +x）
+    ctx.fillStyle = '#64748b';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-5, -10.0, 10, 2.4);
+    ctx.strokeRect(-5, -10.0, 10, 2.4);
+    // 人形钢板
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(-2.5, -9); ctx.lineTo(2.5, -9);
+    ctx.lineTo(3.0, -5.2); ctx.lineTo(6.2, -3.5);
+    ctx.lineTo(5.6, 7.5); ctx.lineTo(-5.6, 7.5);
+    ctx.lineTo(-6.2, -3.5); ctx.lineTo(-3.0, -5.2);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // 弹痕
+    ctx.fillStyle = '#334155';
+    [[-1.2, -2.0], [1.6, 0.5], [-0.4, 2.8]].forEach(([ix, iy]) => {
+        ctx.beginPath(); ctx.arc(ix, iy, 1.0, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+
+    // [43] 靶纸贴 (贴纸、盒 @ +73.5, +14)
+    ctx.save();
+    ctx.translate(73.5, 14);
+    ctx.fillStyle = '#fef08a';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.65;
+    ctx.fillRect(-4, -3, 8, 6);
+    ctx.strokeRect(-4, -3, 8, 6);
+    // 卷装圆贴纸
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath(); ctx.arc(-1.2, 0, 1.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(1.6, 0, 1.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // [44] 靶架×3 静态框架/支架/夹子 (各朝西北，动态晃动纸靶 [45][46][47] 在 dynamic 层绘制 @ +80,-31 / +80,0 / +80,+31)
+    const drawPaperStandStatic = (tx, ty) => {
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(Math.PI / 2);
+        // 靶架支架与框架（底座在东南后侧 -y -> +x）
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.0;
+        ctx.strokeRect(-6.5, -7.5, 13, 15);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(-7.5, -9.2, 15, 1.8);
+        // 夹子 x2
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-4.5, -7.6, 2.2, 1.6);
+        ctx.fillRect(2.3, -7.6, 2.2, 1.6);
+        ctx.restore();
+    };
+    drawPaperStandStatic(80, -31);
+    drawPaperStandStatic(80, 0);
+    drawPaperStandStatic(80, 31);
+
+    // [48] 命中指示灯静态底座/灯罩 (正面朝西北，动态灯泡在 dynamic 层闪烁 @ +73, -18)
+    ctx.save();
+    ctx.translate(73, -18);
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(-1.2, -5.0, 2.4, 2.5);
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-3.0, -3.5, 6.0, 5.2);
+    ctx.strokeRect(-3.0, -3.5, 6.0, 5.2);
+    ctx.restore();
+
+    // [49] 弹丸收集箱 (箱体、箱盖，放挡弹墙根部 @ +89.5, -2)
+    ctx.save();
+    ctx.translate(89.5, -2);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-3.5, -9.5, 7.0, 19);
+    ctx.strokeRect(-3.5, -9.5, 7.0, 19);
+    // 斜口箱盖
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(-2.3, -7.8, 4.6, 15.6);
+    ctx.strokeRect(-2.3, -7.8, 4.6, 15.6);
+    ctx.restore();
+
+    // [50] 沙袋×2 (堆背板根部，褶皱与扎口各不相同 @ +89, -20 和 +89, +19)
+    [[89, -20, 0.15, true], [89, 19, -0.18, false]].forEach(([sx, sy, rot, alt]) => {
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(rot);
+        ctx.fillStyle = alt ? '#d6b98c' : '#c7a97b';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.ellipse(0, 0, 3.5, 5.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // 褶皱
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        if (alt) {
+            ctx.moveTo(-2, -2); ctx.lineTo(2, -1);
+            ctx.moveTo(-2, 1.5); ctx.lineTo(2, 2.2);
+        } else {
+            ctx.moveTo(-1.8, -2.5); ctx.quadraticCurveTo(0.8, 0, -1.8, 2.5);
+        }
+        ctx.stroke();
+        // 扎口（一上一下不同）
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(-1.2, alt ? -6.0 : 4.6, 2.4, 1.5);
+        ctx.restore();
+    });
+
+    // [51] 灭火器 (瓶身、软管、压力表、标签；压力表朝西北 @ 东南墙角 +89.5, +40)
+    ctx.save();
+    ctx.translate(89.5, 40);
+    ctx.fillStyle = '#ef4444';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(0, 0, 4.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 标签
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-1.0, -2.4, 2.0, 4.8);
+    // 压力表（位于西北侧 -x）
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(-2.2, 0, 1.1, 0, Math.PI * 2); ctx.fill();
+    // 黑色软管
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath(); ctx.arc(0, 2.3, 2.9, 0.2, 2.6); ctx.stroke();
+    ctx.restore();
+
+    // -----------------------------------------------------------------
+    // 5. 房间结构与通用壁挂/顶装件 (Col 0–3)
+    // -----------------------------------------------------------------
+
+    // [52] 吸音板×4 (板、纹理，贴东北侧与西南侧长墙)
+    [[-58, -44.8], [56, -44.8], [-44, 44.8], [29, 44.8]].forEach(([ax, ay]) => {
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.fillStyle = '#64748b';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 0.65;
+        ctx.fillRect(-9, -2.0, 18, 4.0);
+        ctx.strokeRect(-9, -2.0, 18, 4.0);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 0.5;
+        for (let vx = -7.5; vx <= 7.5; vx += 2.5) {
+            ctx.beginPath(); ctx.moveTo(vx, -1.8); ctx.lineTo(vx + 1.2, 1.8); ctx.stroke();
+        }
+        ctx.restore();
+    });
+
+    // [53] 通风管 (管道、风口×2，沿东北侧长墙 @ x: -46..-2, y: -46.8..-43.0)
+    ctx.save();
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-46, -46.8, 44, 3.8);
+    ctx.strokeRect(-46, -46.8, 44, 3.8);
+    // 风口 x2
+    [-34, -14].forEach(vx => {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(vx - 4, -46.2, 8, 2.6);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 0.45;
+        ctx.beginPath();
+        ctx.moveTo(vx - 3, -45.3); ctx.lineTo(vx + 3, -45.3);
+        ctx.moveTo(vx - 3, -44.3); ctx.lineTo(vx + 3, -44.3);
+        ctx.stroke();
+    });
+    ctx.restore();
+
+    // [54] 储物架 (架体、层板×2、杂物：纸靶卷、清洁剂瓶 @ -42, -37)
+    ctx.save();
+    ctx.translate(-42, -37);
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-10.5, -4.5, 21, 9);
+    ctx.strokeRect(-10.5, -4.5, 21, 9);
+    // 层板 x2
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(-9.5, -3.5, 19, 3.0);
+    ctx.fillRect(-9.5, 0.5, 19, 3.0);
+    // 杂物：纸靶卷 x2
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-8.5, -3.0, 8, 2.0);
+    ctx.fillRect(-8.5, 1.0, 8, 2.0);
+    // 清洁剂瓶
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(2, -3.0, 3.2, 2.4);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(6, 0.8, 2.8, 2.4);
+    ctx.restore();
+
+    // [55] 时钟静态表盘与表框 (正面朝西北，动态走针按真实时间在 dynamic 层绘制 @ +77, -43.5)
+    ctx.save();
+    ctx.translate(77, -43.5);
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.75;
+    ctx.beginPath(); ctx.arc(0, 0, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(0, 0, 2.9, 0, Math.PI * 2); ctx.fill();
+    // 12/3/6/9 刻度
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 0.45;
+    for (let t = 0; t < 4; t++) {
+        const a = (t * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 2.1, Math.sin(a) * 2.1);
+        ctx.lineTo(Math.cos(a) * 2.8, Math.sin(a) * 2.8);
+        ctx.stroke();
+    }
+    ctx.restore();
+
+    // [56] 顶灯×2 (灯罩、灯管、支架 @ -35, -2 和 +35, +3)
+    [[-35, -2], [35, 3]].forEach(([lx, ly]) => {
+        ctx.save();
+        ctx.translate(lx, ly);
+        // 支架
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-4.8, -2.3); ctx.lineTo(-4.8, 2.3);
+        ctx.moveTo(4.8, -2.3); ctx.lineTo(4.8, 2.3);
+        ctx.stroke();
+        // 半透明灯罩与明亮灯管
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 0.6;
+        ctx.fillRect(-6.0, -2.2, 12, 4.4);
+        ctx.strokeRect(-6.0, -2.2, 12, 4.4);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(-5.0, -0.75, 10, 1.5);
+        ctx.restore();
+    });
+
+    // [57] 外墙 (墙体、墙帽，8px 厚) + [58] 西北门洞 (门洞 36px、门框、门牌 TEST-01)
+    // + [59] 东南挡弹墙 (墙体 14px 厚、内侧钢板) + [60] 防弹背板 (厚钢板、铆钉)
+    // A. 防弹背板（贴东南挡弹墙内侧 x = +92 .. +96）
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(hw - bt - 4, -hh + wt, 4, H - wt * 2);
+    ctx.strokeRect(hw - bt - 4, -hh + wt, 4, H - wt * 2);
+    // 铆钉
+    ctx.fillStyle = '#f8fafc';
+    for (let ry = -42; ry <= 42; ry += 12) {
+        ctx.beginPath(); ctx.arc(hw - bt - 2, ry, 0.85, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // B. 东南 14px 加厚挡弹墙
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.1;
+    ctx.fillRect(hw - bt, -hh, bt, H);
+    ctx.strokeRect(hw - bt, -hh, bt, H);
+    // 内侧钢板层 & 墙帽
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(hw - bt + 2, -hh + 3, bt - 5, H - 6);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(hw - bt + 5, -hh + 4, 3.5, H - 8);
+
+    // C. 东北 & 西南长外墙 (8px 厚 + 墙帽)
+    const drawOuterWallBar = (wx, wy, ww, wh, horiz) => {
+        ctx.fillStyle = '#94a3b8';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.0;
+        ctx.fillRect(wx, wy, ww, wh);
+        ctx.strokeRect(wx, wy, ww, wh);
+        // 墙帽（比墙面亮一档的窄条）
+        ctx.fillStyle = '#e2e8f0';
+        if (horiz) ctx.fillRect(wx + 2, wy + 2.2, ww - 4, 3.6);
+        else ctx.fillRect(wx + 2.2, wy + 2, 3.6, wh - 4);
+    };
+    drawOuterWallBar(-hw, -hh, W - bt, wt, true);
+    drawOuterWallBar(-hw, hh - wt, W - bt, wt, true);
+
+    // D. 西北外墙两段（中部留 36px 门洞 y: -18 .. +18）
+    drawOuterWallBar(-hw, -hh, wt, hh - 18, false);
+    drawOuterWallBar(-hw, 18, wt, hh - 18, false);
+    // 门框（无门扇）
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-hw - 0.5, -19.5, wt + 1, 3.0);
+    ctx.strokeRect(-hw - 0.5, -19.5, wt + 1, 3.0);
+    ctx.fillRect(-hw - 0.5, 16.5, wt + 1, 3.0);
+    ctx.strokeRect(-hw - 0.5, 16.5, wt + 1, 3.0);
+
+    // 门牌 TEST-01（贴外墙外侧，朝西北来向正读）
+    ctx.save();
+    ctx.translate(-hw - 4.5, 29);
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-10, -3.2, 20, 6.4);
+    ctx.strokeRect(-10, -3.2, 20, 6.4);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 3.6px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('TEST-01', 0, 0.2);
+    ctx.restore();
+
+    // [61] 排风机静态机身与风口 (扇叶旋转与格栅在 dynamic 层绘制，装东南墙高处 @ +102, -36)
+    ctx.save();
+    ctx.translate(102, -36);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.75;
+    ctx.fillRect(-5, -5.5, 10, 11);
+    ctx.strokeRect(-5, -5.5, 10, 11);
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // [62] 墙顶警示灯静态灯座 (@ -106, -26)
+    ctx.save();
+    ctx.translate(-106, -26);
+    ctx.fillStyle = '#64748b';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+}
+
+function drawWestWeaponRangePaperTargetSheet(ctx, kind) {
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.6;
+    ctx.fillRect(-5.5, -6.5, 11, 13);
+    ctx.strokeRect(-5.5, -6.5, 11, 13);
+    if (kind === 'ring') {
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 0.5;
+        [4.5, 3.0].forEach(r => { ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); });
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(0, 0, 1.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1e293b';
+        ctx.font = 'bold 2.4px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('10', 0, -3.5);
+        ctx.beginPath(); ctx.arc(1.2, -0.8, 0.7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(-0.9, 1.1, 0.7, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'silhouette') {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(-1.8, -5.0); ctx.lineTo(1.8, -5.0);
+        ctx.lineTo(2.0, -2.5); ctx.lineTo(4.0, -1.5);
+        ctx.lineTo(3.6, 5.2); ctx.lineTo(-3.6, 5.2);
+        ctx.lineTo(-4.0, -1.5); ctx.lineTo(-2.0, -2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(0, -1.2, 0.75, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0.8, 0.6, 0.75, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(-0.7, -3.6, 0.7, 0, Math.PI * 2); ctx.fill();
+    } else {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 0.45;
+        for (let gx = -3.6; gx <= 3.6; gx += 2.4) {
+            ctx.beginPath(); ctx.moveTo(gx, -5.5); ctx.lineTo(gx, 5.5); ctx.stroke();
+        }
+        for (let gy = -4.0; gy <= 4.0; gy += 2.6) {
+            ctx.beginPath(); ctx.moveTo(-4.5, gy); ctx.lineTo(4.5, gy); ctx.stroke();
+        }
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath(); ctx.arc(-0.8, -0.5, 0.75, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(1.2, 0.8, 0.75, 0, Math.PI * 2); ctx.fill();
+    }
+}
+
+function drawWestWeaponRangeDynamic(ctx, cx, cy, angle, time) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    // 1. 原有动态一：测速屏数字滚动 (朝西北 @ +2, -24)
+    ctx.save();
+    ctx.translate(2, -24);
+    ctx.rotate(Math.PI / 2);
+    const velVal = (882 + Math.sin(time * 0.9) * 14 + ((Math.floor(time * 0.8) % 5) - 2) * 1.4).toFixed(1);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 5.2px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(velVal, -2.5, 0.5);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = 'bold 3.2px monospace';
+    ctx.fillText('m/s', 10.5, 1.2);
+    ctx.fillStyle = '#22c55e';
+    ctx.font = 'bold 2.6px monospace';
+    ctx.fillText('OK', 10.5, -5.8);
+    ctx.restore();
+
+    // 2. 原有动态二：数据屏波形滚动 (朝西北 @ +25, -24)
+    ctx.save();
+    ctx.translate(25, -24);
+    ctx.rotate(Math.PI / 2);
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    for (let wx = -14; wx <= 14; wx += 2) {
+        const wy = 2.0 + Math.sin(wx * 0.35 - time * 2.1) * 3.4 + Math.cos(wx * 0.7 + time * 1.1) * 1.1;
+        if (wx === -14) ctx.moveTo(wx, wy);
+        else ctx.lineTo(wx, wy);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#a7f3d0';
+    ctx.font = 'bold 2.5px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('LIVE', 14, -5.8);
+    ctx.restore();
+
+    // 3. 原有动态三：命中指示灯缓慢闪烁 (朝西北 @ +73, -18)
+    ctx.save();
+    ctx.translate(73, -18);
+    ctx.rotate(Math.PI / 2);
+    const hitAlpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(time * 2.2));
+    ctx.fillStyle = `rgba(34, 197, 94, ${hitAlpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(0, 0.5, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(134, 239, 172, ${(hitAlpha * 0.55).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(0, 0.5, 4.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 4. 原有动态四：墙顶警示灯旋转呼吸 (@ -106, -26)
+    ctx.save();
+    ctx.translate(-106, -26);
+    const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(time * 1.8));
+    ctx.fillStyle = `rgba(245, 158, 11, ${(0.28 * pulse).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.rotate(time * 1.2);
+    ctx.fillStyle = `rgba(251, 191, 36, ${(0.55 * pulse).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 5.2, -0.45, 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 5. 新增动态一：排风机扇叶缓慢匀速旋转 (@ +102, -36)
+    ctx.save();
+    ctx.translate(102, -36);
+    ctx.save();
+    ctx.rotate(time * 1.15);
+    ctx.fillStyle = '#94a3b8';
+    for (let b = 0; b < 4; b++) {
+        ctx.save();
+        ctx.rotate((b * Math.PI) / 2);
+        ctx.fillRect(-0.8, 0.4, 1.6, 2.8);
+        ctx.restore();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
+    ctx.lineWidth = 0.45;
+    for (let gy = -3; gy <= 3; gy += 2) {
+        ctx.beginPath(); ctx.moveTo(-4, gy); ctx.lineTo(4, gy); ctx.stroke();
+    }
+    ctx.restore();
+
+    // 6. 新增动态二：时钟指针按真实时间走动 (朝西北 @ +77, -43.5)
+    ctx.save();
+    ctx.translate(77, -43.5);
+    ctx.rotate(Math.PI / 2);
+    const nowDate = new Date();
+    const secFrac = nowDate.getSeconds() + nowDate.getMilliseconds() * 0.001;
+    const minFrac = nowDate.getMinutes() + secFrac / 60;
+    const hrFrac = (nowDate.getHours() % 12) + minFrac / 60;
+    // 时针
+    const hrA = -Math.PI / 2 + (hrFrac * Math.PI) / 6;
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(hrA) * 1.7, Math.sin(hrA) * 1.7); ctx.stroke();
+    // 分针
+    const minA = -Math.PI / 2 + (minFrac * Math.PI) / 30;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(minA) * 2.5, Math.sin(minA) * 2.5); ctx.stroke();
+    // 秒针
+    const secA = -Math.PI / 2 + (secFrac * Math.PI) / 30;
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 0.4;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(secA) * 2.7, Math.sin(secA) * 2.7); ctx.stroke();
+    ctx.restore();
+
+    // 7. 新增动态三：靶标回收轨道靶架沿顶轨缓慢往返移动 (@ y = -2, x: -24..+62)
+    ctx.save();
+    const trackProgress = 0.5 - 0.5 * Math.cos(time * 0.28); // ~22s 往返一次
+    const trolleyX = -24 + trackProgress * 86;
+    ctx.translate(trolleyX, -2);
+    ctx.rotate(Math.PI / 2);
+    // 滑车本体
+    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 0.6;
+    ctx.fillRect(-3.4, -2.0, 6.8, 3.2);
+    ctx.strokeRect(-3.4, -2.0, 6.8, 3.2);
+    // 悬吊小型靶标（朝西北）
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-3.2, 1.4, 6.4, 5.0);
+    ctx.strokeRect(-3.2, 1.4, 6.4, 5.0);
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(0, 3.9, 1.1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 8. 新增动态四：纸靶命中后轻微晃动（摆一下再停稳，朝西北 @ +80,-31 / +80,0 / +80,+31）
+    [[80, -31, 'ring', 0.0], [80, 0, 'silhouette', 0.36], [80, 31, 'grid', 0.68]].forEach(([tx, ty, kind, phaseOffset]) => {
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(Math.PI / 2);
+        const cyc = (time * 0.22 + phaseOffset) % 1;
+        const sway = cyc < 0.28 ? Math.sin(cyc * 42) * Math.exp(-cyc * 13) * 0.085 : 0;
+        ctx.translate(0, -6.5);
+        ctx.rotate(sway);
+        ctx.translate(0, 6.5);
+        drawWestWeaponRangePaperTargetSheet(ctx, kind);
+        ctx.restore();
+    });
+
+    // 9. 新增动态五：笔记本电脑屏幕数据行缓慢上滚 (朝西北 @ +7, +31)
+    ctx.save();
+    ctx.translate(7, 31);
+    ctx.rotate(Math.PI / 2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-5.0, -3.9, 10.0, 4.0);
+    ctx.clip();
+    const scrollOff = (time * 1.4) % 1.4;
+    const rowWidths = [7.8, 5.4, 8.2, 6.2, 7.0];
+    for (let r = 0; r < 5; r++) {
+        const ry = -0.3 - r * 1.4 - scrollOff + 1.4;
+        ctx.fillStyle = r % 2 === 0 ? '#38bdf8' : '#34d399';
+        ctx.fillRect(-4.3, ry, rowWidths[r], 0.7);
+    }
+    ctx.restore();
+    ctx.restore();
+
+    // 10. 新增动态六：计时器数字秒数递增变化 (朝西北 @ -58, -31.5)
+    ctx.save();
+    ctx.translate(-58, -31.5);
+    ctx.rotate(Math.PI / 2);
+    const timerSec = ((time * 0.5) % 9.9).toFixed(1);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 2.4px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('0' + timerSec + 's', 0, -0.75);
+    ctx.restore();
+
+    ctx.restore();
+}
+
+function getWestWeaponRangeObstacle() {
+    const cx = 750, cy = 1260;
+    const W = 220, H = 110;
+    const unitAngle = 0.5824;
+    const halfW = W / 2, halfH = H / 2;
+    const cosA = Math.cos(unitAngle);
+    const sinA = Math.sin(unitAngle);
+
+    const worldPts = [
+        { x: -halfW, y: -halfH },
+        { x: halfW, y: -halfH },
+        { x: halfW, y: halfH },
+        { x: -halfW, y: halfH }
+    ].map(p => ({
+        x: +(cx + p.x * cosA - p.y * sinA).toFixed(2),
+        y: +(cy + p.x * sinA + p.y * cosA).toFixed(2)
+    }));
+
+    return {
+        type: 'solid',
+        cx: cx,
+        cy: cy,
+        points: worldPts,
+        label: 'WEST WEAPON TESTING RANGE',
+        displayName: 'WEAPON TESTING STATION TEST-01',
+        hideLabel: true,
+        draw: (ctx) => {
+            const camX = Math.max(0, window.cameraX || 0);
+            const camY = Math.max(0, window.cameraY || 0);
+            const vw = window.innerWidth || 1920;
+            const vh = window.innerHeight || 1080;
+            if (cx + 220 < camX || cx - 220 > camX + vw || cy + 200 < camY || cy - 200 > camY + vh) return;
+
+            const cacheKey = '__westWeaponRangeV2_' + cx + '_' + cy;
+            if (!window[cacheKey]) {
+                const SS = 2;
+                const cw = 320, ch = 260;
+                const off = document.createElement('canvas');
+                off.width = cw * SS;
+                off.height = ch * SS;
+                const octx = off.getContext('2d');
+                octx.save();
+                octx.scale(SS, SS);
+                octx.translate(cw / 2 - cx, ch / 2 - cy);
+                drawWestWeaponRangeStatic(octx, cx, cy, unitAngle);
+                octx.restore();
+                window[cacheKey] = { canvas: off, w: cw, h: ch };
+            }
+            const c = window[cacheKey];
+            const time = Date.now() * 0.001;
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'medium';
+            ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
+            drawWestWeaponRangeDynamic(ctx, cx, cy, unitAngle, time);
+            ctx.restore();
+        }
+    };
+}
+
+// =========================================================================
+// Level 8 · 西侧三角房上半部 · 紧急设备站（俯视重型钢制柜体 + 7 大俯视立体模块）
+// 中心 (800, 880)，占位 160x90，角度 -0.665 rad（平行北墙，独立占地，无地面警示线）
+// =========================================================================
+function drawWestTopDownEmergCabinetStatic(ctx, cx, cy, angle) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    const W = 160, H = 90;
+    const hw = W / 2, hh = H / 2; // 80, 45
+
+    // -----------------------------------------------------------------
+    // 0. 地面接触投影（无地面警示线）
+    // -----------------------------------------------------------------
+    ctx.fillStyle = 'rgba(2, 6, 12, 0.56)';
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(-hw + 2.0, -hh + 2.0, W + 2.0, H + 2.0, 2.5) : ctx.rect(-hw + 2.0, -hh + 2.0, W + 2.0, H + 2.0);
+    ctx.fill();
+
+    // -----------------------------------------------------------------
+    // 1. 北侧后沿供水/供电总管与管卡（y ∈ [-45.0, -41.0]）
+    // -----------------------------------------------------------------
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-76, -43.5); ctx.lineTo(76, -43.5); ctx.stroke();
+    ctx.strokeStyle = '#16a34a';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(-76, -42.0); ctx.lineTo(-34, -42.0); ctx.stroke();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-34, -42.0); ctx.lineTo(76, -42.0); ctx.stroke();
+    [-64, -22, 22, 64].forEach(cxPipe => {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.55;
+        ctx.fillRect(cxPipe - 1.6, -44.8, 3.2, 3.6);
+        ctx.strokeRect(cxPipe - 1.6, -44.8, 3.2, 3.6);
+    });
+
+    // -----------------------------------------------------------------
+    // 2. 面向房间(+y)的前沿下柜：门/抽屉/百叶散热 + 踢脚与调平脚（y ∈ [+31.5, +45.0]）
+    // -----------------------------------------------------------------
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-78, 41.8, 156, 1.8);
+    [-72, -24, 24, 72].forEach(fx => {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(fx - 2.6, 42.6, 5.2, 2.4);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(fx - 1.7, 43.2, 3.4, 1.2);
+    });
+
+    // 2A) 西段下柜 [-77, -37]：双开排水检修百叶门
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.75;
+    ctx.fillRect(-77, 31.6, 40, 10.2);
+    ctx.strokeRect(-77, 31.6, 40, 10.2);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-75.8, 32.6, 18.2, 8.2);
+    ctx.fillRect(-56.4, 32.6, 18.2, 8.2);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-59.2, 34.0, 1.3, 5.4);
+    ctx.fillRect(-55.5, 34.0, 1.3, 5.4);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.55;
+    for (let lx = -73; lx <= -63; lx += 3.2) {
+        ctx.beginPath(); ctx.moveTo(lx, 34.2); ctx.lineTo(lx + 1.4, 39.4); ctx.stroke();
+    }
+
+    // 2B) 中段下柜 [-35, +25]：三层重型钢制抽屉（拉手逐层变化 + 安全锁扣）
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.75;
+    ctx.fillRect(-35, 31.6, 60, 10.2);
+    ctx.strokeRect(-35, 31.6, 60, 10.2);
+    [
+        { y: 32.2, hw: 14 },
+        { y: 35.4, hw: 22 },
+        { y: 38.6, hw: 30 }
+    ].forEach((dr, idx) => {
+        ctx.fillStyle = idx % 2 === 0 ? '#475569' : '#64748b';
+        ctx.fillRect(-33.6, dr.y, 57.2, 2.5);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.5;
+        ctx.strokeRect(-33.6, dr.y, 57.2, 2.5);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-5.0 - dr.hw / 2, dr.y + 0.85, dr.hw, 0.85);
+    });
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(20.2, 32.6, 2.8, 1.6);
+
+    // 2C) 东段下柜 [+27, +77]：钢瓶/器材通风单开门
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.75;
+    ctx.fillRect(27, 31.6, 50, 10.2);
+    ctx.strokeRect(27, 31.6, 50, 10.2);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(28.4, 32.6, 47.2, 8.2);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(31.0, 34.0, 1.6, 5.4);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.65;
+    for (let vx = 48; vx <= 72; vx += 3.6) {
+        ctx.beginPath(); ctx.moveTo(vx, 34.0); ctx.lineTo(vx + 1.8, 39.4); ctx.stroke();
+    }
+
+    // -----------------------------------------------------------------
+    // 3. 暗色重型钢制环氧台面柜体（160x73 @ y ∈ [-41.5, +31.5]，参照试验台质感）
+    // -----------------------------------------------------------------
+    const deckGrad = ctx.createLinearGradient(0, -41.5, 0, 31.5);
+    deckGrad.addColorStop(0, '#1e293b');
+    deckGrad.addColorStop(0.18, '#0f172a');
+    deckGrad.addColorStop(0.78, '#1e293b');
+    deckGrad.addColorStop(1, '#334155');
+    ctx.fillStyle = deckGrad;
+    ctx.fillRect(-hw, -41.5, W, 73.0);
+
+    // 16px 工程台面分格线（保证无大面积平色块）
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.13)';
+    ctx.lineWidth = 0.5;
+    for (let gx = -64; gx <= 64; gx += 16) {
+        ctx.beginPath(); ctx.moveTo(gx, -40.0); ctx.lineTo(gx, 30.0); ctx.stroke();
+    }
+    for (let gy = -28; gy <= 20; gy += 16) {
+        ctx.beginPath(); ctx.moveTo(-78.5, gy); ctx.lineTo(78.5, gy); ctx.stroke();
+    }
+
+    // 厚重 304 不锈钢凸缘包边 + 四角加固角钢与铆钉
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(-78.8, -40.3, 157.6, 70.6);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.85;
+    ctx.strokeRect(-hw, -41.5, W, 73.0);
+
+    [[-79.5, -41.0], [74.5, -41.0], [-79.5, 26.0], [74.5, 26.0]].forEach(([bx, by]) => {
+        ctx.fillStyle = '#64748b';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.6;
+        ctx.fillRect(bx, by, 5.0, 5.0);
+        ctx.strokeRect(bx, by, 5.0, 5.0);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath(); ctx.arc(bx + 2.5, by + 2.5, 0.85, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // 前沿金属钢印铭牌 EMERG-01（面向房间 +y）
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.6;
+    ctx.fillRect(-16.0, 27.2, 32.0, 4.2);
+    ctx.strokeRect(-16.0, 27.2, 32.0, 4.2);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 2.7px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('EMERG-01', 0, 29.35);
+
+    // =================================================================
+    // 4. 七大俯视立体设备模块（全部最小边 >= 24px，无小于 12x12 的独立物件，无正面小图标）
+    // =================================================================
+
+    // -----------------------------------------------------------------
+    // 模块 1：紧急冲淋（35x35 @ -57.5, -19.5：Ø30 圆形格栅排水盘 + 立管 + 阀门手柄 + 俯视顶蓬莲蓬圆盘）
+    // -----------------------------------------------------------------
+    ctx.save();
+    ctx.translate(-57.5, -19.5);
+    // 凹陷不锈钢方槽框 (35x35)
+    const shwTrayG = ctx.createLinearGradient(-17.5, -17.5, 17.5, 17.5);
+    shwTrayG.addColorStop(0, '#475569');
+    shwTrayG.addColorStop(0.5, '#334155');
+    shwTrayG.addColorStop(1, '#1e293b');
+    ctx.fillStyle = shwTrayG;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(-17.5, -17.5, 35, 35);
+    ctx.strokeRect(-17.5, -17.5, 35, 35);
+
+    // 地面圆形排水盘 Ø30 (r = 15.0)
+    const panRimG = ctx.createRadialGradient(-3, -3, 2, 0, 0, 15.0);
+    panRimG.addColorStop(0, '#cbd5e1');
+    panRimG.addColorStop(0.75, '#94a3b8');
+    panRimG.addColorStop(1, '#475569');
+    ctx.fillStyle = panRimG;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath(); ctx.arc(0, 0, 15.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 盘边固定螺栓 8 颗
+    for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath(); ctx.arc(Math.cos(a) * 13.7, Math.sin(a) * 13.7, 0.75, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 深色排水集水坑内腔 + 重型不锈钢格栅条
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(0, 0, 12.2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.15;
+    for (let gx = -9.6; gx <= 9.6; gx += 3.2) {
+        const ch = Math.sqrt(Math.max(4, 134 - gx * gx));
+        ctx.beginPath(); ctx.moveTo(gx, -ch); ctx.lineTo(gx, ch); ctx.stroke();
+    }
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(0, 0, 6.4, 0, Math.PI * 2); ctx.stroke();
+
+    // 立管法兰（俯视一个圆 @ -11.5, -11.5）+ 绿保温管臂 + 红拉杆阀门手柄
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.75;
+    ctx.beginPath(); ctx.arc(-11.5, -11.5, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#16a34a';
+    ctx.beginPath(); ctx.arc(-11.5, -11.5, 2.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 阀门体与红色操作手柄（从立管向右伸出，朝向操作位）
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(-10.5, -8.5, 4.2, 4.2);
+    ctx.strokeRect(-10.5, -8.5, 4.2, 4.2);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-7.5, -7.6, 9.6, 2.4);
+    ctx.strokeRect(-7.5, -7.6, 9.6, 2.4);
+
+    // 顶悬臂输水管（从立管通向偏移微北西的顶蓬莲蓬头 (-2.5, -2.5)，留出南东侧裸露格栅接水花）
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(-11.5, -11.5); ctx.lineTo(-2.5, -2.5); ctx.stroke();
+    ctx.strokeStyle = '#16a34a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-11.5, -11.5); ctx.lineTo(-2.5, -2.5); ctx.stroke();
+
+    // 顶蓬莲蓬圆盘投影 + 俯视莲蓬圆盘 Ø15.6 (r = 7.8 @ -2.5, -2.5)
+    ctx.fillStyle = 'rgba(2, 6, 12, 0.50)';
+    ctx.beginPath(); ctx.arc(-0.8, -0.8, 8.2, 0, Math.PI * 2); ctx.fill();
+    const shwG = ctx.createRadialGradient(-4.5, -4.5, 0.8, -2.5, -2.5, 7.8);
+    shwG.addColorStop(0, '#f8fafc');
+    shwG.addColorStop(0.55, '#cbd5e1');
+    shwG.addColorStop(1, '#475569');
+    ctx.fillStyle = shwG;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(-2.5, -2.5, 7.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#16a34a';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.arc(-2.5, -2.5, 5.2, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(-2.5, -2.5, 1.9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // -----------------------------------------------------------------
+    // 模块 2：洗眼器（35x24 @ -57.5, +14.5：30x20 深凹椭圆盆 + 立体沿壁 + 双内倾喷头 + 推压柄）
+    // -----------------------------------------------------------------
+    ctx.save();
+    ctx.translate(-57.5, 14.5);
+    // 嵌入式底座框 (35x24)
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.75;
+    ctx.fillRect(-17.5, -12.0, 35.0, 24.0);
+    ctx.strokeRect(-17.5, -12.0, 35.0, 24.0);
+
+    // 供水管接向西侧支管
+    ctx.strokeStyle = '#16a34a';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-17.5, -4.0); ctx.lineTo(-13.5, -4.0); ctx.stroke();
+
+    // 不锈钢外沿 + 30x20 椭圆盆内腔（多层渐变表现下凹深度）
+    const ewRimG = ctx.createLinearGradient(-15.5, -10, 15.5, 10);
+    ewRimG.addColorStop(0, '#e2e8f0');
+    ewRimG.addColorStop(0.5, '#94a3b8');
+    ewRimG.addColorStop(1, '#475569');
+    ctx.fillStyle = ewRimG;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath(); ctx.ellipse(-1.5, 0, 15.0, 10.0, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    const ewBowlG = ctx.createRadialGradient(-2.5, -1.5, 1.5, -1.5, 0, 13.0);
+    ewBowlG.addColorStop(0, '#475569');
+    ewBowlG.addColorStop(0.55, '#94a3b8');
+    ewBowlG.addColorStop(0.9, '#cbd5e1');
+    ewBowlG.addColorStop(1, '#334155');
+    ctx.fillStyle = ewBowlG;
+    ctx.beginPath(); ctx.ellipse(-1.5, 0, 12.6, 8.0, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 盆底中心排水滤网孔
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(-1.5, 1.2, 2.3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(-3.2, 1.2); ctx.lineTo(0.2, 1.2);
+    ctx.moveTo(-1.5, -0.5); ctx.lineTo(-1.5, 2.9);
+    ctx.stroke();
+
+    // 双内倾喷头 + 黄色防尘帽（俯视对称立柱喷嘴）
+    [[-6.8, 0.3], [3.8, -0.3]].forEach(([nx, nAng]) => {
+        ctx.save();
+        ctx.translate(nx, -1.2);
+        ctx.rotate(nAng);
+        ctx.fillStyle = '#16a34a';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.6;
+        ctx.beginPath(); ctx.arc(0, 0, 2.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(nx < 0 ? -3.0 : 1.0, -1.2, 2.0, 2.4);
+        ctx.strokeRect(nx < 0 ? -3.0 : 1.0, -1.2, 2.0, 2.4);
+        ctx.restore();
+    });
+
+    // 右侧重型推压按板（连体阀块 + 红推柄）
+    ctx.fillStyle = '#16a34a';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.65;
+    ctx.fillRect(12.2, -5.5, 4.2, 11.0);
+    ctx.strokeRect(12.2, -5.5, 4.2, 11.0);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(13.2, -4.0, 2.4, 8.0);
+    ctx.restore();
+
+    // -----------------------------------------------------------------
+    // 模块 3：安全通讯组（36x26 @ -18.0, -24.5：俯视警示灯圆罩 + 安全发光牌 + 应急灯条 + 火警圆钮 + 应急电话机身）
+    // -----------------------------------------------------------------
+    ctx.save();
+    ctx.translate(-18.0, -24.5);
+    ctx.fillStyle = 'rgba(2, 6, 12, 0.45)';
+    ctx.fillRect(-16.8, -11.8, 36.0, 26.0);
+    const commG = ctx.createLinearGradient(-18, -13, 18, 13);
+    commG.addColorStop(0, '#475569');
+    commG.addColorStop(0.5, '#334155');
+    commG.addColorStop(1, '#1e293b');
+    ctx.fillStyle = commG;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.85;
+    ctx.fillRect(-18.0, -13.0, 36.0, 26.0);
+    ctx.strokeRect(-18.0, -13.0, 36.0, 26.0);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 0.55;
+    ctx.strokeRect(-16.6, -11.6, 33.2, 23.2);
+
+    // 3A) 左上俯视警示灯座 Ø11.6 (-10.2, -5.5)
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(-10.2, -5.5, 5.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath(); ctx.arc(-10.2, -5.5, 4.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 3B) 左下俯视火警圆钮 Ø9.6 (-10.2, +6.2)
+    ctx.fillStyle = '#b91c1c';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(-10.2, 6.2, 4.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.arc(-10.2, 6.2, 3.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 3C) 右上安全标识牌（19x6.6 @ +7.0, -7.8）+ 应急照明灯条（19x4.2 @ +7.0, -1.2）
+    ctx.fillStyle = '#15803d';
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 0.65;
+    ctx.fillRect(-2.5, -11.0, 19.0, 6.4);
+    ctx.strokeRect(-2.5, -11.0, 19.0, 6.4);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 2.5px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SAFETY', 7.0, -7.8);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 0.6;
+    ctx.fillRect(-2.5, -3.3, 19.0, 4.2);
+    ctx.strokeRect(-2.5, -3.3, 19.0, 4.2);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(-0.8, -2.0, 15.6, 1.6);
+
+    // 3D) 右下俯视应急电话矩形机身（19x8.6 @ +7.0, +6.8：深红机座 + 俯视听筒 + 按键阵）
+    ctx.fillStyle = '#dc2626';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(-2.5, 2.5, 19.0, 8.6);
+    ctx.strokeRect(-2.5, 2.5, 19.0, 8.6);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-1.2, 3.7, 16.4, 3.0);
+    ctx.fillStyle = '#f8fafc';
+    for (let kx = 0.0; kx <= 13.0; kx += 2.6) {
+        ctx.fillRect(kx, 7.8, 1.6, 2.0);
+    }
+    ctx.restore();
+
+    // -----------------------------------------------------------------
+    // 模块 4：急救柜（36x25 @ -18.0, +12.5：厚重白钢壳体 + 盖板厚度倒角 + 后合页 + 前双搭扣 + 顶部红十字）
+    // -----------------------------------------------------------------
+    ctx.save();
+    ctx.translate(-18.0, 12.5);
+    ctx.fillStyle = 'rgba(2, 6, 12, 0.50)';
+    ctx.fillRect(-16.5, -11.0, 36.2, 25.2);
+    // 后沿不锈钢双合页
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.65;
+    ctx.fillRect(-13.5, -13.8, 5.2, 2.2);
+    ctx.strokeRect(-13.5, -13.8, 5.2, 2.2);
+    ctx.fillRect(8.3, -13.8, 5.2, 2.2);
+    ctx.strokeRect(8.3, -13.8, 5.2, 2.2);
+
+    // 主箱体外框与箱盖厚度倒角
+    const cabG = ctx.createLinearGradient(-18, -12.5, 18, 12.5);
+    cabG.addColorStop(0, '#f8fafc');
+    cabG.addColorStop(0.6, '#e2e8f0');
+    cabG.addColorStop(1, '#94a3b8');
+    ctx.fillStyle = cabG;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.9;
+    ctx.fillRect(-18.0, -12.5, 36.0, 25.0);
+    ctx.strokeRect(-18.0, -12.5, 36.0, 25.0);
+
+    // 顶盖内凸面 + 四边 2.6px 盖厚倒角线
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 0.65;
+    ctx.strokeRect(-15.4, -9.9, 30.8, 19.8);
+    ctx.beginPath();
+    ctx.moveTo(-18.0, -12.5); ctx.lineTo(-15.4, -9.9);
+    ctx.moveTo(18.0, -12.5); ctx.lineTo(15.4, -9.9);
+    ctx.moveTo(-18.0, 12.5); ctx.lineTo(-15.4, 9.9);
+    ctx.moveTo(18.0, 12.5); ctx.lineTo(15.4, 9.9);
+    ctx.stroke();
+
+    // 顶部红十字浮雕圆盘
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(0, 0, 7.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-2.0, -5.0, 4.0, 10.0);
+    ctx.fillRect(-5.0, -2.0, 10.0, 4.0);
+
+    // 前沿金属双锁扣 + 中央提把凹槽（面向房间 +y）
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.65;
+    ctx.fillRect(-13.2, 11.2, 4.6, 2.3);
+    ctx.strokeRect(-13.2, 11.2, 4.6, 2.3);
+    ctx.fillRect(8.6, 11.2, 4.6, 2.3);
+    ctx.strokeRect(8.6, 11.2, 4.6, 2.3);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-4.5, 11.4, 9.0, 2.1);
+    ctx.strokeRect(-4.5, 11.4, 9.0, 2.1);
+    ctx.restore();
+
+    // -----------------------------------------------------------------
+    // 模块 5：防护用品架（35x26 @ +21.0, -24.5：深色带槽托架 + 俯视安全帽圆壳 + 俯视防毒面具全罩与双滤罐）
+    // -----------------------------------------------------------------
+    ctx.save();
+    ctx.translate(21.0, -24.5);
+    ctx.fillStyle = 'rgba(2, 6, 12, 0.42)';
+    ctx.fillRect(-16.2, -11.8, 35.0, 26.0);
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.85;
+    ctx.fillRect(-17.5, -13.0, 35.0, 26.0);
+    ctx.strokeRect(-17.5, -13.0, 35.0, 26.0);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-15.5, -10.8, 14.5, 21.6);
+    ctx.fillRect(1.0, -10.8, 14.5, 21.6);
+
+    // 5A) 左侧俯视安全帽（Ø14.8 @ -8.2, 0：帽檐椭圆 + 顶壳径向渐变 + 中央加强筋）
+    ctx.fillStyle = '#ca8a04';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.75;
+    ctx.beginPath(); ctx.ellipse(-8.2, 0.8, 6.8, 7.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    const hHatG = ctx.createRadialGradient(-9.8, -1.5, 0.8, -8.2, 0, 6.2);
+    hHatG.addColorStop(0, '#fef08a');
+    hHatG.addColorStop(0.55, '#facc15');
+    hHatG.addColorStop(1, '#ca8a04');
+    ctx.fillStyle = hHatG;
+    ctx.beginPath(); ctx.arc(-8.2, 0, 6.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#fef9c3';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(-8.2, -5.6); ctx.lineTo(-8.2, 5.6); ctx.stroke();
+
+    // 5B) 右侧俯视防毒面具（@ +8.2, 0：弧形全景面屏 + 黑胶面罩 + 两侧圆柱滤毒罐俯视轮廓 + 头带）
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(4.0, -6.5); ctx.lineTo(12.4, -6.5);
+    ctx.moveTo(4.6, 6.2); ctx.lineTo(11.8, 6.2);
+    ctx.stroke();
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.75;
+    ctx.beginPath(); ctx.ellipse(8.2, 0, 5.4, 6.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    const visTopG = ctx.createLinearGradient(4.0, -4.5, 12.4, 1.5);
+    visTopG.addColorStop(0, '#bae6fd');
+    visTopG.addColorStop(0.5, '#38bdf8');
+    visTopG.addColorStop(1, '#0284c7');
+    ctx.fillStyle = visTopG;
+    ctx.beginPath(); ctx.ellipse(8.2, 2.0, 4.4, 2.7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 两侧圆柱滤罐（俯视外凸圆弧形罐顶）
+    [1.8, 14.6].forEach(fx => {
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.65;
+        ctx.beginPath(); ctx.arc(fx, 1.6, 2.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(fx, 1.6, 0.75, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+
+    // -----------------------------------------------------------------
+    // 模块 6：灭火器架（35x25 @ +21.0, +12.5：底座固定架 + Ø14.5红干粉圆顶与压力表 + Ø14.5银CO2圆顶与喇叭喷管）
+    // -----------------------------------------------------------------
+    ctx.save();
+    ctx.translate(21.0, 12.5);
+    ctx.fillStyle = 'rgba(2, 6, 12, 0.48)';
+    ctx.fillRect(-16.2, -11.2, 35.0, 25.0);
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.85;
+    ctx.fillRect(-17.5, -12.5, 35.0, 25.0);
+    ctx.strokeRect(-17.5, -12.5, 35.0, 25.0);
+
+    // 6A) 左：红干粉灭火器俯视圆顶 (Ø14.8, r = 7.4 @ -8.4, -1.2)
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.arc(-8.4, -1.2, 8.2, 0, Math.PI * 2); ctx.fill();
+    const rCylG = ctx.createRadialGradient(-10.5, -3.5, 1.0, -8.4, -1.2, 7.4);
+    rCylG.addColorStop(0, '#f87171');
+    rCylG.addColorStop(0.55, '#ef4444');
+    rCylG.addColorStop(1, '#7f1d1d');
+    ctx.fillStyle = rCylG;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(-8.4, -1.2, 7.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 顶部阀头 + 压把 + 盘绕软管 + 压力表圆盘 (@ -5.5, -4.0 -> +15.5, +8.5)
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(-10.2, -2.8, 3.6, 3.2);
+    ctx.strokeRect(-10.2, -2.8, 3.6, 3.2);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(-8.4, -1.2, 6.2, 0.4, 2.7); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.arc(-5.5, -4.0, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#16a34a';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(-5.5, -4.0, 1.9, -2.2, -0.8); ctx.stroke();
+
+    // 6B) 右：银 CO2 灭火器俯视圆顶 (Ø14.8, r = 7.4 @ +8.4, -1.2) + 喇叭口喷筒
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.arc(8.4, -1.2, 8.2, 0, Math.PI * 2); ctx.fill();
+    const sCylG = ctx.createRadialGradient(6.2, -3.5, 1.0, 8.4, -1.2, 7.4);
+    sCylG.addColorStop(0, '#f8fafc');
+    sCylG.addColorStop(0.55, '#cbd5e1');
+    sCylG.addColorStop(1, '#475569');
+    ctx.fillStyle = sCylG;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(8.4, -1.2, 7.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath(); ctx.arc(8.4, -1.2, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 侧挂黑色扩散喇叭喷筒（俯视）
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath(); ctx.moveTo(10.2, -1.2); ctx.quadraticCurveTo(15.2, 2.2, 13.0, 6.5); ctx.stroke();
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(10.8, 6.3); ctx.lineTo(14.8, 6.3);
+    ctx.lineTo(15.6, 10.6); ctx.lineTo(10.0, 10.6);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    // -----------------------------------------------------------------
+    // 模块 7：氧气瓶与双表减压总成（31x64 @ +58.5, -4.5：后段减压阀+双压力表+流量计，前段 Ø18 俯视绿钢瓶+固定链）
+    // -----------------------------------------------------------------
+    ctx.save();
+    ctx.translate(58.5, -4.5);
+    ctx.fillStyle = 'rgba(2, 6, 12, 0.48)';
+    ctx.fillRect(-14.2, -30.5, 31.0, 64.0);
+    const o2BaseG = ctx.createLinearGradient(-15.5, -32.0, 15.5, 32.0);
+    o2BaseG.addColorStop(0, '#475569');
+    o2BaseG.addColorStop(0.5, '#334155');
+    o2BaseG.addColorStop(1, '#1e293b');
+    ctx.fillStyle = o2BaseG;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.85;
+    ctx.fillRect(-15.5, -32.0, 31.0, 64.0);
+    ctx.strokeRect(-15.5, -32.0, 31.0, 64.0);
+
+    // 7A) 后段供氧总成底座 (y: -30 .. -4)
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 0.65;
+    ctx.fillRect(-13.2, -29.8, 26.4, 24.5);
+    ctx.strokeRect(-13.2, -29.8, 26.4, 24.5);
+
+    // 高低压双表圆盘（@ -5.0, -17.0 -> +53.5, -21.5；@ +5.0, -17.0 -> +63.5, -21.5）
+    [-5.0, 5.0].forEach(gx => {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.arc(gx, -17.0, 3.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#16a34a';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.arc(gx, -17.0, 2.2, -2.5, -0.6); ctx.stroke();
+    });
+    // 流量计玻璃窗 + 黄铜截止手轮
+    ctx.fillStyle = '#bae6fd';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.65;
+    ctx.fillRect(-10.5, -27.2, 11.5, 5.8);
+    ctx.strokeRect(-10.5, -27.2, 11.5, 5.8);
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(-4.5, -24.3, 1.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath(); ctx.arc(7.5, -24.3, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 7B) 前段钢瓶环形固定座 + Ø18 俯视深绿氧气钢瓶 (@ 0, +13.5) + 固定链
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(0, 13.5, 11.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 绿色输氧软管从减压阀通入钢瓶颈阀
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(0, -13.0); ctx.quadraticCurveTo(6.0, -3.0, 0, 4.5); ctx.stroke();
+
+    // Ø18 俯视高压氧气瓶肩部圆顶
+    const o2DomeG = ctx.createRadialGradient(-3.0, 10.5, 1.2, 0, 13.5, 9.2);
+    o2DomeG.addColorStop(0, '#4ade80');
+    o2DomeG.addColorStop(0.5, '#16a34a');
+    o2DomeG.addColorStop(1, '#052e16');
+    ctx.fillStyle = o2DomeG;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath(); ctx.arc(0, 13.5, 9.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 黄铜瓶阀头（中心）
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath(); ctx.arc(0, 13.5, 2.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 金属固定链（横跨钢瓶外侧 + 两端固定锚扣）
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.35;
+    ctx.setLineDash([2.0, 1.3]);
+    ctx.beginPath(); ctx.arc(0, 13.5, 10.2, 0.25, Math.PI - 0.25); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath(); ctx.arc(-10.0, 16.0, 1.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(10.0, 16.0, 1.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+}
+
+function drawWestTopDownEmergCabinetDynamic(ctx, cx, cy, angle, time) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    // 1. 警示灯旋转呼吸（@ -28.2, -30.0）
+    ctx.save();
+    ctx.translate(-28.2, -30.0);
+    const pulse = 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(time * 2.4));
+    ctx.fillStyle = `rgba(245, 158, 11, ${(0.42 * pulse).toFixed(2)})`;
+    ctx.beginPath(); ctx.arc(0, 0, 7.6, 0, Math.PI * 2); ctx.fill();
+    ctx.rotate(time * 2.1);
+    ctx.fillStyle = `rgba(251, 191, 36, ${(0.82 * pulse).toFixed(2)})`;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 6.2, -0.52, 0.52); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pulse > 0.55 ? '#fef08a' : '#fbbf24';
+    ctx.beginPath(); ctx.arc(0, 0, 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 2. 安全标识牌微光起伏（@ -11.0, -32.3）
+    ctx.save();
+    ctx.translate(-11.0, -32.3);
+    const signWave = 0.5 + 0.5 * Math.sin(time * 2.0);
+    ctx.fillStyle = `rgba(134, 239, 172, ${(0.14 + 0.32 * signWave).toFixed(2)})`;
+    ctx.fillRect(-9.2, -3.0, 18.4, 6.0);
+    ctx.strokeStyle = `rgba(187, 247, 208, ${(0.40 + 0.60 * signWave).toFixed(2)})`;
+    ctx.lineWidth = 0.85;
+    ctx.strokeRect(-9.5, -3.2, 19.0, 6.4);
+    ctx.restore();
+
+    // 3. 应急照明灯缓慢闪烁（约 2 秒周期亮灭交替 @ -11.0, -25.7）
+    ctx.save();
+    ctx.translate(-11.0, -25.7);
+    const blinkOn = ((time * 0.5) % 1) < 0.52;
+    if (blinkOn) {
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.52)';
+        ctx.beginPath(); ctx.ellipse(0, 0, 10.2, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(-7.8, -0.8, 15.6, 1.6);
+    } else {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.fillRect(-7.8, -0.8, 15.6, 1.6);
+    }
+    ctx.restore();
+
+    // 4. 灭火器压力表指针微颤（@ +15.5, +8.5）
+    ctx.save();
+    ctx.translate(15.5, 8.5);
+    const extAng = -1.5 + Math.sin(time * 4.2) * 0.36 + Math.cos(time * 6.7) * 0.08;
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(extAng) * 2.2, Math.sin(extAng) * 2.2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 5. 氧气瓶双压力表指针微颤（@ +53.5, -21.5 与 +63.5, -21.5）
+    [[53.5, -21.5, 0.0], [63.5, -21.5, 1.8]].forEach(([gx, gy, ph]) => {
+        ctx.save();
+        ctx.translate(gx, gy);
+        const o2Ang = -1.4 + Math.sin(time * 3.8 + ph) * 0.35;
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(o2Ang) * 2.4, Math.sin(o2Ang) * 2.4);
+        ctx.stroke();
+        ctx.restore();
+    });
+
+    // 6. 冲淋莲蓬头偶尔滴水（落入 Ø30 排水格栅东侧裸露水面激起涟漪 @ -54.5, -13.0）
+    ctx.save();
+    const dropPeriod = 3.0;
+    const dp = (time % dropPeriod) / dropPeriod;
+    const dropX = -54.5, dropY = -13.0;
+    if (dp < 0.22) {
+        const r = 0.65 + (dp / 0.22) * 0.85;
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(dropX, dropY - 2.0, r, 0, Math.PI * 2); ctx.fill();
+    } else if (dp < 0.56) {
+        const f = (dp - 0.22) / 0.34;
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath(); ctx.ellipse(dropX, dropY - 2.0 + f * 2.0, 1.0, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (dp < 0.92) {
+        const sp = (dp - 0.56) / 0.36;
+        const ringR = 1.4 + sp * 4.8;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - sp).toFixed(2)})`;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.arc(dropX, dropY, ringR, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.restore();
+}
+
+function getWestTopDownEmergCabinetObstacle() {
+    const cx = 800, cy = 880;
+    const W = 160, H = 90;
+    const unitAngle = -0.665;
+    const hw = W / 2, hh = H / 2;
+    const cosA = Math.cos(unitAngle);
+    const sinA = Math.sin(unitAngle);
+
+    const worldPts = [
+        { x: -hw, y: -hh },
+        { x: hw, y: -hh },
+        { x: hw, y: hh },
+        { x: -hw, y: hh }
+    ].map(p => ({
+        x: +(cx + p.x * cosA - p.y * sinA).toFixed(2),
+        y: +(cy + p.x * sinA + p.y * cosA).toFixed(2)
+    }));
+
+    return {
+        type: 'solid',
+        cx: cx,
+        cy: cy,
+        points: worldPts,
+        label: 'WEST UPPER EMERGENCY EQUIPMENT STATION',
+        displayName: 'EMERGENCY EQUIPMENT STATION EMERG-01',
+        hideLabel: true,
+        draw: (ctx) => {
+            const camX = Math.max(0, window.cameraX || 0);
+            const camY = Math.max(0, window.cameraY || 0);
+            const vw = window.innerWidth || 1920;
+            const vh = window.innerHeight || 1080;
+            if (cx + 150 < camX || cx - 150 > camX + vw || cy + 140 < camY || cy - 140 > camY + vh) return;
+
+            const cacheKey = '__westTopDownEmergCabinetV1_' + cx + '_' + cy;
+            if (!window[cacheKey]) {
+                const SS = 2;
+                const cw = 240, ch = 220;
+                const off = document.createElement('canvas');
+                off.width = cw * SS;
+                off.height = ch * SS;
+                const octx = off.getContext('2d');
+                octx.save();
+                octx.scale(SS, SS);
+                octx.translate(cw / 2 - cx, ch / 2 - cy);
+                drawWestTopDownEmergCabinetStatic(octx, cx, cy, unitAngle);
+                octx.restore();
+                window[cacheKey] = { canvas: off, w: cw, h: ch };
+            }
+            const c = window[cacheKey];
+            const time = Date.now() * 0.001;
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'medium';
+            ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
+            drawWestTopDownEmergCabinetDynamic(ctx, cx, cy, unitAngle, time);
+            ctx.restore();
+        }
+    };
+}
+
 const LEVEL_7_TEST = {
     id: "level7_test",
     name: "第 8 关 · 测试关卡",
@@ -12566,7 +15146,13 @@ const LEVEL_7_TEST = {
             getWestBench05Obstacle(),
 
             // O. 西侧三角房 · 底墙东段长试验台 06（湿化学台 330x50 旋转矩形 solid @ 938.14,1675.95，占沿墙 755–1085）
-            getWestBench06Obstacle()
+            getWestBench06Obstacle(),
+
+            // P. 西侧三角房 · 武器测试站（小型室内靶场 220x110 旋转矩形 solid @ 750,1260，角度 0.5824）
+            getWestWeaponRangeObstacle(),
+
+            // Q. 西侧三角房上半部 · 紧急设备站（暗色重型俯视钢制柜体 + 7大俯视立体模块 160x90 旋转矩形 solid @ 800,880，角度 -0.665）
+            getWestTopDownEmergCabinetObstacle()
         ];
 
         // =====================================================================
