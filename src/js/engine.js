@@ -79,7 +79,8 @@ function getCurrentLevelId() {
     return 'level1_airport';
 }
 
-const LEVEL_TARGET_WAVES = [3, 3, 3, 4, 4, 4, 5, 5, 1];
+// 按当前关卡顺序（levelManager.getLevels）：0 地狱，1 机场，2 银行，3 游艇，4 酒店，5 车站，6 列车，7 指挥中心，8 测试；改顺序时此表须同序移动
+const LEVEL_TARGET_WAVES = [3, 3, 4, 4, 4, 3, 5, 5, 1];
 
 // L8 检查模式（2026-11-11，用户：L7 的无敌移除、恢复正常，L8 的不变；原 L7/L8 检查模式见 Record 016）。
 // 验收完把这里改回 false 即可恢复正常（只影响 level7_test）。
@@ -108,9 +109,9 @@ const WEAPONS = {
     PISTOL:         { id: 2, name: "手枪",       nameEn: "Pistol", range: 450, cooldown: 11, damage: 34, speed: 16, radius: 4.0, type: 'bullet' },
     SMG:            { id: 3, name: "冲锋枪",     nameEn: "SMG", range: 380, cooldown: 6,  damage: 16, speed: 18, radius: 2.8, type: 'bullet' },
     SNIPER:         { id: 4, name: "狙击枪",     nameEn: "Sniper", range: 1100,cooldown: 45, damage: 140,speed: 26, radius: 3.0, type: 'bullet' },
-    GRENADE:        { id: 5, name: "手榴弹",     nameEn: "Grenade", range: 400, cooldown: 65, damage: 130,speed: 9,  radius: 6.0, type: 'grenade', blastRadius: 120 },
+    GRENADE:        { id: 5, name: "手雷",     nameEn: "Grenade", range: 400, cooldown: 65, damage: 130,speed: 9,  radius: 6.0, type: 'grenade', blastRadius: 120 },
     MACHINE_GUN:    { id: 6, name: "机枪",       nameEn: "Machine Gun", range: 800, cooldown: 7,  damage: 42, speed: 19, radius: 4.0, type: 'bullet' },
-    UAV:            { id: 7, name: "UAV空袭",    nameEn: "UAV Strike", range: 2000,cooldown: 20, damage: 99999,speed:30, radius: 10.0, type: 'uav', blastRadius: 180 },
+    UAV:            { id: 7, name: "UAV打击",    nameEn: "UAV Strike", range: 2000,cooldown: 20, damage: 99999,speed:30, radius: 10.0, type: 'uav', blastRadius: 180 },
     TRIPLE_SHOTGUN: { id: 8, name: "重型三管猎枪", nameEn: "Triple Shotgun", range: 380, cooldown: 35, damage: 32, pellets: 12, spread: 0.28, speed: 20, radius: 3.8, type: 'shotgun' },
     RUNE_SCYTHE:    { id: 9, name: "符文光镰",   nameEn: "Rune Scythe", range: 560, cooldown: 36, damage: 88, speed: 15, radius: 16, type: 'rune_scythe' },
     LAVA_CIRCLE:    { id: 10, name: "地狱熔岩阵", nameEn: "Lava Circle", range: 680, cooldown: 65, damage: 170, radius: 95, type: 'lava_circle' },
@@ -303,9 +304,9 @@ function pauseInfiniteBlindZone() {
     if (typeof addLog === 'function') {
         const secLeft = (level0InfiniteBlindTimer / 60).toFixed(1);
         if (totalSettled > 0) {
-            addLog(`⚡ [全图盲区暂停/结算] 剩余 ${secLeft}s，结算盲区延迟伤害 (${totalSettled} 个敌人)`);
+            addLog(`⚡ [无限盲区暂停/结算] 剩余 ${secLeft}s，结算盲区延迟伤害 (${totalSettled} 个敌人)`);
         } else {
-            addLog(`⏸ [全图盲区已暂停] 剩余 ${secLeft}s (按 Space 或 8 键可随时重新开启)`);
+            addLog(`⏸ [无限盲区已暂停] 剩余 ${secLeft}s (按 Space 或 8 键可随时重新开启)`);
         }
     }
 }
@@ -317,14 +318,14 @@ function resumeInfiniteBlindZone() {
     level0InfiniteBlindPaused = false;
     if (level0StreakCount >= 7) {
         level0StreakCount = 0;
-        if (typeof addLog === 'function') addLog("⚡ [连杀数重置] 全图盲区开启，连杀数归零");
+        if (typeof addLog === 'function') addLog("⚡ [连杀数重置] 无限盲区开启，连杀数归零");
     }
     if (typeof soundManager !== 'undefined') {
         soundManager.playBlindZone();
     }
     if (typeof addLog === 'function') {
         const secLeft = (level0InfiniteBlindTimer / 60).toFixed(1);
-        addLog(`⚡ [全图盲区已手动开启] 剩余 ${secLeft}s`);
+        addLog(`⚡ [无限盲区已手动开启] 剩余 ${secLeft}s`);
     }
 }
 
@@ -366,7 +367,7 @@ function activateLevel0KillstreakReward(num) {
             if (typeof addLog === 'function') addLog(`❌ [机枪] 未解锁！需 3 连杀 (当前: ${level0StreakCount}/3)`);
         }
     } else if (num === 2) {
-        // UAV 打击 (5 连杀) -> 5 次爆破打击
+        // UAV打击 (5 连杀) -> 5 次打击
         if (level0StreakCount >= 5 || level0UavAmmo > 0) {
             if (!unlockedWeapons.includes(WEAPONS.UAV.id)) {
                 unlockedWeapons.push(WEAPONS.UAV.id);
@@ -375,20 +376,20 @@ function activateLevel0KillstreakReward(num) {
                 if (level0StreakCount >= 5 && level0UavFirstUseDone) {
                     level0UavAmmo += 5;
                     level0UavFirstUseDone = false;
-                    if (typeof addLog === 'function') addLog(`⚡ [再次解锁连杀] 补充 5 次 UAV 爆破打击！(当前次数: ${level0UavAmmo})`);
+                    if (typeof addLog === 'function') addLog(`⚡ [再次解锁连杀] 补充 5 次 UAV打击！(当前次数: ${level0UavAmmo})`);
                     createExplosion(player.x, player.y, 22, '#00E5FF');
                 } else {
-                    if (typeof addLog === 'function') addLog(`UAV 打击准备中 (当前剩余: ${level0UavAmmo} 次)`);
+                    if (typeof addLog === 'function') addLog(`UAV打击准备中 (当前剩余: ${level0UavAmmo} 次)`);
                 }
             } else {
                 if (level0UavAmmo <= 0 && level0StreakCount >= 5) {
                     level0UavAmmo = 5;
                     level0UavFirstUseDone = false;
-                    if (typeof addLog === 'function') addLog("⚡ 已装备 [UAV打击] (5次爆破)。首次打击时将重置连杀数");
+                    if (typeof addLog === 'function') addLog("⚡ 已装备 [UAV打击] (5次打击)。首次打击时将重置连杀数");
                 } else if (level0UavAmmo > 0 && level0StreakCount >= 5 && level0UavFirstUseDone) {
                     level0UavAmmo += 5;
                     level0UavFirstUseDone = false;
-                    if (typeof addLog === 'function') addLog(`⚡ 再次达到 5 连杀！装备 UAV 并补充 5 次爆破打击 (当前: ${level0UavAmmo})`);
+                    if (typeof addLog === 'function') addLog(`⚡ 再次达到 5 连杀！装备 UAV打击并补充 5 次打击 (当前: ${level0UavAmmo})`);
                 } else {
                     if (typeof addLog === 'function') addLog(`装备 UAV打击 (剩余次数: ${level0UavAmmo})`);
                 }
@@ -399,13 +400,13 @@ function activateLevel0KillstreakReward(num) {
             if (typeof addLog === 'function') addLog(`❌ [UAV打击] 未解锁！需 5 连杀 (当前: ${level0StreakCount}/5)`);
         }
     } else if (num === 3) {
-        // 全图无限盲区 (7 连杀) -> 选中仅就绪，开启需手动操作 (开启时才扣除连杀数)
+        // 无限盲区 (7 连杀) -> 选中仅就绪，开启需手动操作 (开启时才扣除连杀数)
         if (level0InfiniteBlindTimer > 0) {
             if (level0StreakCount >= 7) {
                 level0InfiniteBlindTimer = 420; // 刷新 7 秒
                 level0InfiniteBlindPaused = true;
                 blindActive = false;
-                if (typeof addLog === 'function') addLog("⚡ 再次达到 7 连杀！刷新 [全图无限盲区] 预备时间为 7 秒！(按 Space 键或 8 键开启)");
+                if (typeof addLog === 'function') addLog("⚡ 再次达到 7 连杀！刷新 [无限盲区] 预备时间为 7 秒！(按 Space 键或 8 键开启)");
                 createExplosion(player.x, player.y, 28, '#E024FF');
             } else {
                 if (blindActive) {
@@ -418,10 +419,10 @@ function activateLevel0KillstreakReward(num) {
             level0InfiniteBlindTimer = 420; // 7秒 (420帧)
             level0InfiniteBlindPaused = true;
             blindActive = false;
-            if (typeof addLog === 'function') addLog("⚡ 已选中 [全图无限盲区] (7秒就绪)！(按 Space 键或 8 键手动开启)");
+            if (typeof addLog === 'function') addLog("⚡ 已选中 [无限盲区] (7秒就绪)！(按 Space 键或 8 键手动开启)");
             createExplosion(player.x, player.y, 28, '#E024FF');
         } else {
-            if (typeof addLog === 'function') addLog(`❌ [全图无限盲区] 未解锁！需 7 连杀 (当前: ${level0StreakCount}/7)`);
+            if (typeof addLog === 'function') addLog(`❌ [无限盲区] 未解锁！需 7 连杀 (当前: ${level0StreakCount}/7)`);
         }
     }
 }
@@ -1836,7 +1837,7 @@ function selectNextWaypoint(e) {
     e.navBiasTimer = 0;
 }
 
-// 暗幕干扰者 (Jammer) 局部盲区触发函数
+// 干扰者 (Jammer) 盲区触发函数
 function triggerJammerBlind(jammer, reason = 'triggered') {
     if (!jammer || !jammer.isJammer || jammer.hp <= 0) return;
     if (jammer.jammerBlindActive || (jammer.jammerBlindCooldown && jammer.jammerBlindCooldown > 0)) return;
@@ -1856,13 +1857,13 @@ function triggerJammerBlind(jammer, reason = 'triggered') {
         createExplosion(jammer.x, jammer.y, 16, '#C084FC');
     }
     if (reason === 'damage') {
-        if (typeof addLog === 'function') addLog("⚠️ 暗幕干扰者遭受攻击，紧急发动局部盲区并战术变轨闪避！");
+        if (typeof addLog === 'function') addLog("⚠️ 干扰者遭受攻击，紧急发动盲区并战术变轨闪避！");
     } else if (reason === 'proximity') {
-        if (typeof addLog === 'function') addLog("⚠️ 诱敌深入！暗幕干扰者近身瞬间引爆局部盲区！");
+        if (typeof addLog === 'function') addLog("⚠️ 诱敌深入！干扰者近身瞬间引爆盲区！");
     }
 }
 
-// V7（2026-11-10）：L7 特殊敌人盲区诱捕——只在玩家近身时触发（无受击/开场触发），翡翠色；
+// V7（2026-11-10）：L7 特种兵盲区诱捕——只在玩家近身时触发（无受击/开场触发），翡翠色；
 // 与干扰者盲区共用同一套字段（jammerBlind*）与判定（inJammerBlindZone），颜色与文案单独走翡翠。
 function triggerSpecialBlind(enemy, reason = 'proximity') {
     if (!enemy || !enemy.isSpecial || enemy.hp <= 0) return;
@@ -1882,11 +1883,11 @@ function triggerSpecialBlind(enemy, reason = 'proximity') {
         createExplosion(enemy.x, enemy.y, 16, '#10b981');
     }
     if (reason === 'proximity') {
-        if (typeof addLog === 'function') addLog("⚠️ 诱捕！特殊敌人近身瞬间引爆翡翠盲区！");
+        if (typeof addLog === 'function') addLog("⚠️ 诱捕！特种兵近身瞬间引爆盲区！");
     }
 }
 
-// V7（2026-11-10）：特殊敌人的圆形虚线框——玩家在框内无法发动自己的盲区
+// V7（2026-11-10）：特种兵的干扰区——玩家在框内无法发动自己的盲区
 const SPECIAL_NOBLIND_RADIUS = 200;
 function isPlayerInSpecialNoBlindCircle() {
     if (typeof enemies === 'undefined' || !enemies || typeof player === 'undefined' || !player) return null;
@@ -2209,7 +2210,7 @@ function triggerGlobalAlarm(sourceX, sourceY, customTextZh, customTextEn) {
         } else if (levelId === 'level3_bank') {
             banner.innerText = isEn ? "🚨 VAULT SECURITY ALARM - BANK IN FULL LOCKDOWN 🚨" : "🚨 金库安全警报 - 中央银行已进入全面封锁 🚨";
         } else if (levelId === 'level2_subway') {
-            banner.innerText = isEn ? "🚨 STATION SECURITY ALARM - SUBWAY IN FULL LOCKDOWN 🚨" : "🚨 地铁安全警报 - 地铁站已进入全面封锁 🚨";
+            banner.innerText = isEn ? "🚨 STATION SECURITY ALARM - CENTRAL STATION IN FULL LOCKDOWN 🚨" : "🚨 中央车站安全警报 - 中央车站已进入全面封锁 🚨";
         } else if (levelId === 'level4_yacht') {
             banner.innerText = isEn ? "🚨 VESSEL SECURITY ALARM - YACHT IN FULL LOCKDOWN 🚨" : "🚨 游艇安全警报 - 游艇全舰进入全面封锁 🚨";
         } else if (levelId === 'level7_lab' || levelId === 'level7_test') {
@@ -2318,7 +2319,7 @@ function spawnWave() {
                     deathAlpha: 1.0
                 });
             });
-            addLog("🔥 地狱关卡 [第 1 波] - 6 名地狱先锋恶魔已分区分片进驻要塞，保持戒备！");
+            addLog("🔥 地狱关卡 [第 1 波] - 6 名恶魔已分区分片进驻要塞，保持戒备！");
             return;
         } else if (wave === 2) {
             // 第 2 波：7 只恶魔 + 3 只地狱三头犬 (分区域各 1 只三头犬巡逻)
@@ -2410,7 +2411,7 @@ function spawnWave() {
                 });
             });
 
-            addLog("🔥 地狱关卡 [第 2 波] - 3 只双层高密护盾【地狱三头犬】(CERBERUS) 分别镇守冰狱、熔岩与祭坛三区！");
+            addLog("🔥 地狱关卡 [第 2 波] - 3 只携敌方防弹衣的【地狱三头犬】(Cerberus) 分别镇守冰狱、熔岩与祭坛三区！");
             return;
         } else {
             // 第 3 波及后续：8 只恶魔 + 4 只地狱三头犬 (分区域有序部署)
@@ -2602,10 +2603,10 @@ function spawnWave() {
         }
 
         // 敌人类型与波次刷新逻辑：
-        // 1. level0_test 为专有恶魔关卡，不生成观察者与暗幕者
-        // 2. 正式关卡第 3 波起刷新观察者 (Observer - 圆形护盾)
-        // 3. 正式关卡第 5 波及以后起，刷新新型暗幕者 (Jammer - 拥有半弧形一次性护盾与局部盲区技能)
-        // 4. level7_test 只用新敌人：特工 = 默认敌人（多数），原默认敌人 = 特殊敌人（少数，带盲区诱捕与虚线框）；
+        // 1. level0_test 为专有恶魔关卡，不生成观察者与干扰者
+        // 2. 正式关卡第 3 波起刷新观察者 (Observer - 敌方护盾)
+        // 3. 正式关卡第 5 波及以后起，刷新新型干扰者 (Jammer - 拥有敌方护盾与盲区技能)
+        // 4. level7_test 只用新敌人：特工 = 默认敌人（多数），原默认敌人 = 特种兵（少数，带盲区诱捕与虚线框）；
         //    旧干扰者/观察者均为遗留，测试关卡不再刷新（2026-11-09 用户定）
         // 5. level7_lab 同测试关卡：L7/L8 统一刷怪规律（V7，2026-11-10），旧干扰者/观察者不再在 L7 出现（2026-11-09 用户定）
         let isJammerEnemy = false;
@@ -2615,7 +2616,7 @@ function spawnWave() {
         let isSpecialEnemy = false;
 
         if (levelId === 'level7_lab' || levelId === 'level7_test') {
-            // V7（2026-11-10）：角色互换——特工 = 默认敌人（多数），原默认敌人 = 特殊敌人（少数，前 specialCount 只）；旧干扰者/观察者不再在 L7/L8 出现
+            // V7（2026-11-10）：角色互换——特工 = 默认敌人（多数），原默认敌人 = 特种兵（少数，前 specialCount 只）；旧干扰者/观察者不再在 L7/L8 出现
             if (i < l78SpecialCount) {
                 isSpecialEnemy = true;
                 isDefaultEnemy = true;
@@ -2625,7 +2626,7 @@ function spawnWave() {
             }
         } else if (levelId !== 'level0_test') {
             if (wave >= 5) {
-                // 第 5 波及以后：首名敌人必为暗幕者，其余敌人有 35% 几率刷新暗幕者，30% 几率刷新观察者
+                // 第 5 波及以后：首名敌人必为干扰者，其余敌人有 35% 几率刷新干扰者，30% 几率刷新观察者
                 if (i === 0 || Math.random() < 0.35) {
                     isJammerEnemy = true;
                 } else if (Math.random() < 0.45) {
@@ -2638,9 +2639,9 @@ function spawnWave() {
             }
         }
 
-        // 暗幕者登场盲区：开场直接发动概率调低至 8%，成为极少见的特例战局惊喜
+        // 干扰者登场盲区：开场直接发动概率调低至 8%，成为极少见的特例战局惊喜
         const startWithBlind = isJammerEnemy && (Math.random() < 0.08);
-        // V7：特殊敌人血量 70、特工 80（均低于普通关卡敌人 100）；特殊敌人保留 80 点一次性半弧盾，特工无盾
+        // V7：特种兵血量 70、特工 80（均低于普通关卡敌人 100）；特种兵保留 80 点一次性半弧盾，特工无盾
         const l78Hp = isSpecialEnemy ? 70 : (isSuitedEnemy ? 80 : 100);
         const newEnemy = {
             id: i, x: spawnX, y: spawnY, angle: Math.PI, hp: l78Hp, maxHp: l78Hp,
@@ -2676,7 +2677,7 @@ function spawnWave() {
     }
     let logWaveText = `第 ${wave} 波开始，检测到 ${count} 名敌军。`;
     if (wave >= 5 && levelId !== 'level0_test' && levelId !== 'level7_lab' && levelId !== 'level7_test') {
-        logWaveText += " ⚠️ 侦测到高危暗幕干扰者 (Jammer)！";
+        logWaveText += " ⚠️ 侦测到干扰者 (Jammer)！";
     }
     addLog(logWaveText);
 }
@@ -2976,10 +2977,10 @@ function setupCanvasListeners() {
                     // V12：布雷时什么也没有（无粒子、无音效）——“布雷无特效、雷炸才有特效+音效”是用户要的效果；V11 加码粒子+新音效是误读，全部撤回
                     addLog("诱饵陷阱部署成功");
                 } else {
-                    addLog("无法在掩体上部署陷阱");
+                    addLog("无法在掩体上部署诱饵陷阱");
                 }
             } else {
-                addLog("只能在盲区内部署陷阱");
+                addLog("只能在盲区内部署诱饵陷阱");
             }
         }
     });
@@ -3008,7 +3009,8 @@ const WEAPON_NAME_MAP = {
     "霰弹枪": "Shotgun",
     "冲锋枪": "SMG",
     "狙击枪": "Sniper Rifle",
-    "手榴弹": "Grenade",
+    "手雷": "Grenade",
+    "榴弹": "Grenade",
     "机枪": "Machine Gun",
     "重型三管猎枪": "Triple Shotgun",
     "符文光镰": "Rune Scythe",
@@ -3016,9 +3018,8 @@ const WEAPON_NAME_MAP = {
     "灵魂汲取": "Soul Siphon",
     "M240": "M240",
     "UAV": "UAV Strike",
-    "UAV空袭": "UAV Strike",
     "UAV打击": "UAV Strike",
-    "全图盲区": "Full Blind Zone"
+    "无限盲区": "Full Blind Zone"
 };
 
 const LEVEL_NAME_MAP = {
@@ -3028,39 +3029,41 @@ const LEVEL_NAME_MAP = {
     "远东极寒装甲列车": "Polar Armored Express Train",
     "远东装甲列车": "Far East Armored Train",
     "测试关卡（远东装甲列车）": "Test Sector · Armored Express Train",
-    "第 5 关 · 酒店大堂": "Level 05 · Hotel Lobby",
+    "第 4 关 · 酒店大堂": "Level 04 · Hotel Lobby",
     "酒店大堂": "Hotel Lobby",
-    "第 4 关 · 豪华超级游艇": "Level 04 · Luxury Super Yacht",
+    "第 3 关 · 豪华超级游艇": "Level 03 · Luxury Super Yacht",
     "豪华超级游艇": "Luxury Super Yacht",
     "豪华游艇": "Luxury Yacht",
     "超级游艇": "Luxury Yacht",
-    "第 3 关 · 中央银行金库": "Level 03 · Bank Vault",
+    "第 2 关 · 中央银行金库": "Level 02 · Bank Vault",
     "中央银行金库": "Bank Vault",
     "银行金库": "Bank Vault",
-    "第 2 关 · 地铁站台": "Level 02 · Subway Station",
-    "地铁站台": "Subway Station",
+    "第 5 关 · 中央车站": "Level 05 · Central Station",
+    "中央车站": "Central Station",
     "地下铁站台": "Subway Station",
     "第 1 关 · 机场航站楼": "Level 01 · Airport Terminal",
     "机场航站楼": "Airport Terminal",
     "测试靶场": "Test Arena",
     "测试战区": "Test Arena",
-    "平滑视口与音效基准": "Test Arena"
+    "平滑视口与音效基准": "Test Arena",
+    "第 7 关 · 指挥中心": "Level 07 · Command Center",
+    "第 8 关 · 测试关卡": "Level 08 · Test Sandbox"
 };
 
 const LOG_TRANSLATION_MAP = {
     // 2026-11-02：补地狱关/Jammer 相关战斗日志英文翻译
     "🔥 恶魔血祭完成！祭坛喷发！": "🔥 Demon Blood Rite complete! The altar erupts!",
-    "⚠️ 暗幕干扰者遭受攻击，紧急发动局部盲区并战术变轨闪避！": "⚠️ Jammer under attack! Deploying local blind zone and evasive maneuver!",
-    "⚠️ 诱敌深入！暗幕干扰者近身瞬间引爆局部盲区！": "⚠️ Lured in! Jammer detonates local blind zone at close range!",
-    "🔥 地狱关卡 [第 1 波] - 6 名地狱先锋恶魔已分区分片进驻要塞，保持戒备！": "🔥 Hell Level [Wave 1] - 6 Hell Vanguard Demons deployed across sectors. Stay alert!",
-    "🔥 地狱关卡 [第 2 波] - 3 只双层高密护盾【地狱三头犬】(CERBERUS) 分别镇守冰狱、熔岩与祭坛三区！": "🔥 Hell Level [Wave 2] - 3 double-shielded CERBERUS Hounds guard the Ice, Lava and Altar zones!",
-    "⚠️ 处于暗幕干扰者 (Jammer) 盲区压制内，战术盲区发生器被强力干扰无法启动！": "⚠️ Inside Jammer suppression zone! Blind Zone generator jammed and cannot activate!",
-    "🛡️ 暗幕者的半弧形护盾已碎裂！": "🛡️ Jammer's arc shield shattered!",
-    "⚡ 暗幕干扰者已被击毙，局部盲区消散！": "⚡ Jammer eliminated! Local blind zone dissipated!",
+    "⚠️ 干扰者遭受攻击，紧急发动盲区并战术变轨闪避！": "⚠️ Jammer under attack! Deploying Blind Zone and evasive maneuver!",
+    "⚠️ 诱敌深入！干扰者近身瞬间引爆盲区！": "⚠️ Lured in! Jammer detonates Blind Zone at close range!",
+    "🔥 地狱关卡 [第 1 波] - 6 名恶魔已分区分片进驻要塞，保持戒备！": "🔥 Hell Level [Wave 1] - 6 Demons deployed across sectors. Stay alert!",
+    "🔥 地狱关卡 [第 2 波] - 3 只携敌方防弹衣的【地狱三头犬】(Cerberus) 分别镇守冰狱、熔岩与祭坛三区！": "🔥 Hell Level [Wave 2] - 3 Cerberus with Enemy Armor guard the Ice, Lava and Altar zones!",
+    "⚠️ 处于干扰者 (Jammer) 盲区压制内，盲区发生器被强力干扰无法启动！": "⚠️ Inside Jammer Blind Zone! Blind Zone Generator jammed and cannot activate!",
+    "🛡️ 敌方防弹衣已碎裂！": "🛡️ Enemy Armor shattered!",
+    "⚡ 干扰者已被击毙，盲区消散！": "⚡ Jammer eliminated! Blind Zone dissipated!",
     "💀 狂暴的地狱三头犬轰然解体！三首湮灭为黑曜石碎屑与熄灭火星！": "💀 The raging Cerberus collapses! Three heads dissolve into obsidian shards and dying embers!",
     "🔥 召唤地狱熔岩降临法阵！": "🔥 Summoning Hell Lava Descent Array!",
     "🔥 踏入深渊熔岩！护甲气化，生命值急剧遭熔断灼烧！": "🔥 Stepped into Abyss Lava! Armor vaporized, HP burning away!",
-    "⚠️ 误入暗幕干扰区，便携式盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！": "⚠️ Entered Jammer interference zone! Portable blind generator disrupted, blind zone forcibly collapsed!",
+    "⚠️ 误入干扰者盲区，盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！": "⚠️ Entered Jammer Blind Zone! Blind Zone Generator disrupted, blind zone forcibly collapsed!",
     "🔥 遭到了恶魔地狱火球的重爆灼烧！": "🔥 Hit by Demon's hellfire blast!",
     "👻 误入幽冥噬魂魂灯冷光！深渊怨灵尖啸拉响全域警报！": "👻 Caught in Soul-Siphon Lantern's cold light! Abyss wraiths shriek, raising global alarm!",
     "🗿 触发狱火石像鬼烈焰凝视！恶魔雕像吐出火柱全图戒备！": "🗿 Triggered Hellfire Gargoyle's gaze! Demon statues spew fire pillars, full alert!",
@@ -3068,7 +3071,7 @@ const LOG_TRANSLATION_MAP = {
     "监控警报触发！所有区域戒备！": "Surveillance alarm triggered! All sectors on alert!",
     "⚠️ 踏入地狱三头犬后方！遭受龙尾毒蛇骨刺反手暴抽，陷入熔火锁链定身 1 秒！": "⚠️ Behind the Cerberus! Tail serpent spines lash out, rooted by molten chains for 1s!",
     "🐺 遭到地狱三头犬的三首利齿暴烈撕咬！": "🐺 Mauled by Cerberus's three savage maws!",
-    "🔥 遭到了地狱恶魔的烈焰利爪撕咬！": "🔥 Clawed by Hell Demon's blazing talons!",
+    "🔥 遭到了恶魔的烈焰利爪撕咬！": "🔥 Clawed by Demon's blazing talons!",
     "镰刀回收拾取: 医疗包 (+35 生命值)": "Scythe salvage: Medkit (+35 HP)",
     "镰刀回收拾取: 补给 (+50 防弹衣 / +40 能量)": "Scythe salvage: Supply (+50 Armor / +40 Energy)",
     "💾 镰刀回收获取绝密数据芯片！": "💾 Scythe salvage: Classified data chip acquired!",
@@ -3084,42 +3087,47 @@ const LOG_TRANSLATION_MAP = {
     "战术平面图 100% 同步，完整地图已载入": "Tactical schematic synced, full map loaded",
     "测试关卡 - 远东极寒装甲列车地图已载入，所有敌人已移除，可自由探索测试。": "Test Sector - Polar Armored Train loaded. Hostiles cleared for free exploration.",
     "机枪弹药用尽！": "Machine Gun ammo depleted!",
-    "手榴弹无法扔出泳池外": "Grenades cannot exit pool area",
+    "手雷无法扔出泳池外": "Grenades cannot exit pool area",
     "盲区瞬移成功": "Teleport successful",
     "无法在目标附近瞬移": "Cannot teleport near threat",
     "诱饵陷阱部署成功": "Decoy trap deployed",
-    "无法在掩体上部署陷阱": "Cannot deploy trap on cover",
-    "只能在盲区内部署陷阱": "Decoy trap must be placed inside Blind Zone",
-    "观察者已被陷阱消灭": "Observer eliminated by decoy trap",
+    "无法在掩体上部署诱饵陷阱": "Cannot deploy decoy trap on cover",
+    "只能在盲区内部署诱饵陷阱": "Decoy trap must be placed inside Blind Zone",
+    "观察者已被诱饵陷阱消灭": "Observer eliminated by decoy trap",
     "拾取医疗包 (+35 生命值)": "Medkit acquired (+35 HP)",
     "拾取补给 (+50 防弹衣 / +40 能量)": "Supplies acquired (+50 Armor / +40 Energy)",
     "💾 已获取绝密数据芯片！区域主电源已重启，照明系统恢复。": "💾 Classified data secured! Main power restored, full lighting enabled.",
-    "全图盲区效果已到期": "Full Blind Zone duration expired",
-    "UAV 轰炸次数已用尽": "UAV Strike charges depleted",
-    "⚡ [连杀数重置] 全图盲区开启，连杀数归零": "⚡ [Streak Reset] Full Blind Zone active, streak reset to 0",
+    "无限盲区效果已到期": "Full Blind Zone duration expired",
+    "UAV打击次数已用尽": "UAV Strike charges depleted",
+    "⚡ [连杀数重置] 无限盲区开启，连杀数归零": "⚡ [Streak Reset] Full Blind Zone active, streak reset to 0",
     "⚡ 已装备 [机枪] (30发子弹)。首次开火时将重置连杀数": "⚡ Equipped [Machine Gun] (30 rounds). Streak resets on first shot",
-    "⚡ 已装备 [UAV打击] (5次爆破)。首次打击时将重置连杀数": "⚡ Equipped [UAV Strike] (5 charges). Streak resets on first strike",
+    "⚡ 已装备 [UAV打击] (5次打击)。首次打击时将重置连杀数": "⚡ Equipped [UAV Strike] (5 charges). Streak resets on first strike",
     "⚡ [机枪首次开火] 连杀数重置为0": "⚡ [MG First Shot] Streak reset to 0",
     "⚡ [UAV首次打击] 连杀数重置为0": "⚡ [UAV First Strike] Streak reset to 0",
-    "⚡ 已选中 [全图无限盲区] (7秒就绪)！(按 Space 键或 8 键手动开启)": "⚡ Selected [Full Blind Zone] (7s ready)! Press Space or 8 to activate",
+    "⚡ 已选中 [无限盲区] (7秒就绪)！(按 Space 键或 8 键手动开启)": "⚡ Selected [Full Blind Zone] (7s ready)! Press Space or 8 to activate",
     "⚡ [3连杀达成] 机枪已就绪！按数字键 6 或点击右下角图标使用": "⚡ [3 Kills] Machine Gun ready! Press 6 or click icon",
     "⚡ [5连杀达成] UAV打击已就绪！按数字键 7 或点击右下角图标使用": "⚡ [5 Kills] UAV Strike ready! Press 7 or click icon",
-    "⚡ [7连杀达成] 全图无限盲区已就绪！按数字键 8 或点击右下角图标使用": "⚡ [7 Kills] Full Blind Zone ready! Press 8 or click icon",
-    "⚡ 再次达到 7 连杀！刷新 [全图无限盲区] 预备时间为 7 秒！(按 Space 键或 8 键开启)": "⚡ [7 Kills Again] Refreshed Full Blind Zone to 7s! (Press Space or 8)",
+    "⚡ [7连杀达成] 无限盲区已就绪！按数字键 8 或点击右下角图标使用": "⚡ [7 Kills] Full Blind Zone ready! Press 8 or click icon",
+    "⚡ 再次达到 7 连杀！刷新 [无限盲区] 预备时间为 7 秒！(按 Space 键或 8 键开启)": "⚡ [7 Kills Again] Refreshed Full Blind Zone to 7s! (Press Space or 8)",
     // 2026-11-11 V23：补 L7/L8 核心日志英文翻译（此前缺失，英文模式下仍显示中文）
-    "⚠️ 诱捕！特殊敌人近身瞬间引爆翡翠盲区！": "⚠️ Ambush! Special operative detonates emerald blind zone at close range!",
-    "⚠️ 处于特殊敌人虚线干扰框内，战术盲区发生器被压制无法启动！": "⚠️ Inside special operative's dashed interference zone! Blind Zone generator suppressed and cannot activate!",
+    "⚠️ 诱捕！特种兵近身瞬间引爆盲区！": "⚠️ Ambush! Special operative detonates Blind Zone at close range!",
+    "⚠️ 处于特种兵干扰区内，盲区发生器被压制无法启动！": "⚠️ Inside special operative's Interference Zone! Blind Zone Generator suppressed and cannot activate!",
     "💣 敌人投掷手雷！约 2 秒后爆炸！": "💣 Enemy threw a grenade! Detonates in about 2 seconds!",
     "💥 敌方手雷爆炸！": "💥 Enemy grenade detonated!",
     "弹匣已更换": "Magazine reloaded",
     "弹药耗尽！": "Out of ammo!",
     "🛡️ 检查模式：血量回满（测试用，不死）": "🛡️ Inspect mode: HP restored (test only, immortal)",
-    // 2026-11-11 V23：特殊敌人翡翠盲区误入（原 5072 行共用“暗幕干扰区”文案）与陷阱击杀分类型
-    "⚠️ 误入特殊敌人翡翠盲区！便携式盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！": "⚠️ Entered special operative's emerald blind zone! Portable blind generator disrupted, blind zone forcibly collapsed!",
-    "特殊敌人已被陷阱消灭": "Special operative eliminated by decoy trap",
-    "西装特工已被陷阱消灭": "Suited agent eliminated by decoy trap",
+    // 2026-11-11 V23：特种兵盲区误入（原 5072 行共用“暗幕干扰区”文案）与诱饵陷阱击杀分类型
+    "⚠️ 误入特种兵盲区！盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！": "⚠️ Entered special operative's Blind Zone! Blind Zone Generator disrupted, blind zone forcibly collapsed!",
+    "特种兵已被诱饵陷阱消灭": "Special operative eliminated by decoy trap",
+    "西装特工已被诱饵陷阱消灭": "Suited agent eliminated by decoy trap",
     "😷 已自动佩戴防毒面具": "😷 Gas mask auto-equipped",
-    "已自动摘下防毒面具": "Gas mask auto-removed"
+    "已自动摘下防毒面具": "Gas mask auto-removed",
+    "镰刀回收拾取: 弹药包 (+30 发)": "Scythe Reclaim picked up: Ammo Pack (+30 rounds)",
+    "光照增强 开（L）": "Lighting Enhancement ON (L)",
+    "光照增强 关（L）": "Lighting Enhancement OFF (L)",
+    "光照增强已开启（按 L 开关）": "Lighting Enhancement enabled (press L to toggle)",
+    "⚠️ 处于特种兵干扰区内，盲区发生器被强力干扰无法启动！": "⚠️ Inside special operative's Interference Zone! Blind Zone Generator jammed and cannot activate!"
 };
 
 function translateLogMessage(msg) {
@@ -3152,7 +3160,7 @@ function translateLogMessage(msg) {
     if (msg.includes("地狱关卡 [第") && msg.includes("波·深渊决战]")) {
         const m = msg.match(/地狱关卡 \[第 (\d+) 波·深渊决战\]/);
         const waveNum = m ? m[1] : "?";
-        return `🔥 Hell Level [Wave ${waveNum} · Abyss Showdown] - 4 raging CERBERUS Hounds and sector guards stand ready!`;
+        return `🔥 Hell Level [Wave ${waveNum} · Abyss Showdown] - 4 raging Cerberus and sector guards stand ready!`;
     }
 
     // Equipment & pickups
@@ -3172,9 +3180,23 @@ function translateLogMessage(msg) {
         return `New weapon unlocked: [${enName}]!`;
     }
 
+    if (msg.includes("恶魔血祭! 层数: ")) {
+        return msg.replace("😈 恶魔血祭! 层数: ", "😈 Demon Blood Rite! Stacks: ").replace(" (移速+", " (Move Speed +").replace(", 攻击+", ", Attack +");
+    }
+    if (msg.startsWith("镰刀回收解锁武器: ")) {
+        let rawName = msg.replace("镰刀回收解锁武器: ", "").replace(/\[|\]|！/g, "").trim();
+        const enName = WEAPON_NAME_MAP[rawName] || rawName;
+        return `Scythe Reclaim unlocked weapon: [${enName}]!`;
+    }
+    if (msg.startsWith("镰刀回收拾取武器: ")) {
+        let rawName = msg.replace("镰刀回收拾取武器: ", "").replace(/\[|\]/g, "").trim();
+        const enName = WEAPON_NAME_MAP[rawName] || rawName;
+        return `Scythe Reclaim picked up weapon: [${enName}]`;
+    }
+
     // Wave announcements
     if (msg.startsWith("第 ") && msg.includes(" 波开始，检测到 ") && msg.includes(" 名敌军。")) {
-        return msg.replace("第 ", "Wave ").replace(" 波开始，检测到 ", " started, detected ").replace(" 名敌军。", " hostiles.");
+        return msg.replace("第 ", "Wave ").replace(" 波开始，检测到 ", " started, detected ").replace(" 名敌军。", " hostiles.").replace(" ⚠️ 侦测到干扰者 (Jammer)！", " ⚠️ Jammer detected!");
     }
     if (msg.startsWith("测试靶场第 ") && msg.includes(" 波: 生成 ") && msg.includes(" 个巡逻靶标。")) {
         return msg.replace("测试靶场第 ", "Test Arena Wave ").replace(" 波: 生成 ", ": Spawned ").replace(" 个巡逻靶标。", " patrol targets.");
@@ -3188,7 +3210,7 @@ function translateLogMessage(msg) {
         return msg.replace("❌ [UAV打击] 未解锁！需 5 连杀 (当前: ", "❌ [UAV Strike] Locked! Requires 5 kills (Current: ").replace(")", ")");
     }
     if (msg.includes("未解锁！需 7 连杀")) {
-        return msg.replace("❌ [全图无限盲区] 未解锁！需 7 连杀 (当前: ", "❌ [Full Blind Zone] Locked! Requires 7 kills (Current: ").replace(")", ")");
+        return msg.replace("❌ [无限盲区] 未解锁！需 7 连杀 (当前: ", "❌ [Full Blind Zone] Locked! Requires 7 kills (Current: ").replace(")", ")");
     }
 
     // Killstreak repeats
@@ -3196,13 +3218,13 @@ function translateLogMessage(msg) {
         return msg.replace("⚡ 再次达到 3 连杀！装备机枪并补充 30 发子弹 (当前: ", "⚡ [3 Kills Again] Equipped Machine Gun (+30 rounds, Total: ").replace(")", ")");
     }
     if (msg.includes("再次达到 5 连杀！")) {
-        return msg.replace("⚡ 再次达到 5 连杀！装备 UAV 并补充 5 次爆破打击 (当前: ", "⚡ [5 Kills Again] Equipped UAV Strike (+5 charges, Total: ").replace(")", ")");
+        return msg.replace("⚡ 再次达到 5 连杀！装备 UAV打击并补充 5 次打击 (当前: ", "⚡ [5 Kills Again] Equipped UAV Strike (+5 charges, Total: ").replace(")", ")");
     }
     if (msg.includes("补充 30 发机枪弹药！")) {
         return msg.replace("⚡ [再次解锁连杀] 补充 30 发机枪弹药！(当前弹药: ", "⚡ [Streak Reward] +30 Machine Gun ammo! (Current: ").replace(")", ")");
     }
-    if (msg.includes("补充 5 次 UAV 爆破打击！")) {
-        return msg.replace("⚡ [再次解锁连杀] 补充 5 次 UAV 爆破打击！(当前次数: ", "⚡ [Streak Reward] +5 UAV Strikes! (Current: ").replace(")", ")");
+    if (msg.includes("补充 5 次 UAV打击！")) {
+        return msg.replace("⚡ [再次解锁连杀] 补充 5 次 UAV打击！(当前次数: ", "⚡ [Streak Reward] +5 UAV Strikes! (Current: ").replace(")", ")");
     }
 
     // Ammo / Status
@@ -3212,26 +3234,26 @@ function translateLogMessage(msg) {
     if (msg.includes("装备机枪")) {
         return msg.replace("装备机枪 (剩余弹药: ", "Equipped Machine Gun (Ammo: ").replace(")", ")");
     }
-    if (msg.includes("UAV 打击准备中")) {
-        return msg.replace("UAV 打击准备中 (当前剩余: ", "UAV Strike ready (Remaining: ").replace(" 次)", "x)");
+    if (msg.includes("UAV打击准备中")) {
+        return msg.replace("UAV打击准备中 (当前剩余: ", "UAV Strike ready (Remaining: ").replace(" 次)", "x)");
     }
     if (msg.includes("装备 UAV打击")) {
         return msg.replace("装备 UAV打击 (剩余次数: ", "Equipped UAV Strike (Remaining: ").replace(")", ")");
     }
 
     // UAV Hit
-    if (msg.includes("UAV 打击命中坐标")) {
-        return msg.replace("⚡ UAV 打击命中坐标 (", "⚡ UAV Strike hit at (")
+    if (msg.includes("UAV打击命中坐标")) {
+        return msg.replace("⚡ UAV打击命中坐标 (", "⚡ UAV Strike hit at (")
                   .replace(")！(剩余 ", ") (Remaining: ")
                   .replace(" 次)", "x)");
     }
 
     // 2026-11-11 V23：带动态数字的 L7/L8 日志英文翻译（静态 map 无法匹配）
     if (msg.includes("敌方盲区结束，累积伤害一并结算")) {
-        return msg.replace("⚠️ 敌方盲区结束，累积伤害一并结算：护盾 -", "⚠️ Enemy blind zone ended, accumulated damage settled: Shield -").replace("，血量 -", ", HP -").replace("！", "!");
+        return msg.replace("⚠️ 敌方盲区结束，累积伤害一并结算：防弹衣 -", "⚠️ Enemy Blind Zone ended, accumulated damage settled: Armor -").replace("，血量 -", ", HP -").replace("！", "!");
     }
-    if (msg.startsWith("💥 盲区关闭，") && msg.includes("颗布下的雷全部引爆")) {
-        return msg.replace("💥 盲区关闭，", "💥 Blind Zone closed, ").replace(" 颗布下的雷全部引爆！", " planted mines detonated!");
+    if (msg.startsWith("💥 盲区关闭，") && msg.includes("个布下的诱饵陷阱全部引爆")) {
+        return msg.replace("💥 盲区关闭，", "💥 Blind Zone closed, ").replace(" 个布下的诱饵陷阱全部引爆！", " decoy traps detonated!");
     }
     if (msg.startsWith("拾取弹药 (+") && msg.endsWith(")")) {
         return msg.replace("拾取弹药 (+", "Ammo acquired (+").replace(")", " rounds)");
@@ -3243,15 +3265,15 @@ function translateLogMessage(msg) {
                   .replace("盲区已关闭 (手动关闭)", "Blind Zone deactivated (Manual)")
                   .replace("盲区已关闭 (已瓦解)", "Blind Zone collapsed");
     }
-    if (msg.includes("全图盲区已手动开启")) {
-        return msg.replace("⚡ [全图盲区已手动开启] 剩余 ", "⚡ [Full Blind Zone active] Remaining ");
+    if (msg.includes("无限盲区已手动开启")) {
+        return msg.replace("⚡ [无限盲区已手动开启] 剩余 ", "⚡ [Full Blind Zone active] Remaining ");
     }
-    if (msg.includes("全图盲区已暂停")) {
-        return msg.replace("⏸ [全图盲区已暂停] 剩余 ", "⏸ [Full Blind Zone paused] Remaining ")
+    if (msg.includes("无限盲区已暂停")) {
+        return msg.replace("⏸ [无限盲区已暂停] 剩余 ", "⏸ [Full Blind Zone paused] Remaining ")
                   .replace(" (按 Space 或 8 键可随时重新开启)", " (Press Space or 8 to resume)");
     }
-    if (msg.includes("全图盲区暂停/结算")) {
-        return msg.replace("⚡ [全图盲区暂停/结算] 剩余 ", "⚡ [Full Blind Zone settled] Remaining ")
+    if (msg.includes("无限盲区暂停/结算")) {
+        return msg.replace("⚡ [无限盲区暂停/结算] 剩余 ", "⚡ [Full Blind Zone settled] Remaining ")
                   .replace("，结算盲区延迟伤害 (", ", settled delayed damage on ")
                   .replace(" 个敌人)", " enemies");
     }
@@ -3461,24 +3483,24 @@ function spawnDropItem(x, y) {
 function toggleBlindZone() {
     if (player.hp <= 0 || isGameOver || isPaused) return;
 
-    // 处于暗幕干扰者 (Jammer) 局部盲区压制内时，玩家无法启动自己的盲区发生器！
+    // 处于干扰者 (Jammer) 盲区压制内时，玩家无法启动自己的盲区发生器！
     if (typeof inJammerBlindZone === 'function') {
         const jammerState = inJammerBlindZone(player.x, player.y);
         if (jammerState && jammerState.inZone) {
-            // V7：特殊敌人的翡翠盲区压制，文案与粒子走翡翠
+            // V7：特种兵的盲区压制，文案与粒子走翡翠
             const isSpecialZone = jammerState.jammer && jammerState.jammer.isSpecial;
-            addLog(isSpecialZone ? "⚠️ 处于特殊敌人翡翠盲区压制内，战术盲区发生器被强力干扰无法启动！" : "⚠️ 处于暗幕干扰者 (Jammer) 盲区压制内，战术盲区发生器被强力干扰无法启动！");
+            addLog(isSpecialZone ? "⚠️ 处于特种兵干扰区内，盲区发生器被强力干扰无法启动！" : "⚠️ 处于干扰者 (Jammer) 盲区压制内，盲区发生器被强力干扰无法启动！");
             if (typeof soundManager !== 'undefined' && soundManager.playAlarm) soundManager.playAlarm();
             if (typeof createExplosion === 'function') createExplosion(player.x, player.y, 8, isSpecialZone ? '#10b981' : '#C084FC');
             return;
         }
     }
 
-    // V7：处于特殊敌人的圆形虚线框内时，玩家同样无法启动自己的盲区发生器！
+    // V7：处于特种兵的干扰区内时，玩家同样无法启动自己的盲区发生器！
     if (typeof isPlayerInSpecialNoBlindCircle === 'function') {
         const noBlindEnemy = isPlayerInSpecialNoBlindCircle();
         if (noBlindEnemy) {
-            addLog("⚠️ 处于特殊敌人虚线干扰框内，战术盲区发生器被压制无法启动！");
+            addLog("⚠️ 处于特种兵干扰区内，盲区发生器被压制无法启动！");
             if (typeof soundManager !== 'undefined' && soundManager.playAlarm) soundManager.playAlarm();
             if (typeof createExplosion === 'function') createExplosion(player.x, player.y, 8, '#10b981');
             return;
@@ -3559,7 +3581,7 @@ function closeBlindZone(reason = "COLLAPSED") {
         if (detonated > 0) {
             if (typeof soundManager !== 'undefined') soundManager.playExplosion();
             if (typeof window.__juiceAddTrauma === 'function') window.__juiceAddTrauma(0.3);
-            if (typeof addLog === 'function') addLog('💥 盲区关闭，' + detonated + ' 颗布下的雷全部引爆！');
+            if (typeof addLog === 'function') addLog('💥 盲区关闭，' + detonated + ' 个布下的诱饵陷阱全部引爆！');
         }
     }
 }
@@ -3635,7 +3657,7 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
         }
     }
 
-    // 暗幕干扰者遭受攻击时立即发动局部盲区并在烟雾内战术闪避变轨
+    // 干扰者遭受攻击时立即发动盲区并在烟雾内战术闪避变轨
     if (enemy.isJammer && wasAlive) {
         if (typeof triggerJammerBlind === 'function') {
             triggerJammerBlind(enemy, 'damage');
@@ -3670,7 +3692,7 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
                         color: '#C084FC'
                     });
                 }
-                if (typeof addLog === 'function') addLog("🛡️ 暗幕者的半弧形护盾已碎裂！");
+                if (typeof addLog === 'function') addLog("🛡️ 敌方防弹衣已碎裂！");
             }
         }
     } else {
@@ -3683,7 +3705,7 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
         killCount++;
         if (enemy.isJammer) {
             enemy.jammerBlindActive = false;
-            if (typeof addLog === 'function') addLog("⚡ 暗幕干扰者已被击毙，局部盲区消散！");
+            if (typeof addLog === 'function') addLog("⚡ 干扰者已被击毙，盲区消散！");
         }
         const currentLevelId = getCurrentLevelId();
         if (isKillstreakSupportedLevel(currentLevelId)) {
@@ -3697,7 +3719,7 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
                     if (typeof addLog === 'function') addLog("⚡ [5连杀达成] UAV打击已就绪！按数字键 7 或点击右下角图标使用");
                     createExplosion(player.x, player.y, 20, '#00E5FF');
                 } else if (level0StreakCount === 7) {
-                    if (typeof addLog === 'function') addLog("⚡ [7连杀达成] 全图无限盲区已就绪！按数字键 8 或点击右下角图标使用");
+                    if (typeof addLog === 'function') addLog("⚡ [7连杀达成] 无限盲区已就绪！按数字键 8 或点击右下角图标使用");
                     createExplosion(player.x, player.y, 24, '#E024FF');
                 }
             }
@@ -3726,7 +3748,7 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
                     const isEn = (window.__gameLang === 'en');
                     addLog(isEn
                         ? `Altar sacrifice: ${hs.altarKills}/5 (Cerberus: ${hs.altarCerberusKills}/1)`
-                        : `祭坛献祭：${hs.altarKills}/5（地狱犬：${hs.altarCerberusKills}/1）`, '#fca5a5');
+                        : `祭坛献祭：${hs.altarKills}/5（地狱三头犬：${hs.altarCerberusKills}/1）`, '#fca5a5');
                 }
                 // 检查任务完成
                 if (checkHellQuestComplete()) {
@@ -3770,7 +3792,7 @@ function inJammerBlindZone(x, y) {
     if (typeof enemies === 'undefined' || !enemies) return { inZone: false, jammer: null };
     for (let i = 0; i < enemies.length; i++) {
         const en = enemies[i];
-        // V7：特殊敌人的翡翠盲区与干扰者盲区共用同一判定（玩家在内视野收缩、移速变慢、无法发动盲区）
+        // V7：特种兵的盲区与干扰者盲区共用同一判定（玩家在内视野收缩、移速变慢、无法发动盲区）
         if (en.hp > 0 && (en.isJammer || en.isSpecial) && en.jammerBlindActive) {
             const rad = en.jammerBlindRadius || 130;
             const zx = (typeof en.jammerZoneX === 'number') ? en.jammerZoneX : en.x;
@@ -3788,7 +3810,7 @@ function isLineBlockedByJammerZone(x1, y1, x2, y2) {
     if (typeof enemies === 'undefined' || !enemies) return false;
     for (let i = 0; i < enemies.length; i++) {
         const en = enemies[i];
-        // V7：特殊敌人的翡翠盲区同样阻断视线
+        // V7：特种兵的盲区同样阻断视线
         if (en.hp > 0 && (en.isJammer || en.isSpecial) && en.jammerBlindActive) {
             const rad = en.jammerBlindRadius || 130;
             const zx = (typeof en.jammerZoneX === 'number') ? en.jammerZoneX : en.x;
@@ -3802,7 +3824,7 @@ function isLineBlockedByJammerZone(x1, y1, x2, y2) {
             const d2Sq = (x2 - zx) * (x2 - zx) + (y2 - zy) * (y2 - zy);
             if (d2Sq <= rad * rad) return true;
             
-            // 玩家和目标都在盲区外，但视线穿过了暗幕盲区圆（暗幕遮蔽视线）
+            // 玩家和目标都在盲区外，但视线穿过了盲区圆（盲区遮蔽视线）
             const dx = x2 - x1, dy = y2 - y1;
             const lenSq = dx * dx + dy * dy;
             if (lenSq > 0) {
@@ -3821,8 +3843,8 @@ function getPlayerEffectiveFOV() {
     const jammerCheck = inJammerBlindZone(player.x, player.y);
     if (jammerCheck.inZone) {
         return {
-            fov: Math.PI / 4.2,      // 局部盲区内视野角度狭窄 (约43度)
-            viewDistance: 160         // 局部盲区内视野距离严重衰减 (160px)
+            fov: Math.PI / 4.2,      // 盲区内视野角度狭窄 (约43度)
+            viewDistance: 160         // 盲区内视野距离严重衰减 (160px)
         };
     }
     return {
@@ -3906,7 +3928,7 @@ function shoot() {
 
     if (isKillstreakSupportedLevel(currentLevelId) && currentWeapon.type === 'uav') {
         if (level0UavAmmo <= 0) {
-            if (typeof addLog === 'function') addLog("UAV 轰炸次数已用尽");
+            if (typeof addLog === 'function') addLog("UAV打击次数已用尽");
             if (unlockedWeapons.includes(WEAPONS.MACHINE_GUN.id) && level0MgAmmo > 0) {
                 switchWeapon(WEAPONS.MACHINE_GUN);
             } else {
@@ -3935,7 +3957,7 @@ function shoot() {
         createExplosion(tx, ty, 30, isLvl0Uav ? '#ff2200' : '#00FF66');
         createExplosion(tx, ty, 25, '#FF5500');
         createExplosion(tx, ty, 15, '#FFFFFF');
-        // UAV 空袭是真爆炸，震屏+爆炸音同步（2026-11-02）
+        // UAV打击是真爆炸，震屏+爆炸音同步（2026-11-02）
         if (typeof window.__juiceAddTrauma === 'function') { window.__juiceAddTrauma(0.3); }
         if (typeof soundManager !== 'undefined') { soundManager.playExplosion(); }
 
@@ -3954,7 +3976,7 @@ function shoot() {
         }
 
         if (typeof addLog === 'function') {
-            addLog(`⚡ UAV 打击命中坐标 (${Math.round(tx)}, ${Math.round(ty)})！(剩余 ${level0UavAmmo} 次)`);
+            addLog(`⚡ UAV打击命中坐标 (${Math.round(tx)}, ${Math.round(ty)})！(剩余 ${level0UavAmmo} 次)`);
         }
 
         enemies.forEach(e => {
@@ -4346,8 +4368,8 @@ function showHellChoicePopup() {
             </p>
             <p style="font-size: 13px; color: #e5e7eb; line-height: 1.8; margin-bottom: 22px; text-align: center; text-shadow: 0 0 6px #FF3344;">
                 ${isEn
-                    ? 'Survive <span style="color:#FF3344">3 WAVES</span>, then in the <span style="color:#FF3344">ALTAR AREA</span> use <span style="color:#FF3344">SOUL SIPHON</span> to slay <span style="color:#FF3344">5 ENEMIES</span> (incl. <span style="color:#FF3344">1 CERBERUS</span>)<br>to return with wave progress intact.<br>Leave now, or die in Hell — back to main menu.'
-                    : '在地狱坚持 <span style="color:#FF3344">3 波</span>，并在<span style="color:#FF3344">祭坛区域</span>使用<span style="color:#FF3344">灵魂汲取</span>击杀 <span style="color:#FF3344">5 名敌人</span><br>（至少包括 <span style="color:#FF3344">1 只地狱犬</span>），即可返回原关卡并保留波次。<br>若选择离开，或在地狱中死亡，将直接返回主菜单。'}
+                    ? 'Survive <span style="color:#FF3344">3 WAVES</span>, then in the <span style="color:#FF3344">ALTAR AREA</span> use <span style="color:#FF3344">SOUL SIPHON</span> to slay <span style="color:#FF3344">5 ENEMIES</span> (incl. <span style="color:#FF3344">1 Cerberus</span>)<br>to return with wave progress intact.<br>Leave now, or die in Hell — back to main menu.'
+                    : '在地狱坚持 <span style="color:#FF3344">3 波</span>，并在<span style="color:#FF3344">祭坛区域</span>使用<span style="color:#FF3344">灵魂汲取</span>击杀 <span style="color:#FF3344">5 名敌人</span><br>（至少包括 <span style="color:#FF3344">1 只地狱三头犬</span>），即可返回原关卡并保留波次。<br>若选择离开，或在地狱中死亡，将直接返回主菜单。'}
             </p>
             <div style="display: flex; gap: 20px; justify-content: center;">
                 <button id="hell-stay-btn" style="
@@ -4522,7 +4544,7 @@ function showHellDeathPopup() {
             <p style="font-size: 13px; color: #e5e7eb; line-height: 1.8; margin-bottom: 22px; text-align: center; text-shadow: 0 0 6px #FF3344;">
                 ${isEn
                     ? `Waves survived: <span style="color:#FF3344">${waves}</span><br>Altar sacrifices: <span style="color:#FF3344">${altarK}/5</span> (Cerberus: <span style="color:#FF3344">${cerbK}/1</span>)<br>Total Kills: <span style="color:#FF3344">${kills}</span>`
-                    : `坚持波次：<span style="color:#FF3344">${waves}</span><br>祭坛献祭：<span style="color:#FF3344">${altarK}/5</span>（地狱犬：<span style="color:#FF3344">${cerbK}/1</span>）<br>总击杀数：<span style="color:#FF3344">${kills}</span>`}
+                    : `坚持波次：<span style="color:#FF3344">${waves}</span><br>祭坛献祭：<span style="color:#FF3344">${altarK}/5</span>（地狱三头犬：<span style="color:#FF3344">${cerbK}/1</span>）<br>总击杀数：<span style="color:#FF3344">${kills}</span>`}
             </p>
             <div style="display: flex; gap: 20px; justify-content: center;">
                 <button id="helld-menu-btn" style="
@@ -5219,7 +5241,7 @@ function update() {
     }
 
     if (playerInJammer) {
-        moveSpeed *= 0.45; // 误入暗幕者局部盲区：行动变迟缓 (类似 observer 进入玩家发动的盲区)
+        moveSpeed *= 0.45; // 误入干扰者盲区：行动变迟缓 (类似 observer 进入玩家发动的盲区)
         if (Math.random() < 0.1) {
             particles.push({
                 x: player.x + (Math.random() - 0.5) * 16,
@@ -5391,7 +5413,7 @@ function update() {
                 player.pendingBlindDamage = 0;
                 player.pendingBlindShieldDamage = 0;
                 player.lastHitTimer = 180;
-                if (typeof addLog === 'function') addLog('⚠️ 敌方盲区结束，累积伤害一并结算：护盾 -' + Math.ceil(ps) + '，血量 -' + Math.ceil(pd) + '！');
+                if (typeof addLog === 'function') addLog('⚠️ 敌方盲区结束，累积伤害一并结算：防弹衣 -' + Math.ceil(ps) + '，血量 -' + Math.ceil(pd) + '！');
                 // V11：检查模式下清算致死时自动回满不死（以便测试）；非检查模式正常 Game Over
                 if (player.hp <= 0) {
                     if (isInspectMode()) {
@@ -5425,19 +5447,19 @@ function update() {
             level0InfiniteBlindPaused = false;
             level0InfiniteBlindActiveLast = false;
             if (typeof addLog === 'function') {
-                addLog("全图盲区效果已到期");
+                addLog("无限盲区效果已到期");
             }
         }
     }
 
     if (blindActive) {
         // 压制校验：若玩家在开启自身盲区期间误入敌方盲区，自身盲区被强行瓦解！
-        // V23：L7/L8 没有干扰者，盲区主人是特殊敌人——文案与粒子走翡翠，不再误报“暗幕干扰区”+紫色
+        // V23：L7/L8 没有干扰者，盲区主人是特种兵——文案与粒子走翡翠，不再误报“暗幕干扰区”+紫色
         const jzState = (typeof inJammerBlindZone === 'function') ? inJammerBlindZone(player.x, player.y) : { inZone: false, jammer: null };
         if (jzState.inZone) {
             closeBlindZone("JAMMER DISRUPTED");
             const isSpecialZone = jzState.jammer && jzState.jammer.isSpecial;
-            addLog(isSpecialZone ? "⚠️ 误入特殊敌人翡翠盲区！便携式盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！" : "⚠️ 误入暗幕干扰区，便携式盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！");
+            addLog(isSpecialZone ? "⚠️ 误入特种兵盲区！盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！" : "⚠️ 误入干扰者盲区，盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！");
             if (typeof createExplosion === 'function') createExplosion(player.x, player.y, 14, isSpecialZone ? '#10b981' : '#C084FC');
         } else if (isKillstreakSupportedLevel(currentLevelId) && level0InfiniteBlindTimer > 0) {
             blindEnergy = MAX_BLIND_ENERGY;
@@ -5571,7 +5593,7 @@ function update() {
         if (startsInPool && !endsInPool) {
             hitBoundary = true;
             if (typeof addLog === 'function') {
-                addLog("手榴弹无法扔出泳池外");
+                addLog("手雷无法扔出泳池外");
             }
         }
 
@@ -6043,14 +6065,14 @@ function update() {
         const distToPlayer = Math.hypot(pdx, pdy) || 1;
         const dist = distToPlayer;
 
-        // 暗幕者 (Jammer) 与 L7 特殊敌人局部盲区技能维护循环：
+        // 干扰者 (Jammer) 与 L7 特种兵盲区技能维护循环：
         // 规则：登场不默认开启，受到攻击时发动，或被玩家近身 (距离 < 200) 时发动；冷却结束后不自动开启
-        // V7：特殊敌人只在近身时诱捕触发（无受击/开场触发），颜色走翡翠
+        // V7：特种兵只在近身时诱捕触发（无受击/开场触发），颜色走翡翠
         if ((e.isJammer || e.isSpecial) && e.hp > 0) {
             const blindEndColor = e.isSpecial ? '#10b981' : '#C084FC';
             if (e.jammerBlindActive) {
                 e.jammerBlindDuration = (e.jammerBlindDuration || 540) - 1;
-                // V9：玩家脱离盲区即关闭（不必等 9 秒耗完；干扰者与特殊敌人通用）；玩家在盲区内时敌人保持警觉（进追击分支，不在圈内乱转）
+                // V9：玩家脱离盲区即关闭（不必等 9 秒耗完；干扰者与特种兵通用）；玩家在盲区内时敌人保持警觉（进追击分支，不在圈内乱转）
                 const bzx = (typeof e.jammerZoneX === 'number') ? e.jammerZoneX : e.x;
                 const bzy = (typeof e.jammerZoneY === 'number') ? e.jammerZoneY : e.y;
                 const playerInBlindNow = Math.hypot(player.x - bzx, player.y - bzy) <= (e.jammerBlindRadius || 130);
@@ -6069,7 +6091,7 @@ function update() {
                 if (e.jammerBlindCooldown > 0) {
                     e.jammerBlindCooldown--;
                 }
-                // 近身诱敌标准：玩家进入极近搏击/近身刺杀距离 (dist <= 85px) 时瞬间引爆局部盲区！
+                // 近身诱敌标准：玩家进入极近搏击/近身刺杀距离 (dist <= 85px) 时瞬间引爆盲区！
                 const distToPlayerNow = Math.hypot(player.x - e.x, player.y - e.y);
                 if (e.jammerBlindCooldown <= 0 && distToPlayerNow <= 85) {
                     if (e.isSpecial && typeof triggerSpecialBlind === 'function') {
@@ -6133,10 +6155,10 @@ function update() {
         }
 
         // 普通敌人 (非 Observer，非 Jammer，非 Cerberus，非 Demon，非 Special)：
-        // 误入玩家盲区 OR 误入暗幕者局部盲区 -> 被定住并缓慢迷茫游走
-        // 注意：暗幕者自身 (e.isJammer)、三头犬 (e.isCerberus)、恶魔 (e.isDemon) 不受迷茫定身限制！
+        // 误入玩家盲区 OR 误入干扰者盲区 -> 被定住并缓慢迷茫游走
+        // 注意：干扰者自身 (e.isJammer)、三头犬 (e.isCerberus)、恶魔 (e.isDemon) 不受迷茫定身限制！
         // 2026-11-02：恶魔不再被定住，只减视野+减速（用户要求）
-        // V8：特殊敌人也不被定住——它在自己的盲区内自由移动（正常移动，非瞬移；不必一直处于盲区中心），与干扰者同理（之前误把它当普通敌人定住了）
+        // V8：特种兵也不被定住——它在自己的盲区内自由移动（正常移动，非瞬移；不必一直处于盲区中心），与干扰者同理（之前误把它当普通敌人定住了）
         if ((inZone || inJammerZone) && !e.isObserver && !e.isJammer && !e.isCerberus && !e.isDemon && !e.isSpecial) {
             if (Math.random() < 0.1) e.confusedAngle = e.angle + (Math.random() - 0.5) * 2.2;
             e.angle += (e.confusedAngle - e.angle) * 0.12;
@@ -6258,7 +6280,7 @@ function update() {
         }
 
         let attractedToTrap = null;
-        // V9：陷阱吸引观察者 + 特殊敌人（之前只吸引观察者；L7/L8 没有观察者，雷形同虚设）
+        // V9：诱饵陷阱吸引观察者 + 特种兵（之前只吸引观察者；L7/L8 没有观察者，雷形同虚设）
         if ((e.isObserver || e.isSpecial) && traps.length > 0 && !(e.alert && !playerIsHidden && e.spawnGraceTimer <= 0)) {
             let closestDist = Infinity;
             traps.forEach(t => {
@@ -6280,15 +6302,15 @@ function update() {
                 if (typeof soundManager !== 'undefined') {
                     soundManager.playExplosion();
                 }
-                // 陷阱爆炸也加震屏，与音效同步（2026-11-02）
+                // 诱饵陷阱爆炸也加震屏，与音效同步（2026-11-02）
                 if (typeof window.__juiceAddTrauma === 'function') { window.__juiceAddTrauma(0.3); }
                 applyDamageToEnemy(e, e.maxHp + 100);
                 
                 const tIndex = traps.indexOf(attractedToTrap);
                 if (tIndex > -1) traps.splice(tIndex, 1);
-                // V23：L7/L8 没有观察者——陷阱只吸引特殊敌人，击杀日志绝不出现“观察者”；其他关卡（观察者真实存在）保持观察者文案
+                // V23：L7/L8 没有观察者——诱饵陷阱只吸引特种兵，击杀日志绝不出现“观察者”；其他关卡（观察者真实存在）保持观察者文案
                 const isL78TrapKill = (typeof getCurrentLevelId === 'function') && (getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test');
-                addLog(e.isSpecial ? "特殊敌人已被陷阱消灭" : (isL78TrapKill ? "西装特工已被陷阱消灭" : "观察者已被陷阱消灭"));
+                addLog(e.isSpecial ? "特种兵已被诱饵陷阱消灭" : (isL78TrapKill ? "西装特工已被诱饵陷阱消灭" : "观察者已被诱饵陷阱消灭"));
             } else {
                 const moveAngle = Math.atan2(tdy, tdx);
                 
@@ -6360,11 +6382,11 @@ function update() {
                 }
             }
 
-            // 暗幕干扰者 (Jammer) 在发动局部盲区期间的核心战术逻辑：
+            // 干扰者 (Jammer) 在发动盲区期间的核心战术逻辑：
             // 1. 严格停留在自身盲区范围内 (离中心不超过 jammerBlindRadius - 20)，绝不冒失跑出盲区！
             // 2. 避免傻站中心被盲狙猜中，沿烟雾内圈 (约 60~85px 半径) 灵活周旋与机动规避
             // 3. 挨打或近身引爆后获得爆发闪避移速与离子烟幕拖尾
-            // V7：特殊敌人在自己的翡翠盲区激活时同样留在圈内机动游弋
+            // V7：特种兵在自己的盲区激活时同样留在圈内机动游弋
             if ((e.isJammer || e.isSpecial) && e.jammerBlindActive) {
                 const zx = (typeof e.jammerZoneX === 'number') ? e.jammerZoneX : e.x;
                 const zy = (typeof e.jammerZoneY === 'number') ? e.jammerZoneY : e.y;
@@ -6380,7 +6402,7 @@ function update() {
                 let evadeTargetX = zx + Math.cos(e.jammerEvadeAngle || 0) * evadeRad;
                 let evadeTargetY = zy + Math.sin(e.jammerEvadeAngle || 0) * evadeRad;
 
-                // V9：盲区内战术——与被定住的玩家拉开距离远程攻击，并躲出玩家缩小后的视野（不再绕玩家 60px 转圈；干扰者与特殊敌人通用）
+                // V9：盲区内战术——与被定住的玩家拉开距离远程攻击，并躲出玩家缩小后的视野（不再绕玩家 60px 转圈；干扰者与特种兵通用）
                 const distPlayerToZone = Math.hypot(player.x - zx, player.y - zy);
                 if (distPlayerToZone < safeZoneRad) {
                     const effFov = (typeof getPlayerEffectiveFOV === 'function') ? getPlayerEffectiveFOV() : { fov: player.fov, viewDistance: player.viewDistance };
@@ -6526,7 +6548,7 @@ function update() {
                     player.hp = Math.max(0, player.hp - 25);
                 }
                 player.lastHitTimer = 180;
-                addLog("🔥 遭到了地狱恶魔的烈焰利爪撕咬！");
+                addLog("🔥 遭到了恶魔的烈焰利爪撕咬！");
                 if (player.hp <= 0) { triggerGameOver(false); return; }
             }
             if (e.meleeCooldown > 0) e.meleeCooldown--;
@@ -6557,7 +6579,7 @@ function update() {
                         });
                     });
                 } else {
-                    // V7：特殊敌人射速更快（第 1 波 43 帧、后期封顶 28 帧；原 58/38 帧）；特工射速不变
+                    // V7：特种兵射速更快（第 1 波 43 帧、后期封顶 28 帧；原 58/38 帧）；特工射速不变
                     e.shootCooldown = e.isSpecial ? Math.max(28, 45 - wave * 2) : Math.max(38, 60 - wave * 2);
                     e.flashTimer = 3;
                     if (typeof soundManager !== 'undefined') soundManager.playEnemyShoot();
@@ -6600,7 +6622,7 @@ function update() {
                 }
             }
         } else if ((e.isJammer || e.isSpecial) && e.jammerBlindActive) {
-            // 暗幕干扰者未被警觉但盲区激活时，同样严格留在自身暗幕圈内机动游弋（V7：特殊敌人亦然）
+            // 干扰者未被警觉但盲区激活时，同样严格留在自身盲区圈内机动游弋（V7：特种兵亦然）
             const zx = (typeof e.jammerZoneX === 'number') ? e.jammerZoneX : e.x;
             const zy = (typeof e.jammerZoneY === 'number') ? e.jammerZoneY : e.y;
             const safeZoneRad = Math.max(35, (e.jammerBlindRadius || 130) - 22);
@@ -13101,7 +13123,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && (p.type === 'conveyor' || lbl.includes('TRAIN') || p.type === 'train')) {
-            // === 关卡 2 地铁列车：高辨识度现代不锈钢客运地铁 (Clean & Recognizable Subway Train) ===
+            // === 关卡 5 地铁列车：高辨识度现代不锈钢客运地铁 (Clean & Recognizable Subway Train) ===
             ctx.save();
             const isNorthbound = (p.y < ((typeof height !== 'undefined' ? height : 700) * 0.5) || lbl.includes('NORTHBOUND'));
 
@@ -14384,7 +14406,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('TICKET BOOTH')) {
-            // === 关卡 2 地铁票务中心工作台 (Subway Realistic Ticket Office Counter) ===
+            // === 关卡 5 地铁票务中心工作台 (Subway Realistic Ticket Office Counter) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14497,7 +14519,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && (lbl.includes('KIOSK 1') || lbl.includes('KIOSK 2') || (lbl.includes('KIOSK') && p.x < 300))) {
-            // === 关卡 2 地铁站厅自动售票机 / 充值终端 (Subway Automatic Ticket Vending Machine - TVM) ===
+            // === 关卡 5 地铁站厅自动售票机 / 充值终端 (Subway Automatic Ticket Vending Machine - TVM) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14595,7 +14617,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && (lbl === 'KIOSK' || lbl.includes('CONVENIENCE') || (lbl.includes('KIOSK') && p.x >= 300))) {
-            // === 关卡 2 地铁站台便民服务便利店 / 报刊亭 (Subway Platform Newsstand & Convenience Kiosk) ===
+            // === 关卡 5 地铁站台便民服务便利店 / 报刊亭 (Subway Platform Newsstand & Convenience Kiosk) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14683,7 +14705,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('X-RAY')) {
-            // === 关卡 2 地铁进站安检双能 X 射线行李检查仪 (Subway Security Dual-Energy X-Ray Scanner) ===
+            // === 关卡 5 地铁进站安检双能 X 射线行李检查仪 (Subway Security Dual-Energy X-Ray Scanner) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14796,7 +14818,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('BAGGAGE')) {
-            // === 关卡 2 地铁安检开箱复检与大件行李暂存区 (Subway Inspected Baggage Holding Staging Area) ===
+            // === 关卡 5 地铁安检开箱复检与大件行李暂存区 (Subway Inspected Baggage Holding Staging Area) ===
             ctx.save();
             // 1. 地面黄黑安全划线斑马隔离框 (Safety Demarcation Hatching Border)
             ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
@@ -14902,7 +14924,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('CONSOLE')) {
-            // === 关卡 2 地铁列车运行综合调度与信号控制台 (Subway CTC Railway Traffic Dispatch Console) ===
+            // === 关卡 5 地铁列车运行综合调度与信号控制台 (Subway CTC Railway Traffic Dispatch Console) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -15007,7 +15029,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('SERVER')) {
-            // === 关卡 2 地铁通信信号 SCADA / ATS 高密服务器机柜 (Subway Signaling SCADA Server Racks) ===
+            // === 关卡 5 地铁通信信号 SCADA / ATS 高密服务器机柜 (Subway Signaling SCADA Server Racks) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -15074,7 +15096,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('CRATES')) {
-            // === 关卡 2 地铁工务段重型工业金属货箱与维保物资箱 (Subway Industrial Metal Cargo Lockers) ===
+            // === 关卡 5 地铁工务段重型工业金属货箱与维保物资箱 (Subway Industrial Metal Cargo Lockers) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -15146,7 +15168,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('GEAR')) {
-            // === 关卡 2 地铁线路轨道检修工具、液压起道器与路锥组 (Subway Track Repair Tools & Stash) ===
+            // === 关卡 5 地铁线路轨道检修工具、液压起道器与路锥组 (Subway Track Repair Tools & Stash) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -15223,7 +15245,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('GENERATOR')) {
-            // === 关卡 2 地铁地下车站应急备用重型柴油发电机组 (Subway Station Emergency Diesel Generator) ===
+            // === 关卡 5 地铁地下车站应急备用重型柴油发电机组 (Subway Station Emergency Diesel Generator) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
@@ -15467,7 +15489,7 @@ function drawProps() {
                     ctx.fillRect(seatX, seatY + seatH - 1.5, seatW, 1.5);
                 }
             } else if (isSubwaySeat) {
-                // ==================== 关卡 2 地铁站台不锈钢连排候车长椅 (Subway Platform Tandem Passenger Benches) ====================
+                // ==================== 关卡 5 地铁站台不锈钢连排候车长椅 (Subway Platform Tandem Passenger Benches) ====================
                 const isUp = (p.facing === 'up');
                 const numSeats = p.count || 4;
 
@@ -23144,7 +23166,7 @@ function drawSecurityGates() {
 
         const isSubway = (currentLevelId === 'level2_subway');
         if (isSubway) {
-            // === 关卡 2 地铁站厅智能自动剪票/验票拍卡闸机 (Subway AFC Retractable Flap Turnstile Gate) ===
+            // === 关卡 5 地铁站厅智能自动剪票/验票拍卡闸机 (Subway AFC Retractable Flap Turnstile Gate) ===
             const isAlarm = (typeof gateAlarmCooldown !== 'undefined' && gateAlarmCooldown > 0);
             const pillarW = gate.w;
             const pillarH = 10;
@@ -23385,7 +23407,7 @@ const WEAPON_SVG = {
     3: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 30"><path fill="CURRENT" d="M1 13h24v-2h5v2h4v3h-4v2h-5v-2H10l-1 6H5l1-6H3v-3z M14 18h4v6h-4z"/></svg>',
     // 4 狙击枪：超长枪管 + 瞄准镜
     4: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 30"><path fill="CURRENT" d="M0 14h30v-1h4v1h4v2h-4v1h-4v-1H8l-2 4H3l2-4H2v-2z M18 10h8v3h-8z M20 8h4v2h-4z"/></svg>',
-    // 5 手榴弹：圆形弹体 + 拉环
+    // 5 手雷：圆形弹体 + 拉环
     5: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 30"><path fill="CURRENT" d="M22 8a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M22 5h4v3h-4z M26 4a3 3 0 1 1 3 3"/></svg>',
     // 6 机枪：长枪身 + 弹箱 + 两脚架
     6: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 30"><path fill="CURRENT" d="M1 13h26v-2h6v2h4v3h-4v2h-6v-2H8l-2 5H3l2-5H2v-3z M14 18h8v6h-8z M10 24h3v3h-3z M24 24h3v3h-3z"/></svg>',
@@ -25397,7 +25419,7 @@ function drawFrozenSatan(ctx, cx, cy) {
 }
 
 // =========================================================================
-// 地狱三头犬 (CERBERUS) 专属高度写实美术渲染系统 (三头·蛇毛·龙尾·双层护甲)
+// 地狱三头犬 (Cerberus) 专属高度写实美术渲染系统 (三头·蛇毛·龙尾·双层护甲)
 // =========================================================================
 function drawCerberus(e) {
     if (!e || typeof e !== 'object') return;
@@ -26208,7 +26230,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     }
 
     // ------------------- 1.5 L7/L8 新敌人模型（Record 014 新画法，仅 L7/L8 默认敌人） -------------------
-    // 2026-11-09：L7/L8 每波全部刷新默认敌人（新模型 + 半弧护盾，无盲区技能）；主角、其他关卡、恶魔/干扰者/观察者保持原样。
+    // 2026-11-09：L7/L8 每波全部刷新默认敌人（新模型 + 敌方护盾，无盲区技能）；主角、其他关卡、恶魔/干扰者/观察者保持原样。
     const isNewModelEnemy = !isPlayer && isL78Level && !isDemon && !isJammer && !isObserver;
     let bodyGrad = null;
     let helmetGrad = null;
@@ -26327,7 +26349,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     if (enemyShield > 0 && (isJammer || (isL78Level && isNewModelEnemy))) {
         // 半弧形的高能前向护盾 (Front Semi-Arc Energy Shield)
         ctx.save();
-        ctx.strokeStyle = isL78Level ? '#10b981' : '#C084FC'; // L7/L8 默认敌人：半弧护盾改主题色
+        ctx.strokeStyle = isL78Level ? '#10b981' : '#C084FC'; // L7/L8 默认敌人：敌方护盾改主题色
         ctx.shadowColor = isL78Level ? '#10b981' : '#A855F7';
         ctx.shadowBlur = 10;
         ctx.lineWidth = 3.2;
@@ -27767,7 +27789,7 @@ function draw() {
     if (blindActive && blindZone) {
         ctx.save();
         if (level0InfiniteBlindTimer > 0) {
-            // 在 Level 3 银行关卡遮罩未关闭 (!level3TargetSecured) 时，不叠加全图盲区的黑化填充，仅保留绿色战术外框
+            // 在 Level 3 银行关卡遮罩未关闭 (!level3TargetSecured) 时，不叠加无限盲区的黑化填充，仅保留绿色战术外框
             const isLevel3MaskActive = (levelId === 'level3_bank' && !level3TargetSecured && player.hp > 0);
             const mapW = (levelId === 'level4_yacht') ? (window.level4MapWidth || 2400) : ((levelId === 'level0_test') ? (window.level0MapWidth || 3200) : ((levelId === 'level6_train') ? (window.level6MapWidth || 7200) : width));
             const mapH = (levelId === 'level4_yacht') ? 700 : ((levelId === 'level0_test') ? (window.level0MapHeight || 1000) : ((levelId === 'level6_train') ? (window.level6MapHeight || 240) : height));
@@ -27787,11 +27809,11 @@ function draw() {
         ctx.restore();
     }
 
-    // 渲染暗幕者 (Jammer) 发动的局部暗影盲区 (固定在发动点，不随暗幕者移动)
+    // 渲染干扰者 (Jammer) 发动的局部暗影盲区 (固定在发动点，不随干扰者移动)
     const jammerEnemies = Array.isArray(enemies) ? enemies.slice() : [];
     jammerEnemies.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
-        // V7：干扰者紫色盲区与特殊敌人翡翠盲区共用此渲染，颜色按敌人类型区分
+        // V7：干扰者紫色盲区与特种兵盲区共用此渲染，颜色按敌人类型区分
         if (e.hp > 0 && (e.isJammer || e.isSpecial) && e.jammerBlindActive) {
             const rad = e.jammerBlindRadius || 130;
             const zx = (typeof e.jammerZoneX === 'number') ? e.jammerZoneX : e.x;
@@ -27799,7 +27821,7 @@ function draw() {
             const isSpecialBlind = !!e.isSpecial;
             ctx.save();
             
-            // 局部暗影遮罩：深色虚空迷雾核心 (强遮光浓雾，阻断一切外部视线)——干扰者紫 / 特殊敌人翡翠
+            // 局部暗影遮罩：深色虚空迷雾核心 (强遮光浓雾，阻断一切外部视线)——干扰者紫 / 特种兵翡翠
             const grad = ctx.createRadialGradient(zx, zy, rad * 0.1, zx, zy, rad);
             if (isSpecialBlind) {
                 grad.addColorStop(0, 'rgba(2, 18, 12, 0.98)');
@@ -27846,18 +27868,18 @@ function draw() {
             ctx.arc(zx, zy, rad + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * durFraction);
             ctx.stroke();
 
-            // 局部盲区微型文字标签与倒计时
+            // 盲区微型文字标签与倒计时
             ctx.font = 'bold 8.5px monospace';
             ctx.fillStyle = isSpecialBlind ? 'rgba(167, 243, 208, 0.95)' : 'rgba(192, 132, 252, 0.95)';
             ctx.textAlign = 'center';
             const secLeft = ((e.jammerBlindDuration || 0) / 60).toFixed(1);
-            ctx.fillText(isSpecialBlind ? `EMERALD TRAP [${secLeft}s]` : `VOID OCCLUSION [${secLeft}s]`, zx, zy - rad - 7);
+            ctx.fillText(isSpecialBlind ? `BLIND ZONE [${secLeft}s]` : `BLIND ZONE [${secLeft}s]`, zx, zy - rad - 7);
 
             ctx.restore();
         }
     });
 
-    // V7：特殊敌人的圆形虚线框（跟随敌人，玩家在框内无法发动盲区）
+    // V7：特种兵的干扰区（跟随敌人，玩家在框内无法发动盲区）
     const specialEnemies = Array.isArray(enemies) ? enemies.slice() : [];
     specialEnemies.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
@@ -27882,7 +27904,7 @@ function draw() {
         }
     });
 
-    // V9：陷阱（布雷）画在盲区暗色遮罩之后——之前画在道具层，玩家的盲区暗圈（rgba 0.92）盖住了它，布下的雷看不见
+    // V9：诱饵陷阱（布雷）画在盲区暗色遮罩之后——之前画在道具层，玩家的盲区暗圈（rgba 0.92）盖住了它，布下的雷看不见
     drawTraps();
 
     // V13：敌方盲区内累积的待结算伤害（盲区结束一并扣血），画在玩家头顶——移到所有盲区遮罩之后（之前画在 Jammer 盲区暗圈之前，被 0.75–0.98 不透明度的暗圈盖住看不见）；字体缩小 13px → 10px
@@ -27927,7 +27949,7 @@ function draw() {
         const isAttackingOrAlert = e.alert || e.state === 'attack' || e.state === 'shoot' || e.shootTimer > 0;
         const isInBlindTarget = inBlindZone(e.x, e.y);
 
-        // 暗幕者 (Jammer) 局部盲区交互逻辑：
+        // 干扰者 (Jammer) 盲区交互逻辑：
         const enemyInJammer = inJammerBlindZone(e.x, e.y).inZone;
         const playerInJammer = inJammerBlindZone(player.x, player.y).inZone;
         const lineCrossesJammer = (!playerInJammer) && (typeof isLineBlockedByJammerZone === 'function') && isLineBlockedByJammerZone(player.x, player.y, e.x, e.y);
@@ -27940,7 +27962,7 @@ function draw() {
         if (enemyInJammer && !playerInJammer) {
             isVisibleToPlayer = false; // 无法在外看穿盲区，需深入！
         } else if (lineCrossesJammer) {
-            isVisibleToPlayer = false; // 视线被暗幕盲区阻隔
+            isVisibleToPlayer = false; // 视线被盲区阻隔
         } else if (playerInJammer || enemyInJammer) {
             isVisibleToPlayer = inSight; // 深入盲区后或敌人处于盲区时，必须视锥重新扫到才可见
         } else {

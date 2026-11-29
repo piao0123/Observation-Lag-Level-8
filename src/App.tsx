@@ -383,11 +383,11 @@ export default function App() {
       } else if (levelId === 'level3_bank') {
         banner.innerText = isEn ? "🚨 VAULT SECURITY ALARM - BANK IN FULL LOCKDOWN 🚨" : "🚨 金库安全警报 - 中央银行已进入全面封锁 🚨";
       } else if (levelId === 'level2_subway') {
-        banner.innerText = isEn ? "🚨 STATION SECURITY ALARM - SUBWAY IN FULL LOCKDOWN 🚨" : "🚨 地铁安全警报 - 地铁站已进入全面封锁 🚨";
+        banner.innerText = isEn ? "🚨 STATION SECURITY ALARM - CENTRAL STATION IN FULL LOCKDOWN 🚨" : "🚨 中央车站安全警报 - 中央车站已进入全面封锁 🚨";
       } else if (levelId === 'level4_yacht') {
         banner.innerText = isEn ? "🚨 VESSEL SECURITY ALARM - YACHT IN FULL LOCKDOWN 🚨" : "🚨 游艇安全警报 - 游艇全舰进入全面封锁 🚨";
       } else if (levelId === 'level7_lab' || levelId === 'level7_test') {
-        banner.innerText = isEn ? "🚨 APEX RESEARCH COMPLEX SECURITY ALARM - FACILITY IN FULL LOCKDOWN 🚨" : "🚨 顶石科研中心安全警报 - 科研中心已进入全面封锁 🚨";
+        banner.innerText = isEn ? "🚨 COMMAND CENTER SECURITY ALARM - FACILITY IN FULL LOCKDOWN 🚨" : "🚨 指挥中心安全警报 - 指挥中心已进入全面封锁 🚨";
       } else {
         banner.innerText = isEn ? "🚨 AIRPORT SECURITY ALARM - TERMINAL ON HIGH ALERT 🚨" : "🚨 机场安全警报 - 航站楼全区域戒备 🚨";
       }

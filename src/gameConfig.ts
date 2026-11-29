@@ -19,5 +19,5 @@ export const GAME_CONFIG = {
    * - 设为 false: 关卡选择或开始游戏直接进入战场，不弹剧情简报，无目标弹出窗口，纯净作战
    * - 设为 true: 恢复每关开始前的战术情报简报和波次目标达成撤离决策
    */
-  ENABLE_STORY_BRIEFING: false,
+  ENABLE_STORY_BRIEFING: true,
 };

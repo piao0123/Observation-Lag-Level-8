@@ -1,7 +1,7 @@
-// 地铁站关卡地图数据与配置（关卡 2：多房间与战术掩体布局 - 无重叠/无UI遮挡/全区通畅/可绕过闸门版）
+// 中央车站关卡地图数据与配置（关卡 5：多房间与战术掩体布局 - 无重叠/无UI遮挡/全区通畅/可绕过闸门版）
 const LEVEL_SUBWAY = {
     id: "level2_subway",
-    name: "地铁站台",
+    name: "中央车站",
     playerStart: { x: 100, y: 350 },
     
     getMapLayout: (width, height) => {

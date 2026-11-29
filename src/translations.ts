@@ -255,43 +255,43 @@ export const translations: Record<Language, TranslationDict> = {
           id: 'level0',
           title: '第 0 关 · 地狱熔岩深渊',
           badge: '第 0 关 · 恶魔',
-          desc: '地狱深渊要塞：包含寒冰狱冰湖、钟乳石笋、熔岩火海、黑曜石活火山与中央祭坛，16 名地狱恶魔盘踞。'
+          desc: '地狱深渊要塞：包含寒冰狱冰湖、钟乳石笋、熔岩火海、黑曜石活火山与中央祭坛，16 名恶魔盘踞。'
         },
         {
           id: 'level1',
           title: '第 1 关 · 机场航站楼',
           badge: '第 1 关',
-          desc: '机场航站楼：包含安检门警报、红外监控摄像、行李传送带与防暴盾牌敌人。'
+          desc: '机场航站楼：包含安检门警报、监控摄像头、行李传送带与观察者。'
         },
         {
           id: 'level2',
-          title: '第 2 关 · 地铁站台',
+          title: '第 2 关 · 银行金库',
           badge: '第 2 关',
-          desc: '地下铁站台：长廊型双层站台、进站闸机通道、列车车体与玻璃隔音墙掩体。'
+          desc: '中央银行金库：配备高能红外激光探测网与重型钢制墙体。'
         },
         {
           id: 'level3',
-          title: '第 3 关 · 银行金库',
+          title: '第 3 关 · 豪华游艇',
           badge: '第 3 关',
-          desc: '中央银行金库：配备高能红外激光探测网、重型钢制墙体与全区战术盲雾。'
-        },
-        {
-          id: 'level4',
-          title: '第 4 关 · 豪华游艇',
-          badge: '第 4 关',
           desc: '超级游艇：尾部游泳池、沙龙、餐厅、主卧套房、客房以及船首直升机停机坪。'
         },
         {
-          id: 'level5',
-          title: '第 5 关 · 酒店大堂',
-          badge: '第 5 关',
+          id: 'level4',
+          title: '第 4 关 · 酒店大堂',
+          badge: '第 4 关',
           desc: '五星级酒店大堂：闪灵风格雕花红木墙、行李寄存处、前台、大堂休息区与 VIP 奢华沙龙。'
+        },
+        {
+          id: 'level5',
+          title: '第 5 关 · 中央车站',
+          badge: '第 5 关',
+          desc: '中央车站地下站台：长廊型双层站台、进站闸机通道、列车车体与玻璃隔音墙掩体。'
         },
         {
           id: 'level6',
           title: '第 6 关 · 装甲特快列车',
           badge: '第 6 关',
-          desc: '现代特快装甲列车：狭长战术走廊，按序包含客舱、餐车、VIP舱室、控制室、引擎室与货仓 6 大真实车厢区域。'
+          desc: '现代特快装甲列车：狭长走廊，按序包含客舱、餐车、VIP舱室、控制室、引擎室与货仓 6 大真实车厢区域。'
         },
         {
           id: 'level7',
@@ -308,10 +308,10 @@ export const translations: Record<Language, TranslationDict> = {
       ]
     },
     levelBriefing: {
-      missionBriefingTitle: '战术前情提要 // 任务简报',
+      missionBriefingTitle: '任务简报',
       sectorIntelTitle: '区域情报档案',
       primaryObjectiveTitle: '核心行动目标',
-      tacticalNoticeTitle: '战术作战备忘',
+      tacticalNoticeTitle: '提示',
       skipTip: '[ 按任意键或点击下方按钮直接部署进驻 ]',
       deployBtn: '开始行动 · 部署进驻',
       levels: [
@@ -321,10 +321,10 @@ export const translations: Record<Language, TranslationDict> = {
           title: '第 0 关 · 地狱熔岩深渊',
           intel: [
             '这是位于现实维度边缘的不可测深渊，充斥着刺骨寒冰湖与炽烈熔岩河。',
-            '16 名残暴的地狱恶魔（Demon）已在深渊要塞部署，喷吐三连地狱火弹并具备近战烈焰撕裂。',
+            '16 名残暴的恶魔（Demon）已在深渊要塞部署，喷吐三连地狱火弹并具备近战烈焰撕裂。',
             '在此关卡中已激活专属恶魔神秘武器库：重型三管猎枪、符文光镰、地狱熔岩阵与灵魂汲取。'
           ],
-          objective: '突入深渊要塞，肃清全部 16 名盘踞的地狱恶魔',
+          objective: '突入深渊要塞，肃清全部 16 名盘踞的恶魔',
           targetWave: 1,
           notice: '按数字键 1~4 自由切换 4 种恶魔专属武器；击败恶魔可吸取灵魂叠加血祭增益；小心避开熔岩与恶魔近身扑咬。'
         },
@@ -333,76 +333,76 @@ export const translations: Record<Language, TranslationDict> = {
           code: 'SECTOR 01 // AIRPORT TERMINAL',
           title: '第 1 关 · 机场航站楼',
           intel: [
-            '财团正通过该国际航运枢纽，秘密转移第三代全域监控芯片试验品。',
-            '整座航站楼已被武装安保部队全盘接管，各出入口配备金属探测门与红外监控摄像头。',
-            '安检门与防暴盾牌兵构成了前哨警戒网，一旦触发警报将招致全区包夹。'
+            '百眼防务集团正通过该国际航运枢纽，秘密转移第三代全域监控芯片试验品，目标人物随行押运。',
+            'SIA 截获了转运时间：幽灵奉命潜入航站楼，窃取芯片试验品，摸清目标的行程。',
+            '整座航站楼已被武装安保全盘接管，安检门与观察者构成了前哨警戒网。'
           ],
-          objective: '突入大厅，坚守并肃清 3 波警备武装力量',
+          objective: '潜入航站楼，窃取监控芯片情报，肃清 3 波武装安保',
           targetWave: 3,
-          notice: '穿越安检门时注意避开红外探头；利用盲区制造信息断层，逐个瓦解防暴盾牌掩护。'
+          notice: '穿越安检门时注意避开监控摄像头；利用盲区制造信息断层，逐个瓦解观察者。'
         },
         {
           id: 'level2',
-          code: 'SECTOR 02 // METRO PLATFORM',
-          title: '第 2 关 · 地铁站台',
+          code: 'SECTOR 02 // VAULT SIGMA',
+          title: '第 2 关 · 银行金库',
           intel: [
-            '地面机场受到打击后，敌军精锐封锁了地下双层轨道交通枢纽，企图彻底截断撤离路线。',
-            '双层站台长廊遍布进出站闸机与防弹玻璃隔断，敌方步兵正配合防暴防线在站台组织交叉火力。',
-            '列车车厢与地下廊柱成为天然的战术掩护，但也极易遭遇侧翼包抄。'
+            '机场行动失手：窃取失败，目标搭乘直升机逃离，芯片试验品去向不明。',
+            '但目标在机场留下了痕迹——其行程信息，就藏在中央银行地下金库的深层密钥中枢。',
+            '金库内部安装有高能红外激光侦测网与重型密封钢门，能见度降至极低。'
           ],
-          objective: '突破地下封锁，坚守并肃清 3 波搜剿部队',
-          targetWave: 3,
-          notice: '防弹玻璃虽可通透视线但会大幅衰减子弹杀伤；利用矮墙掩体抛投破片手雷，并在盲区内瞬移包抄。'
+          objective: '潜入金库，窃取目标行程信息，肃清 4 波突击队员',
+          targetWave: 4,
+          notice: '全区视野大幅受限；激光网不可直接穿越，善用盲区延迟结算伤害，在黑暗中破敌。'
         },
         {
           id: 'level3',
-          code: 'SECTOR 03 // VAULT SIGMA',
-          title: '第 3 关 · 银行金库',
+          code: 'SECTOR 03 // VESSEL AEGIS',
+          title: '第 3 关 · 豪华游艇',
           intel: [
-            '财团洗钱网络与深层密钥中枢隐藏在中央银行地下金库中。',
-            '内部安装有高能红外激光侦测网与重型密封钢门，且常年被战术盲雾遮蔽，能见度降至极低。',
-            '一旦激光被触碰或安保警报拉响，驻防的防爆重装守卫将展开地毯式清场。'
+            '行程信息到手：目标将出席公海超级游艇上的私人防务闭门峰会。',
+            '幽灵追踪至游艇，任务改为：击杀目标，缴获其随身携带的峰会情报。',
+            '这艘重型游艇从船尾无边泳池延伸至船首直升机停机坪，武装安保沿途布防。'
           ],
-          objective: '突破激光探测网，坚守并肃清 4 波金库精锐守卫',
-          targetWave: 4,
-          notice: '全区战术盲雾限制常态视野；激光网不可直接穿越，善用盲区延迟结算伤害，在黑暗中破敌。'
-        },
-        {
-          id: 'level4',
-          code: 'SECTOR 04 // VESSEL AEGIS',
-          title: '第 4 关 · 豪华游艇',
-          intel: [
-            '财团高管正于公海超级游艇上召开私人防务闭门峰会。',
-            '这艘重型游艇从船尾无边泳池延伸至船首直升机停机坪，驻扎了全副武装的私人雇佣兵卫队。',
-            '公海孤立无援，敌方增援艇已在外围海面形成包围圈。'
-          ],
-          objective: '占领甲板与沙龙，坚守并肃清 4 波雇佣兵反扑',
+          objective: '登上游艇，击杀目标并缴获峰会情报，肃清 4 波武装安保',
           targetWave: 4,
           notice: '泳池内部水阻极大且限制常规枪械开火；合理利用沙龙、客舱与停机坪的掩体层次展开拉扯。'
         },
         {
-          id: 'level5',
-          code: 'SECTOR 05 // GRAND HORIZON',
-          title: '第 5 关 · 酒店大堂',
+          id: 'level4',
+          code: 'SECTOR 04 // GRAND HORIZON',
+          title: '第 4 关 · 酒店大堂',
           intel: [
-            '财团总指挥部退守于涉外五星级豪华酒店大堂，将其改造为前线坚固据点。',
-            '雕花红木与大理石立柱之间暗藏杀机，敌军已在此正式部署高危作战单位——“暗幕干扰者 (Jammer)”。',
-            '干扰者释放的局部暗幕将使进入的特工视界受阻并行动迟缓，极大颠覆战场态势。'
+            '游艇缴获的情报引出了酒店峰会：百眼防务集团高层将在涉外五星级酒店召开闭门峰会，商议“百眼全视者”的下一步。',
+            '幽灵奉命潜入峰会，卧底内应接应；一旦身份暴露，潜入即转为强攻。',
+            '酒店大堂已被改造为前线坚固据点，敌军已在此部署“干扰者 (Jammer)”。'
           ],
-          objective: '瓦解大堂防务据点，坚守并肃清 4 波高危武装力量',
+          objective: '潜入峰会，夺取指挥中心情报，肃清 4 波武装安保',
           targetWave: 4,
-          notice: '干扰者配备半弧形单向高能护盾，误入其暗幕极度危险；务必拉开距离优先狙杀干扰者。'
+          notice: '干扰者配备敌方防弹衣，误入其盲区极度危险；务必拉开距离优先狙杀干扰者。'
+        },
+        {
+          id: 'level5',
+          code: 'SECTOR 05 // CENTRAL STATION',
+          title: '第 5 关 · 中央车站',
+          intel: [
+            '酒店一战，幽灵拿到了指挥中心情报，但行踪已经暴露，百眼防务集团的武装安保倾巢追杀。',
+            '撤离路线只剩一条：纽约中央车站。撤离人员已在站台等候，必须掩护他们登上列车。',
+            '敌军封锁了地下站台长廊，闸机与防弹玻璃隔断之间布下交叉火力，列车车厢与廊柱是仅有的掩护。'
+          ],
+          objective: '掩护撤离人员登上列车，肃清 3 波武装安保',
+          targetWave: 3,
+          notice: '防弹玻璃虽可通透视线但会大幅衰减子弹杀伤；利用矮墙掩体抛投手雷，并在盲区内瞬移包抄。'
         },
         {
           id: 'level6',
-          code: 'SECTOR 06 // IRONFANG EXPRESS',
+          code: 'SECTOR 06',
           title: '第 6 关 · 装甲特快列车',
           intel: [
-            '财团核心人员登上了高速极地特快装甲列车，穿行于荒原极寒地带。',
-            '列车由客舱、餐车、VIP舱、控制室、引擎动力室与货仓 6 节车厢贯通相连，是极度狭长的致命走廊。',
-            '极寒与颠簸之中，全武装防暴突击队正沿着车厢走廊步步推进。'
+            '列车离站，但敌人也登了车——车厢走廊里，撤离变成了遭遇战。',
+            '幽灵边打边向车头推进，目标只有一个：夺下列车，调头开进指挥中心。',
+            '列车穿行于西伯利亚极寒荒原，由客舱、餐车、VIP舱、控制室、引擎动力室与货仓 6 节车厢贯通相连，是极度狭长的致命走廊。'
           ],
-          objective: '在极速列车中推进，坚守并肃清 5 波特快突击队',
+          objective: '向车头推进，夺下列车并开进指挥中心，肃清 5 波突击队员',
           targetWave: 5,
           notice: '狭窄通道没有任何迂回空间，正面对决格外凶险；利用跨车厢掩体投掷手雷并合理利用连杀重武器。'
         },
@@ -411,13 +411,13 @@ export const translations: Record<Language, TranslationDict> = {
           code: 'SECTOR 07 // COMMAND CENTER',
           title: '第 7 关 · 指挥中心',
           intel: [
-            '梯形主控大厅是指挥中枢的核心，中央环形会议桌与扇形指挥终端构成作战中枢。',
-            '3 台监控摄像头覆盖四扇重型防爆门与会议桌，4 联圆形工作站与三联隔间组成严密防线。',
-            '近黑特种敌人携半弧护盾与翡翠盲区诱捕突入，西装特工成群结队，必须坚守指挥核心。'
+            '列车开进了指挥中心的车站，幽灵换上敌方制服，借同一个色调混入其中。',
+            '梯形主控大厅是指挥中枢的核心，中央环形会议桌与扇形指挥终端构成作战中枢，数据中心就在此处。',
+            '3 台监控摄像头覆盖四扇重型防爆门，近黑特种兵携敌方防弹衣与盲区诱捕；技术员随行，准备植入病毒、破坏数据中心。'
           ],
-          objective: '坚守梯形指挥大厅，肃清 5 波精锐防卫部队',
+          objective: '破坏数据中心，肃清 5 波西装特工',
           targetWave: 5,
-          notice: '善用环形会议桌与扇形控制台作掩体，留意摄像头报警与特种敌人的翡翠盲区诱捕。'
+          notice: '善用环形会议桌与扇形控制台作掩体，留意监控摄像头报警与特种兵的盲区诱捕。'
         },
         {
           id: 'level8',
@@ -462,21 +462,21 @@ export const translations: Record<Language, TranslationDict> = {
       blindTeleportTitle: '盲区与瞬移',
       blindTeleportDesc1: '按 Space 空格键开启/收起盲区。',
       blindTeleportDesc2: '在盲区内部双击鼠标左键可进行瞬移。',
-      blindDamageTitle: '伤害延迟结算',
+      blindDamageTitle: '盲区延迟结算伤害',
       blindDamageDesc: '盲区构筑双向视觉屏障（外部看不进，内部看不出）。在盲区内造成的伤害将在盲区解除瞬间一并爆发结算。',
       trapTitle: '诱饵陷阱 [5 + 右键]',
       trapDesc: '盲区开启且手持手雷（5 键）时，在盲区地面右键点击可部署诱饵陷阱。',
       killstreakTitle: '连杀奖励',
       killstreak3Title: '3 连杀：[ 6 键 ] 重机枪',
       killstreak3Desc: '高射速重型火力压制。',
-      killstreak5Title: '5 连杀：[ 7 键 ] UAV 轰炸',
-      killstreak5Desc: '扫描全图敌人并发动定点空袭。',
-      killstreak7Title: '7 连杀：[ 8 键 / Space ] 全图盲区',
-      killstreak7Desc: '全地图覆盖的绝对盲区隐匿。',
-      observerTitle: '观察者敌人',
+      killstreak5Title: '5 连杀：[ 7 键 ] UAV打击',
+      killstreak5Desc: '扫描全图敌人并发动定点 UAV打击。',
+      killstreak7Title: '7 连杀：[ 8 键 / Space ] 无限盲区',
+      killstreak7Desc: '全地图覆盖的无限盲区隐匿。',
+      observerTitle: '观察者',
       observerDesc: '配备重装防弹衣，能看穿盲区，极易被诱饵陷阱吸引。',
-      jammerTitle: '暗幕干扰者 (Jammer)',
-      jammerDesc: '第 5 波起出现。释放局部盲区，使误入的玩家视野受限且行动迟缓，盲区内的敌人被攻击不显形；自身完全不受影响，并配备半弧形一次性高能护盾。',
+      jammerTitle: '干扰者 (Jammer)',
+      jammerDesc: '第 5 波起出现。释放盲区，使误入的玩家视野受限且行动迟缓，盲区内的敌人被攻击不显形；自身完全不受影响，并配备敌方防弹衣。',
       coverTitle: '特殊掩体',
       coverGlassDesc: '防弹玻璃：通透视线，子弹穿透但伤害衰减，拦截手雷投掷。',
       coverLowWallDesc: '矮墙：阻挡视线与直射子弹，支持手雷抛投越过。'
@@ -488,7 +488,7 @@ export const translations: Record<Language, TranslationDict> = {
       sniper: '4: 狙击枪',
       grenade: '5: 手雷',
       machineGun: '6: 机枪',
-      uav: '7: 空袭'
+      uav: '7: UAV打击'
     }
   },
   en: {
@@ -541,7 +541,7 @@ export const translations: Record<Language, TranslationDict> = {
         'to private defense conglomerates.'
       ],
       p3: [
-        'Argus Defense Group rose to absolute dominance.',
+        'Argus Defence Group rose to absolute dominance.',
         'By deploying an omniscient automated sensor network—',
         '“Argus Panoptes”—across sovereign borders and key strongholds,',
         'Argus established complete surveillance over physical',
@@ -592,43 +592,43 @@ export const translations: Record<Language, TranslationDict> = {
           id: 'level1',
           title: 'Level 01 · Airport Terminal',
           badge: 'LEVEL 01',
-          desc: 'Airport terminal featuring security metal detector gates, CCTV cameras, baggage conveyors, and riot shield units.'
+          desc: 'Airport terminal featuring security metal detector gates, Surveillance Cameras, baggage conveyors, and Observers.'
         },
         {
           id: 'level2',
-          title: 'Level 02 · Subway Station',
+          title: 'Level 02 · Bank Vault',
           badge: 'LEVEL 02',
-          desc: 'Multi-level metro platform with turnstile corridors, subway carriages, and bullet-resistant glass barriers.'
+          desc: 'High-security bank vault with infrared laser tripwires and blast-proof doors.'
         },
         {
           id: 'level3',
-          title: 'Level 03 · Bank Vault',
+          title: 'Level 03 · Luxury Yacht',
           badge: 'LEVEL 03',
-          desc: 'High-security bank vault with infrared laser tripwires, blast-proof doors, and tactical fog of war.'
-        },
-        {
-          id: 'level4',
-          title: 'Level 04 · Luxury Yacht',
-          badge: 'LEVEL 04',
           desc: 'Superyacht layout with stern swimming pool, VIP lounge, dining deck, master stateroom, guest suites, and bow helipad.'
         },
         {
-          id: 'level5',
-          title: 'Level 05 · Hotel Lobby',
-          badge: 'LEVEL 05',
+          id: 'level4',
+          title: 'Level 04 · Hotel Lobby',
+          badge: 'LEVEL 04',
           desc: 'Five-star hotel lobby with mahogany paneling, luggage storage, concierge desk, lounge, and VIP salon.'
+        },
+        {
+          id: 'level5',
+          title: 'Level 05 · Central Station',
+          badge: 'LEVEL 05',
+          desc: 'Central Station underground concourse with multi-level platforms, turnstile corridors, train carriages, and bullet-resistant glass barriers.'
         },
         {
           id: 'level6',
           title: 'Level 06 · Armored Express Train',
           badge: 'LEVEL 06',
-          desc: 'Modern Armored Express: Tactical train corridor featuring 6 realistic carriages: Passenger Coach, Dining & Bistro Car, VIP Luxury Suites, Control Bridge, Engine & Power Core, and Cargo Hold.'
+          desc: 'Modern Armored Express: Narrow train corridor featuring 6 realistic carriages: Passenger Coach, Dining & Bistro Car, VIP Luxury Suites, Control Bridge, Engine & Power Core, and Cargo Hold.'
         },
         {
           id: 'level7',
           title: 'Level 07 · Command Center',
           badge: 'LEVEL 07',
-          desc: 'Command Center: Trapezoidal command hall with central circular conference table, sector command consoles, triple workstations, 3 surveillance cameras and 4 heavy blast doors.'
+          desc: 'Command Center: Trapezoidal command hall with central circular conference table, sector command consoles, triple workstations, 3 Surveillance Cameras and 4 heavy blast doors.'
         },
         {
           id: 'level8',
@@ -642,7 +642,7 @@ export const translations: Record<Language, TranslationDict> = {
       missionBriefingTitle: 'OPERATIONAL BRIEFING // INTEL DOSSIER',
       sectorIntelTitle: 'SECTOR INTELLIGENCE',
       primaryObjectiveTitle: 'PRIMARY OPERATIONAL OBJECTIVE',
-      tacticalNoticeTitle: 'TACTICAL RULES OF ENGAGEMENT',
+      tacticalNoticeTitle: 'TIPS',
       skipTip: '[ Press any key or click below to deploy ]',
       deployBtn: 'COMMENCE OPERATION · DEPLOY',
       levels: [
@@ -652,10 +652,10 @@ export const translations: Record<Language, TranslationDict> = {
           title: 'Level 00 · Infernal Abyss',
           intel: [
             'An unmapped abyssal dimension at the edge of observable reality, fraught with frozen glacial lakes and rivers of searing magma.',
-            '16 aggressive infernal demons occupy the fortress, firing triple-hellfire volleys and executing deadly close-range fiery slashes.',
+            '16 aggressive demons occupy the fortress, firing triple-hellfire volleys and executing deadly close-range fiery slashes.',
             'Your arsenal in this realm is attuned to forbidden demonic armaments: Triple Shotgun, Rune Scythe, Lava Circle, and Soul Siphon.'
           ],
-          objective: 'Infiltrate the sanctum and eliminate all 16 abyssal demons',
+          objective: 'Infiltrate the sanctum and eliminate all 16 demons',
           targetWave: 1,
           notice: 'Press keys 1-4 to switch demonic weapons; harvest demon souls to stack Blood Pact buffs; steer clear of open magma pits.'
         },
@@ -664,76 +664,76 @@ export const translations: Record<Language, TranslationDict> = {
           code: 'SECTOR 01 // AIRPORT TERMINAL',
           title: 'Level 01 · Airport Terminal',
           intel: [
-            'The Syndicate is smuggling prototype 3rd-generation surveillance hardware through this international transit hub.',
-            'Terminal security is on full combat alert; armed guards, metal detection gates, and infrared CCTV coverage seal all wings.',
-            'Metal detector alarms and riot shield units form the vanguard. Breaching security will summon rapid reinforcements.'
+            'Argus Defence Group is moving prototype 3rd-generation surveillance hardware through this international transit hub, with the target escorting the shipment in person.',
+            'SIA intercepted the transfer window: Specter is ordered to infiltrate the terminal, steal the hardware, and pin down the target’s movements.',
+            'Terminal security is on full combat alert; Armed Security, metal detection gates, and Surveillance Camera coverage seal all wings.'
           ],
-          objective: 'Infiltrate terminal and eliminate 3 waves of security forces',
+          objective: 'Infiltrate the terminal, steal the surveillance hardware intel, and eliminate 3 waves of Armed Security',
           targetWave: 3,
-          notice: 'Avoid lingering in CCTV cones; use Blind Zones to sever optical contact and flank riot shields.'
+          notice: 'Avoid lingering in Surveillance Camera cones; use Blind Zones to sever optical contact and flank Observers.'
         },
         {
           id: 'level2',
-          code: 'SECTOR 02 // METRO PLATFORM',
-          title: 'Level 02 · Subway Station',
+          code: 'SECTOR 02 // VAULT SIGMA',
+          title: 'Level 02 · Bank Vault',
           intel: [
-            'Following the airport breach, Syndicate assault teams have cordoned off the underground dual-tier metro station.',
-            'Turnstile choke points, soundproof glass barriers, and subway carriages create dense overlapping fields of fire.',
-            'The subterranean acoustics carry gunfire swiftly; expect rapid infantry counter-attacks across platforms.'
+            'The airport operation failed: the theft went wrong, the target escaped by helicopter, and the hardware vanished with him.',
+            'But the target left a trace at the airport — his itinerary is buried in the deep-key hub beneath the central bank vault.',
+            'Heavy vault blast doors and high-voltage infrared laser tripwires guard the entire subterranean sector.'
           ],
-          objective: 'Secure underground terminal and eliminate 3 waves of assault units',
-          targetWave: 3,
-          notice: 'Bulletproof glass permits vision but attenuates bullet velocity; lob grenades over low walls and utilize Blind Zone teleports.'
+          objective: 'Infiltrate the vault, steal the target’s itinerary, and eliminate 4 waves of Commandos',
+          targetWave: 4,
+          notice: 'Base vision distance is limited. Do not trip lasers; unleash delayed Blind Zone damage bursts to shatter defenses.'
         },
         {
           id: 'level3',
-          code: 'SECTOR 03 // VAULT SIGMA',
-          title: 'Level 03 · Bank Vault',
+          code: 'SECTOR 03 // VESSEL AEGIS',
+          title: 'Level 03 · Luxury Yacht',
           intel: [
-            'The Syndicate financial ledger and core encryption nodes lie hidden beneath the central bank vault.',
-            'Heavy vault blast doors, high-voltage infrared laser tripwires, and persistent tactical fog blanket the entire subterranean sector.',
-            'Touching any laser grid triggers instant lockdown and brings armored shock troops bearing down on your location.'
+            'The itinerary paid off: the target will attend a closed defense summit aboard a superyacht in international waters.',
+            'Specter tracked him to the vessel. New orders: kill the target and seize the summit intel he carries.',
+            'The vessel stretches from the stern infinity pool to the bow helipad, fortified by Armed Security.'
           ],
-          objective: 'Overcome laser perimeter and eliminate 4 waves of vault shock troops',
-          targetWave: 4,
-          notice: 'Tactical fog limits base vision distance. Do not trip lasers; unleash delayed Blind Zone damage bursts to shatter defenses.'
-        },
-        {
-          id: 'level4',
-          code: 'SECTOR 04 // VESSEL AEGIS',
-          title: 'Level 04 · Luxury Yacht',
-          intel: [
-            'Syndicate executives are holding a classified defense summit aboard their sovereign superyacht in international waters.',
-            'The vessel stretches from the stern infinity pool to the bow helipad, fortified by elite private mercenaries.',
-            'Surrounding waters are patrolled by interceptor gunboats; extraction requires neutralizing all shipboard defenses.'
-          ],
-          objective: 'Storm the vessel decks and eliminate 4 waves of elite PMC squads',
+          objective: 'Board the yacht, kill the target, seize the summit intel, and eliminate 4 waves of Armed Security',
           targetWave: 4,
           notice: 'Water drag inside the swimming pool disables firearm discharge; maneuver between salon tables and exterior gangways.'
         },
         {
-          id: 'level5',
-          code: 'SECTOR 05 // GRAND HORIZON',
-          title: 'Level 05 · Hotel Lobby',
+          id: 'level4',
+          code: 'SECTOR 04 // GRAND HORIZON',
+          title: 'Level 04 · Hotel Lobby',
           intel: [
-            'Retreating syndicate command has entrenched inside a five-star hotel lobby, fortifying the mahogany salons and VIP lounges.',
-            'Hostiles have deployed advanced combat specialists: "Jammer Hostiles" capable of projecting localized Void Blind Zones.',
-            'Entering a Jammer field impairs vision and slows movement, concealing enemies until directly confronted.'
+            'The seized intel points to a hotel summit: Argus Defence Group executives will meet behind closed doors at a five-star hotel to plan the next move for Argus Panoptes.',
+            'Specter is ordered to infiltrate the summit with help from a mole inside; if his cover breaks, the infiltration becomes an assault.',
+            'The lobby has been converted into a forward stronghold, with “Jammers” already deployed.'
           ],
-          objective: 'Neutralize the command outpost and eliminate 4 waves of hostile forces',
+          objective: 'Infiltrate the summit, seize the command center intel, and eliminate 4 waves of Armed Security',
           targetWave: 4,
-          notice: 'Jammers possess directional energy shielding. Engage from distance and eliminate them before entering their void fields.'
+          notice: 'Jammers possess Enemy Armor. Engage from distance and eliminate them before entering their Blind Zones.'
+        },
+        {
+          id: 'level5',
+          code: 'SECTOR 05 // CENTRAL STATION',
+          title: 'Level 05 · Central Station',
+          intel: [
+            'The hotel fight won the command center intel, but Specter’s cover is blown and Argus Defence Group Armed Security is closing in.',
+            'One way out remains: Central Station, New York. The evacuees are waiting on the platform — cover them as they board the train.',
+            'Hostiles have cordoned off the underground concourse; turnstiles and bulletproof glass barriers form overlapping fields of fire, with carriages and pillars as the only cover.'
+          ],
+          objective: 'Cover the evacuation onto the train and eliminate 3 waves of Armed Security',
+          targetWave: 3,
+          notice: 'Bulletproof glass permits vision but attenuates bullet velocity; lob grenades over low walls and utilize Blind Zone teleports.'
         },
         {
           id: 'level6',
-          code: 'SECTOR 06 // IRONFANG EXPRESS',
+          code: 'SECTOR 06',
           title: 'Level 06 · Armored Express Train',
           intel: [
-            'Syndicate brass have boarded an ultra-high-speed armored express cutting across the sub-zero frontier.',
-            'Six interconnected cars (Passenger, Bistro, VIP Suites, Bridge, Reactor, Cargo) form a linear, unrelenting kill-zone.',
-            'Armored riot teams and shotgun assault guards advance relentlessly down the narrow gangway.'
+            'The train pulled out — but hostiles boarded with it. In the carriage corridor, the evacuation has become a running battle.',
+            'Specter fights car by car toward the locomotive. One objective: seize the train, turn it around, and ride it into the command center.',
+            'The express crosses the Siberian frozen wastes: six cars coupled end to end — coach, dining car, VIP suites, control bridge, engine room, and cargo hold — a lethally narrow corridor.'
           ],
-          objective: 'Fight through the narrow cars and eliminate 5 waves of train assault units',
+          objective: 'Fight to the locomotive, seize the train, ride it into the command center, and eliminate 5 waves of Commandos',
           targetWave: 5,
           notice: 'Flanking is impossible in the tight aisle; employ grenade bounces over seat partitions and deploy killstreak heavy weaponry.'
         },
@@ -742,13 +742,13 @@ export const translations: Record<Language, TranslationDict> = {
           code: 'SECTOR 07 // COMMAND CENTER',
           title: 'Level 07 · Command Center',
           intel: [
-            'The trapezoidal command hall is the nerve center of the operation, anchored by a central circular conference table and sector command consoles.',
-            'Three surveillance cameras cover four heavy blast doors and the conference table, while circular pod stations and triple cubicles form a tight defensive line.',
-            'Near-black special operatives with arc shields and emerald blind-zone traps breach the hall alongside suited agents. Hold the command core.'
+            'The train rolled into the command center’s station. Specter changed into enemy uniform — the same color scheme — and slipped inside.',
+            'The trapezoidal command hall is the nerve center of the operation, anchored by a central circular conference table and sector command consoles. The data center is here.',
+            'Three Surveillance Cameras cover four heavy blast doors; near-black special operatives with Enemy Armor and Blind Zone traps patrol the hall. The technician is with you, ready to plant the virus and destroy the data center.'
           ],
-          objective: 'Defend the trapezoidal command hall and eliminate 5 waves of elite defenders',
+          objective: 'Destroy the data center and eliminate 5 waves of suited agents',
           targetWave: 5,
-          notice: 'Use the circular conference table and sector consoles as cover. Watch for camera alarms and the special operatives\' emerald blind-zone traps.'
+          notice: 'Use the circular conference table and sector consoles as cover. Watch for Surveillance Camera alarms and the special operatives\' Blind Zone traps.'
         },
         {
           id: 'level8',
@@ -773,7 +773,7 @@ export const translations: Record<Language, TranslationDict> = {
       continueBtn: 'Continue Endless Waves',
       finalVictoryBtn: 'Complete Operation · Victory',
       campaignVictoryTitle: 'TOTAL VICTORY · PANOPTICON NETWORK SHATTERED!',
-      campaignVictoryDesc: 'Agent Specter has penetrated all seven syndicate bastions. The Panopticon eye is silenced forever!',
+      campaignVictoryDesc: 'Agent Specter has penetrated all seven defensive fortresses. The Panopticon eye is silenced forever!',
       extractHudTip: 'Objective Met · Press [E] to Extract',
       hudExtractBtn: '[E] Extract',
       objectiveBadge: (current: number, target: number) => `Objective Wave: ${current}/${target}`
@@ -801,13 +801,13 @@ export const translations: Record<Language, TranslationDict> = {
       killstreak3Title: '3 Kills: [Key 6] Machine Gun',
       killstreak3Desc: 'Heavy suppressive machine gun fire (+30 rounds).',
       killstreak5Title: '5 Kills: [Key 7] UAV Strike',
-      killstreak5Desc: 'Scans all hostiles and executes precision targeted airstrikes.',
+      killstreak5Desc: 'Scans all hostiles and executes precision targeted UAV strikes.',
       killstreak7Title: '7 Kills: [Key 8 / Space] Full Blind Zone',
       killstreak7Desc: 'Map-wide Blind Zone deployment for complete tactical concealment.',
-      observerTitle: 'Observer Hostiles',
+      observerTitle: 'Observer',
       observerDesc: 'Heavily armored enemies that can pierce through Blind Zones; highly susceptible to decoy traps.',
-      jammerTitle: 'Jammer Hostiles',
-      jammerDesc: 'Spawns from Wave 5. Deploys localized Void Blind Zones that restrict vision & slow movement; hostiles inside remain concealed even when attacking until scanned directly; equipped with a one-time semi-arc shield.',
+      jammerTitle: 'Jammer',
+      jammerDesc: 'Spawns from Wave 5. Deploys Blind Zones that restrict vision & slow movement; hostiles inside remain concealed even when attacking until scanned directly; equipped with Enemy Armor.',
       coverTitle: 'Tactical Cover',
       coverGlassDesc: 'Bulletproof Glass: Does not block line of sight; bullets penetrate with damage falloff, but deflects grenades.',
       coverLowWallDesc: 'Low Wall: Blocks line of sight and direct gunfire; grenades can be lobbed over.'
@@ -819,7 +819,7 @@ export const translations: Record<Language, TranslationDict> = {
       sniper: '4: Sniper',
       grenade: '5: Grenade',
       machineGun: '6: MG',
-      uav: '7: UAV'
+      uav: '7: UAV Strike'
     }
   }
 };
@@ -829,13 +829,13 @@ export const LOG_TRANSLATION_MAP: Record<string, string> = {
   "盲区已开启": "Blind Zone activated",
   "能量不足，无法开启盲区！": "Insufficient energy for Blind Zone",
   "全图警报！": "ALARM TRIGGERED!",
-  "手榴弹无法扔出泳池外": "Grenades cannot exit pool area",
+  "手雷无法扔出泳池外": "Grenades cannot exit pool area",
   "盲区瞬移成功": "Teleport successful",
   "无法在目标附近瞬移": "Cannot teleport too close to target",
   "诱饵陷阱部署成功": "Decoy trap deployed",
-  "无法在掩体上部署陷阱": "Cannot place trap on cover",
-  "只能在盲区内部署陷阱": "Traps must be placed inside Blind Zone",
-  "观察者已被陷阱消灭": "Observer eliminated by decoy trap",
+  "无法在掩体上部署诱饵陷阱": "Cannot place trap on cover",
+  "只能在盲区内部署诱饵陷阱": "Traps must be placed inside Blind Zone",
+  "观察者已被诱饵陷阱消灭": "Observer eliminated by decoy trap",
   "拾取医疗包 (+35 生命值)": "Medkit acquired (+35 HP)",
   "拾取补给 (+50 防弹衣 / +40 能量)": "Supplies acquired (+50 Armor / +40 Energy)",
   "💾 已获取绝密数据芯片！区域主电源已重启，照明系统恢复。": "💾 Classified data secured! Main power restored, full lighting enabled.",

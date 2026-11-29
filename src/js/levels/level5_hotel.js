@@ -4,8 +4,8 @@
 
 const LEVEL_HOTEL = {
     id: "level5_hotel",
-    name: "第 5 关 · 酒店大堂",
-    nameEn: "Level 05 · Hotel Lobby",
+    name: "第 4 关 · 酒店大堂",
+    nameEn: "Level 04 · Hotel Lobby",
     themeColor: "#5C060B",
     gridColor: "rgba(234, 88, 12, 0.25)",
     accentColor: "#ea580c",

@@ -423,7 +423,7 @@
       var pl = G.player;
       // 2026-11-02：盲区内无光影——玩家在盲区内不画辉光
       if (pl && typeof pl.x === 'number' && pl.hp > 0 && !pl.__inBlindZone) {
-        // V8：玩家在敌方盲区（干扰者/特殊敌人）内时视野缩小，辉光跟有效视野一起缩（之前用 pl.fov/pl.viewDistance 全尺寸，与缩小的战术视锥割裂；所有含 jammer 的关卡都受影响）
+        // V8：玩家在敌方盲区（干扰者/特种兵）内时视野缩小，辉光跟有效视野一起缩（之前用 pl.fov/pl.viewDistance 全尺寸，与缩小的战术视锥割裂；所有含 jammer 的关卡都受影响）
         var eff = (G.playerEffFov && typeof G.playerEffFov.fov === 'number' && typeof G.playerEffFov.viewDistance === 'number') ? G.playerEffFov : null;
         var pfov = eff ? eff.fov : ((typeof pl.fov === 'number' && pl.fov > 0) ? pl.fov : Math.PI / 2.2);
         var pdist = eff ? eff.viewDistance : ((typeof pl.viewDistance === 'number' && pl.viewDistance > 0) ? pl.viewDistance : 500);

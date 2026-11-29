@@ -5,16 +5,16 @@ class LevelManager {
         this.currentIndex = 0;
     }
 
-    // 包含第0关（测试关卡地狱深渊）、第1关（机场）、第2关（地铁）、第3关（银行）、第4关（游艇）、第5关（酒店）、第6关（列车）、第7关（科研）
+    // 包含第0关（地狱深渊）、第1关（机场）、第2关（银行）、第3关（游艇）、第4关（酒店）、第5关（车站）、第6关（列车）、第7关（指挥中心）、第8关（测试）
     getLevels() {
         if (!this.levels || this.levels.length === 0) {
             this.levels = [
                 (typeof LEVEL_TEST !== 'undefined' ? LEVEL_TEST : window.LEVEL_TEST),
                 (typeof LEVEL_AIRPORT !== 'undefined' ? LEVEL_AIRPORT : window.LEVEL_AIRPORT),
-                (typeof LEVEL_SUBWAY !== 'undefined' ? LEVEL_SUBWAY : window.LEVEL_SUBWAY),
                 (typeof LEVEL_BANK !== 'undefined' ? LEVEL_BANK : window.LEVEL_BANK),
                 (typeof LEVEL_YACHT !== 'undefined' ? LEVEL_YACHT : window.LEVEL_YACHT),
                 (typeof LEVEL_HOTEL !== 'undefined' ? LEVEL_HOTEL : window.LEVEL_HOTEL),
+                (typeof LEVEL_SUBWAY !== 'undefined' ? LEVEL_SUBWAY : window.LEVEL_SUBWAY),
                 (typeof LEVEL_TRAIN !== 'undefined' ? LEVEL_TRAIN : window.LEVEL_TRAIN),
                 (typeof LEVEL_LAB !== 'undefined' ? LEVEL_LAB : window.LEVEL_LAB),
                 (typeof LEVEL_7_TEST !== 'undefined' ? LEVEL_7_TEST : window.LEVEL_7_TEST)
