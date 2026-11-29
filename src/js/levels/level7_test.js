@@ -13844,7 +13844,11 @@ function drawWestWeaponRangePaperTargetSheet(ctx, kind) {
     }
 }
 
+// 2026-11-21 动态层节流缓存：每 0.1s 重绘一次进离屏缓存，其余帧直接贴图（见 __dynDrawCached）。
 function drawWestWeaponRangeDynamic(ctx, cx, cy, angle, time) {
+    __dynDrawCached(ctx, 'drawWestWeaponRangeDynamic', 320, 260, cx, cy, (octx) => drawWestWeaponRangeDynamicImpl(octx, cx, cy, angle, time));
+}
+function drawWestWeaponRangeDynamicImpl(ctx, cx, cy, angle, time) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(angle);
@@ -14762,7 +14766,11 @@ function drawWestTopDownEmergCabinetStatic(ctx, cx, cy, angle) {
     ctx.restore();
 }
 
+// 2026-11-21 动态层节流缓存：每 0.1s 重绘一次进离屏缓存，其余帧直接贴图（见 __dynDrawCached）。
 function drawWestTopDownEmergCabinetDynamic(ctx, cx, cy, angle, time) {
+    __dynDrawCached(ctx, 'drawWestTopDownEmergCabinetDynamic', 240, 220, cx, cy, (octx) => drawWestTopDownEmergCabinetDynamicImpl(octx, cx, cy, angle, time));
+}
+function drawWestTopDownEmergCabinetDynamicImpl(ctx, cx, cy, angle, time) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(angle);

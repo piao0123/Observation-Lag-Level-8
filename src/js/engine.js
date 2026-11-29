@@ -614,6 +614,77 @@ var enemies = [];
 let cachedVisionSegments = null;
 let cachedVisionFrame = -1;
 let currentFrameCount = 0;
+// 2026-11-29 第三轮优化：视线段跨帧校验和缓存（障碍物/道具静态时不再每帧重建约 400 个线段对象）
+let cachedVisionChecksum = null;
+function _visionMix(h, n) { return (((h * 31) | 0) + (n | 0)) | 0; }
+function _visionMixStr(h, s) {
+    if (!s) return (h * 31) | 0;
+    for (let i = 0; i < s.length; i++) h = (((h * 31) | 0) + s.charCodeAt(i)) | 0;
+    return h;
+}
+function _visionMixGeom(h, o) {
+    if (o.points && Array.isArray(o.points)) {
+        h = _visionMix(h, o.points.length);
+        for (let k = 0; k < o.points.length; k++) {
+            const p = o.points[k];
+            if (!p) continue;
+            h = _visionMix(h, Math.round(p.x * 10));
+            h = _visionMix(h, Math.round(p.y * 10));
+        }
+    } else if (o.circle) {
+        h = _visionMix(h, Math.round(o.circle.cx * 10));
+        h = _visionMix(h, Math.round(o.circle.cy * 10));
+        h = _visionMix(h, Math.round(o.circle.radius * 10));
+    } else if (o.arc) {
+        h = _visionMix(h, Math.round(o.arc.cx * 10));
+        h = _visionMix(h, Math.round(o.arc.cy * 10));
+        h = _visionMix(h, Math.round(o.arc.radius * 10));
+        h = _visionMix(h, Math.round((o.arc.thickness || 14) * 10));
+        h = _visionMix(h, Math.round((o.arc.startAngle || 0) * 100));
+        h = _visionMix(h, Math.round((o.arc.endAngle || 0) * 100));
+    } else if (o.x !== undefined && o.w !== undefined && o.h !== undefined) {
+        h = _visionMix(h, Math.round(o.x * 10));
+        h = _visionMix(h, Math.round(o.y * 10));
+        h = _visionMix(h, Math.round(o.w * 10));
+        h = _visionMix(h, Math.round(o.h * 10));
+    }
+    return h;
+}
+// 校验和覆盖全部影响线段生成的输入：关卡、障碍物类型+几何、道具类型/label/noCollision/开合度+几何（含 cx/cy，圆形控制台缓存由其派生）
+function computeVisionChecksum() {
+    let h = 7;
+    h = _visionMixStr(h, (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '');
+    if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) {
+        h = _visionMix(h, obstacles.length);
+        for (let i = 0; i < obstacles.length; i++) {
+            const obs = obstacles[i];
+            if (!obs) continue;
+            h = _visionMixStr(h, obs.type);
+            h = _visionMixGeom(h, obs);
+        }
+    }
+    if (typeof props !== 'undefined' && Array.isArray(props)) {
+        h = _visionMix(h, props.length);
+        for (let i = 0; i < props.length; i++) {
+            const p = props[i];
+            if (!p) continue;
+            h = _visionMixStr(h, p.type);
+            if (p.label) h = _visionMixStr(h, p.label);
+            h = _visionMix(h, p.noCollision ? 1 : 0);
+            if (p.openProgress !== undefined) h = _visionMix(h, Math.round(p.openProgress * 20));
+            if (typeof p.cx === 'number') h = _visionMix(h, Math.round(p.cx * 10));
+            if (typeof p.cy === 'number') h = _visionMix(h, Math.round(p.cy * 10));
+            h = _visionMixGeom(h, p);
+        }
+    }
+    return h;
+}
+
+// 2026-11-29 第三轮优化：视锥计算复用对象（每帧约 500–2000 个临时对象 → 0；
+// 调用链无重入：drawTacticalFOV/getVisionConePolygon/isLineBlockedByVision 互不嵌套调用）
+const _fovRay = { x: 0, y: 0, dx: 0, dy: 0 };
+const _fovHit = { x: 0, y: 0, param: 0 };
+const _fovSegScratch = [];
 
 function setMapData(obs, sec, prp, zns, way, cam, lsr) {
     obstacles = obs || [];
@@ -625,6 +696,7 @@ function setMapData(obs, sec, prp, zns, way, cam, lsr) {
     lasers = lsr || [];
     cachedVisionSegments = null;
     cachedVisionFrame = -1;
+    cachedVisionChecksum = null;
     if (typeof navWaypointAdjacency !== 'undefined') navWaypointAdjacency = null;
     navGrid = null;
     window.obstacles = obstacles;
@@ -711,7 +783,7 @@ function resizeCanvas() {
 }
 window.addEventListener('resize', resizeCanvas);
 
-function getRayIntersection(ray, segment) {
+function getRayIntersection(ray, segment, out) {
     const r_px = ray.x, r_py = ray.y, r_dx = ray.dx, r_dy = ray.dy;
     const s_px = segment.x1, s_py = segment.y1, s_dx = segment.x2 - segment.x1, s_dy = segment.y2 - segment.y1;
 
@@ -731,11 +803,25 @@ function getRayIntersection(ray, segment) {
     }
 
     if (T1 < 0) return null;
+    // 2026-11-29：可选 out 复用对象，调用方传 _fovHit 时不分配新对象；不传时行为与原来一致
+    if (out) {
+        out.x = r_px + r_dx * T1;
+        out.y = r_py + r_dy * T1;
+        out.param = T1;
+        return out;
+    }
     return { x: r_px + r_dx * T1, y: r_py + r_dy * T1, param: T1 };
 }
 
 function getVisionBlockingSegments() {
     if (cachedVisionSegments && cachedVisionFrame === currentFrameCount) {
+        return cachedVisionSegments;
+    }
+    // 2026-11-29 第三轮优化：跨帧校验和——输入未变时直接复用上帧线段，不重建；
+    // 校验只在帧号变化后算一次（本函数每帧被调多次，帧内仍走上面的快路径）
+    const checksum = computeVisionChecksum();
+    if (cachedVisionSegments && cachedVisionChecksum !== null && cachedVisionChecksum === checksum) {
+        cachedVisionFrame = currentFrameCount;
         return cachedVisionSegments;
     }
     const segments = [];
@@ -863,6 +949,7 @@ function getVisionBlockingSegments() {
     }
     cachedVisionSegments = segments;
     cachedVisionFrame = currentFrameCount;
+    cachedVisionChecksum = checksum;
     return segments;
 }
 
@@ -883,14 +970,18 @@ function drawTacticalFOV(x, y, angle, fovAngle, maxDist, fillColor, strokeColor)
         return;
     }
     const allSegments = getVisionBlockingSegments();
-    
+
     // Filter segments to only those within range of this field of view to vastly improve performance
-    const segments = (Array.isArray(allSegments) ? allSegments : []).filter(seg => {
-        if (!seg) return false;
-        if (seg.maxX < x - safeMaxDist - 10 || seg.minX > x + safeMaxDist + 10) return false;
-        if (seg.maxY < y - safeMaxDist - 10 || seg.minY > y + safeMaxDist + 10) return false;
-        return true;
-    });
+    // 2026-11-29：复用 scratch 数组，替代每锥 filter 新数组
+    const segments = _fovSegScratch;
+    segments.length = 0;
+    for (let s = 0; s < allSegments.length; s++) {
+        const seg = allSegments[s];
+        if (!seg) continue;
+        if (seg.maxX < x - safeMaxDist - 10 || seg.minX > x + safeMaxDist + 10) continue;
+        if (seg.maxY < y - safeMaxDist - 10 || seg.minY > y + safeMaxDist + 10) continue;
+        segments.push(seg);
+    }
 
     const rayCount = 64;
     const startAngle = safeAngle - safeFovAngle / 2;
@@ -903,21 +994,24 @@ function drawTacticalFOV(x, y, angle, fovAngle, maxDist, fillColor, strokeColor)
 
         for (let i = 0; i <= rayCount; i++) {
             const a = startAngle + step * i;
-            const ray = { x: x, y: y, dx: Math.cos(a) * safeMaxDist, dy: Math.sin(a) * safeMaxDist };
+            // 2026-11-29：复用模块级 ray 对象与命中 out 对象；命中坐标立即拷到局部标量
+            _fovRay.x = x; _fovRay.y = y;
+            _fovRay.dx = Math.cos(a) * safeMaxDist; _fovRay.dy = Math.sin(a) * safeMaxDist;
 
-            let closestHit = null;
+            let closestX = 0, closestY = 0;
             let minParam = 1;
 
             for (let j = 0; j < segments.length; j++) {
-                const hit = getRayIntersection(ray, segments[j]);
+                const hit = getRayIntersection(_fovRay, segments[j], _fovHit);
                 if (hit && hit.param < minParam) {
                     minParam = hit.param;
-                    closestHit = hit;
+                    closestX = hit.x;
+                    closestY = hit.y;
                 }
             }
 
-            const targetX = closestHit ? closestHit.x : x + ray.dx;
-            const targetY = closestHit ? closestHit.y : y + ray.dy;
+            const targetX = (minParam < 1) ? closestX : x + _fovRay.dx;
+            const targetY = (minParam < 1) ? closestY : y + _fovRay.dy;
             ctx.lineTo(targetX, targetY);
         }
 
@@ -938,13 +1032,18 @@ function drawTacticalFOV(x, y, angle, fovAngle, maxDist, fillColor, strokeColor)
 
 function getVisionConePolygon(originX, originY, angle, fovAngle, maxDist, segments, rayCount) {
     if (!segments) segments = getVisionBlockingSegments();
-    
+
     // Filter segments to only those within range of this field of view to vastly improve performance
-    const filteredSegments = segments.filter(seg => {
-        if (seg.maxX < originX - maxDist - 10 || seg.minX > originX + maxDist + 10) return false;
-        if (seg.maxY < originY - maxDist - 10 || seg.minY > originY + maxDist + 10) return false;
-        return true;
-    });
+    // 2026-11-29：复用 scratch 数组，替代每锥 filter 新数组
+    const filteredSegments = _fovSegScratch;
+    filteredSegments.length = 0;
+    for (let s = 0; s < segments.length; s++) {
+        const seg = segments[s];
+        if (!seg) continue;
+        if (seg.maxX < originX - maxDist - 10 || seg.minX > originX + maxDist + 10) continue;
+        if (seg.maxY < originY - maxDist - 10 || seg.minY > originY + maxDist + 10) continue;
+        filteredSegments.push(seg);
+    }
 
     if (!rayCount) rayCount = 64;
     const startAngle = angle - fovAngle / 2;
@@ -953,21 +1052,24 @@ function getVisionConePolygon(originX, originY, angle, fovAngle, maxDist, segmen
 
     for (let i = 0; i <= rayCount; i++) {
         const a = startAngle + step * i;
-        const ray = { x: originX, y: originY, dx: Math.cos(a) * maxDist, dy: Math.sin(a) * maxDist };
+        // 2026-11-29：复用模块级 ray 对象与命中 out 对象；命中坐标立即拷到局部标量
+        _fovRay.x = originX; _fovRay.y = originY;
+        _fovRay.dx = Math.cos(a) * maxDist; _fovRay.dy = Math.sin(a) * maxDist;
 
-        let closestHit = null;
+        let closestX = 0, closestY = 0;
         let minParam = 1;
 
         for (let j = 0; j < filteredSegments.length; j++) {
-            const hit = getRayIntersection(ray, filteredSegments[j]);
+            const hit = getRayIntersection(_fovRay, filteredSegments[j], _fovHit);
             if (hit && hit.param < minParam) {
                 minParam = hit.param;
-                closestHit = hit;
+                closestX = hit.x;
+                closestY = hit.y;
             }
         }
 
-        const targetX = closestHit ? closestHit.x : originX + ray.dx;
-        const targetY = closestHit ? closestHit.y : originY + ray.dy;
+        const targetX = (minParam < 1) ? closestX : originX + _fovRay.dx;
+        const targetY = (minParam < 1) ? closestY : originY + _fovRay.dy;
         poly.push({ x: targetX, y: targetY });
     }
     return poly;
@@ -2091,18 +2193,92 @@ function isLineBlockedByVision(fromX, fromY, toX, toY) {
     if (!segments || segments.length === 0) return false;
     const minX = Math.min(fromX, toX), maxX = Math.max(fromX, toX);
     const minY = Math.min(fromY, toY), maxY = Math.max(fromY, toY);
-    const ray = { x: fromX, y: fromY, dx: toX - fromX, dy: toY - fromY };
+    // 2026-11-29：复用模块级 ray/hit 对象，不再每调新建
+    _fovRay.x = fromX; _fovRay.y = fromY;
+    _fovRay.dx = toX - fromX; _fovRay.dy = toY - fromY;
     for (let j = 0; j < segments.length; j++) {
         const seg = segments[j];
         if (!seg) continue;
         if (seg.maxX < minX || seg.minX > maxX || seg.maxY < minY || seg.minY > maxY) continue;
-        const hit = getRayIntersection(ray, seg);
+        const hit = getRayIntersection(_fovRay, seg, _fovHit);
         if (hit && hit.param < 1 - 1e-6) return true;
     }
     return false;
 }
 function isCameraLineBlocked(fromX, fromY, toX, toY) {
     return isLineBlockedByVision(fromX, fromY, toX, toY);
+}
+
+// 2026-11-29 第三轮优化：玩家→敌人的视线段检测每敌每帧只算一次（渲染 inSight 与榴弹锁定共用，
+// 同帧、同方向、同端点，结果相同）。update 侧 checkVisible 是敌人→玩家方向，
+// isLineBlockedByVision 的端点 param<1-1e-6 判定在反向时不完全对称，故不跨方向共用。
+// 2026-11-29 第三轮优化：Jammer 盲区渐变盘与特种兵翡翠环预渲染成 sprite（每帧贴图，
+// 替代每帧 createRadialGradient 大面积填充与带 shadowBlur 的描边；
+// 脉冲环/时长弧/倒计时文字是动态的，仍每帧画）
+const __jammerDiscSprites = {};
+function getJammerDiscSprite(isSpecial, rad) {
+    const key = (isSpecial ? 'S' : 'J') + '_' + Math.round(rad);
+    let spr = __jammerDiscSprites[key];
+    if (spr) return spr;
+    const pad = 4;
+    const size = Math.ceil(rad * 2) + pad * 2;
+    const off = document.createElement('canvas');
+    off.width = size; off.height = size;
+    const octx = off.getContext('2d');
+    const cx = size / 2, cy = size / 2;
+    const grad = octx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad);
+    if (isSpecial) {
+        grad.addColorStop(0, 'rgba(2, 18, 12, 0.98)');
+        grad.addColorStop(0.65, 'rgba(4, 36, 24, 0.95)');
+        grad.addColorStop(0.88, 'rgba(6, 60, 40, 0.90)');
+        grad.addColorStop(1, 'rgba(16, 120, 80, 0.75)');
+    } else {
+        grad.addColorStop(0, 'rgba(12, 4, 22, 0.98)');
+        grad.addColorStop(0.65, 'rgba(26, 8, 44, 0.95)');
+        grad.addColorStop(0.88, 'rgba(48, 14, 80, 0.90)');
+        grad.addColorStop(1, 'rgba(74, 20, 120, 0.75)');
+    }
+    octx.fillStyle = grad;
+    octx.beginPath();
+    octx.arc(cx, cy, rad, 0, Math.PI * 2);
+    octx.fill();
+    spr = { canvas: off, half: size / 2 };
+    __jammerDiscSprites[key] = spr;
+    return spr;
+}
+let __specialRingSprite = null;
+function getSpecialRingSprite() {
+    if (__specialRingSprite) return __specialRingSprite;
+    const R = SPECIAL_NOBLIND_RADIUS;
+    const pad = 16; // 盖住 shadowBlur=8 的外溢
+    const size = Math.ceil(R * 2) + pad * 2;
+    const off = document.createElement('canvas');
+    off.width = size; off.height = size;
+    const octx = off.getContext('2d');
+    const cx = size / 2, cy = size / 2;
+    octx.fillStyle = 'rgba(16, 185, 129, 0.05)';
+    octx.beginPath();
+    octx.arc(cx, cy, R, 0, Math.PI * 2);
+    octx.fill();
+    octx.strokeStyle = '#10b981';
+    octx.shadowColor = '#059669';
+    octx.shadowBlur = 8;
+    octx.lineWidth = 2;
+    octx.setLineDash([8, 6]);
+    octx.beginPath();
+    octx.arc(cx, cy, R, 0, Math.PI * 2);
+    octx.stroke();
+    octx.setLineDash([]);
+    __specialRingSprite = { canvas: off, half: size / 2 };
+    return __specialRingSprite;
+}
+
+function getLosToPlayerCached(e) {
+    if (e.__losFrame === currentFrameCount && typeof e.__losToPlayer === 'boolean') return e.__losToPlayer;
+    const los = canSee(player.x, player.y, e.x, e.y) && !isLineBlockedByVision(player.x, player.y, e.x, e.y);
+    e.__losToPlayer = los;
+    e.__losFrame = currentFrameCount;
+    return los;
 }
 
 function isInFOV(target) {
@@ -4701,6 +4877,34 @@ function resetGame() {
     }
 }
 
+// 2026-11-29 第三轮优化：DOM HUD 元素引用与上次写入值缓存（元素被重建时 isConnected
+// 失效即重查，并清掉该元素的上次值，强制重写一次，避免新节点停留在默认值）
+const __hudEls = {};
+const __hudLast = {};
+function __hudEl(id) {
+    let el = __hudEls[id];
+    if (!el || !el.isConnected) {
+        el = document.getElementById(id);
+        __hudEls[id] = el;
+        delete __hudLast[id + '|w'];
+        delete __hudLast[id + '|t'];
+        delete __hudLast[id + '|c'];
+    }
+    return el;
+}
+function __hudSetWidth(id, pct) {
+    const v = pct + '%';
+    if (__hudLast[id + '|w'] === v) return;
+    const el = __hudEl(id);
+    if (el) { el.style.width = v; __hudLast[id + '|w'] = v; }
+}
+function __hudSetText(id, text, color) {
+    const el = __hudEl(id);
+    if (!el) return;
+    if (__hudLast[id + '|t'] !== text) { el.innerText = text; __hudLast[id + '|t'] = text; }
+    if (color !== undefined && __hudLast[id + '|c'] !== color) { el.style.color = color; __hudLast[id + '|c'] = color; }
+}
+
 function update() {
     if (isGameOver) return; // 游戏结束/死亡战报弹窗激活期间停止更新逻辑
     // 实验：L7/L8 换弹计时
@@ -4756,27 +4960,32 @@ function update() {
                     nearEntity = true;
                 } else if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
                     // Detect alive enemies proximity
-                    for (let e of enemies) {
-                        if (e.hp > 0) {
-                            let distE = 9999;
-                            if (p.topX !== undefined && p.botX !== undefined && p.topY !== undefined && p.botY !== undefined) {
-                                const segDx = p.botX - p.topX, segDy = p.botY - p.topY;
-                                const segLenSq = segDx * segDx + segDy * segDy;
-                                let t = Math.max(0, Math.min(1, ((e.x - p.topX) * segDx + (e.y - p.topY) * segDy) / (segLenSq || 1)));
-                                distE = Math.hypot(e.x - (p.topX + t * segDx), e.y - (p.topY + t * segDy));
-                            } else if (p.cx !== undefined && p.cy !== undefined) {
-                                distE = Math.hypot(e.x - p.cx, e.y - p.cy);
-                            } else {
-                                const edx = Math.max(p.x - e.x, 0, e.x - (p.x + p.w));
-                                const edy = Math.max(p.y - e.y, 0, e.y - (p.y + p.h));
-                                distE = Math.hypot(edx, edy);
-                            }
-                            if (distE < triggerDist) {
-                                nearEntity = true;
-                                break;
+                    // 2026-11-29：敌人扫描降到每 3 帧一次，结果缓存到门上（开合平滑 ±0.08/0.05，至多晚 2 帧）
+                    if (currentFrameCount % 3 === 0 || p._enemyNear === undefined) {
+                        p._enemyNear = false;
+                        for (let e of enemies) {
+                            if (e.hp > 0) {
+                                let distE = 9999;
+                                if (p.topX !== undefined && p.botX !== undefined && p.topY !== undefined && p.botY !== undefined) {
+                                    const segDx = p.botX - p.topX, segDy = p.botY - p.topY;
+                                    const segLenSq = segDx * segDx + segDy * segDy;
+                                    let t = Math.max(0, Math.min(1, ((e.x - p.topX) * segDx + (e.y - p.topY) * segDy) / (segLenSq || 1)));
+                                    distE = Math.hypot(e.x - (p.topX + t * segDx), e.y - (p.topY + t * segDy));
+                                } else if (p.cx !== undefined && p.cy !== undefined) {
+                                    distE = Math.hypot(e.x - p.cx, e.y - p.cy);
+                                } else {
+                                    const edx = Math.max(p.x - e.x, 0, e.x - (p.x + p.w));
+                                    const edy = Math.max(p.y - e.y, 0, e.y - (p.y + p.h));
+                                    distE = Math.hypot(edx, edy);
+                                }
+                                if (distE < triggerDist) {
+                                    p._enemyNear = true;
+                                    break;
+                                }
                             }
                         }
                     }
+                    if (p._enemyNear) nearEntity = true;
                 }
 
                 if (nearEntity) {
@@ -4807,8 +5016,11 @@ function update() {
             };
             let inAnyCorridorFloor = false;
             corridors.forEach(corridor => {
-                const door1 = corridor.door1Id ? props.find(p => p.id === corridor.door1Id) : props.find(p => p.id === 'airtight_door_1');
-                const door2 = corridor.door2Id ? props.find(p => p.id === corridor.door2Id) : props.find(p => p.id === 'airtight_door_2');
+                // 2026-11-29：门引用找到后缓存到通道上（道具静态，每帧 5×2 次 find → 首次一次；找不到的不缓存，下帧重试）
+                if (!corridor._door1) corridor._door1 = corridor.door1Id ? props.find(p => p.id === corridor.door1Id) : props.find(p => p.id === 'airtight_door_1');
+                if (!corridor._door2) corridor._door2 = corridor.door2Id ? props.find(p => p.id === corridor.door2Id) : props.find(p => p.id === 'airtight_door_2');
+                const door1 = corridor._door1;
+                const door2 = corridor._door2;
                 if (!door1 || !door2) return;
 
                 const len = corridor.length || 392;
@@ -5193,8 +5405,13 @@ function update() {
         if (!allBankCellsRevealed && typeof bankRevealGrid !== 'undefined' && bankRevealGrid.length > 0) {
             const cellSize = 60;
             let newlyRevealed = false;
-            for (let r = 0; r < bankGridRows; r++) {
-                for (let c = 0; c < bankGridCols; c++) {
+            // 2026-11-29：只扫玩家 240px 半径内的格（范围外的格 hypot 必 >240，不可能揭示；行列边界各多留 1 格余量）
+            const r0 = Math.max(0, Math.floor((player.y - 240) / cellSize));
+            const r1 = Math.min(bankGridRows - 1, Math.floor((player.y + 240) / cellSize));
+            const c0 = Math.max(0, Math.floor((player.x - 240) / cellSize));
+            const c1 = Math.min(bankGridCols - 1, Math.floor((player.x + 240) / cellSize));
+            for (let r = r0; r <= r1; r++) {
+                for (let c = c0; c <= c1; c++) {
                     if (!bankRevealGrid[r][c]) {
                         const cx = c * cellSize + cellSize / 2;
                         const cy = r * cellSize + cellSize / 2;
@@ -5556,7 +5773,13 @@ function update() {
         p.life--;
         if (p.life <= 0) particles.splice(i, 1);
     }
-    
+
+    // 2026-11-29 第三轮优化：粒子统一截断到 120（createExplosion 内已有 cap，但其余约 8 处
+    // push 无上限；更新循环末统一截断削尖峰，只丢最老粒子，与 createExplosion 的 splice 语义一致）
+    if (particles.length > 120) {
+        particles.splice(0, particles.length - 120);
+    }
+
     for (let i = grenades.length - 1; i >= 0; i--) {
         let g = grenades[i];
         // V8：敌方手雷——已落地时只走引信倒计时（不移动）；引信归零才引爆（落地后才开始计时）
@@ -6021,7 +6244,13 @@ function update() {
     }
 
     let aliveCount = 0;
-    const activeEnemiesUpdate = Array.isArray(enemies) ? enemies.slice() : [];
+    // 2026-11-29：列车关 aliveCount 每帧只算一次（原在敌人循环内每敌 filter，O(n²)）
+    let __aliveCountCache = null;
+    // 2026-11-29：循环内重复小调用提到循环外（每敌每帧 → 每帧一次；关卡与警报横幅在循环内不变。
+    // getPlayerEffectiveFOV 不提：循环内会关 jammerBlindActive，提了会让后算的敌人用旧视野）
+    const __updLevelId = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
+    const __updAlarmBannerEl = document.getElementById('alarm-banner');
+    const activeEnemiesUpdate = Array.isArray(enemies) ? enemies : [];
     activeEnemiesUpdate.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
         if (e.hp <= 0) {
@@ -6036,7 +6265,7 @@ function update() {
         if (e.spawnGraceTimer > 0) e.spawnGraceTimer -= ff;
 
         // 2026-11-07 地狱关弹窗阶段敌人保持绝对静止，不靠近玩家也不攻击
-        const isLvl0Game = (typeof getCurrentLevelId === 'function' ? getCurrentLevelId() : '') === 'level0_test';
+        const isLvl0Game = __updLevelId === 'level0_test';
         if (isLvl0Game && ((window.__hellState && !window.__hellState.active) || document.getElementById('hell-choice-popup'))) {
             e.alert = false;
             e.alertCooldown = 0;
@@ -6240,8 +6469,7 @@ function update() {
         }
 
         const isTrainLvl = (typeof currentLevelId !== 'undefined' && currentLevelId === 'level6_train');
-        const alarmBannerEl = document.getElementById('alarm-banner');
-        const isGlobalAlarmActive = alarmBannerEl && alarmBannerEl.style.display !== 'none';
+        const isGlobalAlarmActive = __updAlarmBannerEl && __updAlarmBannerEl.style.display !== 'none';
 
         // 敌人未戒备时，只有当玩家【进入视锥扇形】且【未隐藏】且【无障碍物阻挡】时，才会触发警报！
         const canDetectPlayer = inEnemyFOV;
@@ -6309,7 +6537,7 @@ function update() {
                 const tIndex = traps.indexOf(attractedToTrap);
                 if (tIndex > -1) traps.splice(tIndex, 1);
                 // V23：L7/L8 没有观察者——诱饵陷阱只吸引特种兵，击杀日志绝不出现“观察者”；其他关卡（观察者真实存在）保持观察者文案
-                const isL78TrapKill = (typeof getCurrentLevelId === 'function') && (getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test');
+                const isL78TrapKill = (__updLevelId === 'level7_lab' || __updLevelId === 'level7_test');
                 addLog(e.isSpecial ? "特种兵已被诱饵陷阱消灭" : (isL78TrapKill ? "西装特工已被诱饵陷阱消灭" : "观察者已被诱饵陷阱消灭"));
             } else {
                 const moveAngle = Math.atan2(tdy, tdx);
@@ -6466,7 +6694,8 @@ function update() {
                 }
 
                 // 防脱节/掉队机制 (Anti-straggler): 当玩家甩开敌人较远且在屏幕外时，敌人迅速在玩家相邻车厢中央走道合流包抄
-                const aliveCount = enemies.filter(en => en.hp > 0).length;
+                if (__aliveCountCache === null) __aliveCountCache = enemies.filter(en => en.hp > 0).length;
+                const aliveCount = __aliveCountCache;
                 if ((isGlobalAlarmActive || aliveCount <= 4) && Math.abs(pdx) > 950 && Math.abs(e.x - player.x) > (window.innerWidth || 1000)) {
                     e.stragglerTimer = (e.stragglerTimer || 0) + 1;
                     if (e.stragglerTimer > 70 || (e.stuckFrames && e.stuckFrames > 20)) {
@@ -6559,7 +6788,7 @@ function update() {
                 if (typeof player !== 'undefined' && player) {
                     e.angle = Math.atan2(player.y - e.y, player.x - e.x);
                 }
-                const isLvl0 = (typeof getCurrentLevelId === 'function' && getCurrentLevelId() === 'level0_test');
+                const isLvl0 = (__updLevelId === 'level0_test');
                 if (e.isDemon) {
                     // Level 0: 2026-11-01 下调——射速更慢 (42帧)，散布放宽，弹速降低；仍略强于普通关
                     e.shootCooldown = isLvl0 ? 42 : 28;
@@ -6592,7 +6821,7 @@ function update() {
                 }
             }
             // V11：手雷（L7/L8 通用）——总延时约 2 秒（飞行约 1 秒 + 落地引信 1 秒，之前总计约 3 秒），伤害 100、爆炸半径 120；射程 600、≤320 才扔；投掷概率 50%
-            if ((typeof getCurrentLevelId === 'function' && (getCurrentLevelId() === 'level7_test' || getCurrentLevelId() === 'level7_lab')) && (e.isSpecial || e.isSuited) && e.hp > 0) {
+            if (((__updLevelId === 'level7_test' || __updLevelId === 'level7_lab')) && (e.isSpecial || e.isSuited) && e.hp > 0) {
                 e.grenadeCooldown = (e.grenadeCooldown || 0) - 1;
                 if (e.grenadeCooldown <= 0 && distToPlayer <= 320 && distToPlayer > 60 && checkVisible() && e.spawnGraceTimer <= 0) {
                     // V11：降低投掷概率（50% 才扔；没扔也等 8 秒再试，避免每帧重掷）
@@ -6788,44 +7017,30 @@ function update() {
         }
     }
 
-    const hpBar = document.getElementById('player-hp-bar');
-    if (hpBar) hpBar.style.width = (player.hp / player.maxHp * 100) + '%';
+    // 2026-11-29 第三轮优化：DOM HUD 脏检查——元素引用缓存一次，仅值变化时写；关卡色一次算出共用
+    const __hudLvl = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
+    const __hudLvlColor = (__hudLvl === 'level0_test') ? "#FF3344" : ((__hudLvl === 'level7_lab' || __hudLvl === 'level7_test') ? "#10b981" : "#00FF66");
+    __hudSetWidth('player-hp-bar', (player.hp / player.maxHp * 100));
+    __hudSetWidth('player-shield-bar', (player.shield / player.maxShield * 100));
+    __hudSetWidth('blind-energy-bar', (blindEnergy / MAX_BLIND_ENERGY * 100));
 
-    const shieldBar = document.getElementById('player-shield-bar');
-    if (shieldBar) shieldBar.style.width = (player.shield / player.maxShield * 100) + '%';
-
-    const blindBar = document.getElementById('blind-energy-bar');
-    if (blindBar) blindBar.style.width = (blindEnergy / MAX_BLIND_ENERGY * 100) + '%';
-    
     const isEn = (window.__gameLang === 'en');
-    const label = document.getElementById('blind-label');
-    if (label) {
-        if (blindActive) {
-            label.innerText = isEn ? "BLIND ZONE ACTIVE [SPACE]" : "盲区开启中 [SPACE]";
-            label.style.color = "#FF3344";
-        } else {
-            label.innerText = isEn ? "BLIND ZONE [SPACE]" : "盲区能量 [SPACE]";
-            label.style.color = (getCurrentLevelId() === 'level0_test') ? "#FF3344" : ((getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test') ? "#10b981" : "#00FF66");
-        }
+    if (blindActive) {
+        __hudSetText('blind-label', isEn ? "BLIND ZONE ACTIVE [SPACE]" : "盲区开启中 [SPACE]", "#FF3344");
+    } else {
+        __hudSetText('blind-label', isEn ? "BLIND ZONE [SPACE]" : "盲区能量 [SPACE]", __hudLvlColor);
     }
 
     const targetWave = getLevelTargetWave();
-    const waveTitle = document.getElementById('wave-title');
-    if (waveTitle) {
-        if (!window.__storyBriefingEnabled) {
-            waveTitle.innerText = isEn ? `WAVE: ${wave}` : `波次: ${wave}`;
-            waveTitle.style.color = (getCurrentLevelId() === 'level0_test') ? "#FF3344" : ((getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test') ? "#10b981" : "#00FF66");
-        } else if (window.__endlessMode) {
-            waveTitle.innerText = isEn ? `WAVE: ${wave} [ENDLESS]` : `波次: ${wave} [无尽坚守]`;
-            waveTitle.style.color = "#FFCC00";
-        } else {
-            waveTitle.innerText = isEn ? `WAVE: ${wave} / ${targetWave}` : `波次: ${wave} / 目标: ${targetWave}波`;
-            waveTitle.style.color = (getCurrentLevelId() === 'level0_test') ? "#FF3344" : ((getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test') ? "#10b981" : "#00FF66");
-        }
+    if (!window.__storyBriefingEnabled) {
+        __hudSetText('wave-title', isEn ? `WAVE: ${wave}` : `波次: ${wave}`, __hudLvlColor);
+    } else if (window.__endlessMode) {
+        __hudSetText('wave-title', isEn ? `WAVE: ${wave} [ENDLESS]` : `波次: ${wave} [无尽坚守]`, "#FFCC00");
+    } else {
+        __hudSetText('wave-title', isEn ? `WAVE: ${wave} / ${targetWave}` : `波次: ${wave} / 目标: ${targetWave}波`, __hudLvlColor);
     }
 
-    const enemiesLeft = document.getElementById('enemies-left');
-    if (enemiesLeft) enemiesLeft.innerText = aliveCount > 0 ? (isEn ? `HOSTILES: ${aliveCount}` : `剩余敌人: ${aliveCount}`) : (isEn ? "NEXT WAVE INCOMING..." : "下一波即将到来...");
+    __hudSetText('enemies-left', aliveCount > 0 ? (isEn ? `HOSTILES: ${aliveCount}` : `剩余敌人: ${aliveCount}`) : (isEn ? "NEXT WAVE INCOMING..." : "下一波即将到来..."));
 
     const scoreCount = document.getElementById('score-count');
     if (scoreCount) scoreCount.innerText = isEn ? `KILLS: ${killCount}` : `击杀数: ${killCount}`;
@@ -6864,7 +7079,8 @@ function drawZones() {
         ctx.fillRect(z.x, z.y, z.w, z.h);
         
         ctx.font = 'bold 9px monospace';
-        const txtW = ctx.measureText(z.name).width;
+        // 2026-11-29 第三轮优化：区域名宽度缓存（字体固定，文本作键；语言切换文本变即自动重测）
+        const txtW = (z._nameW && z._nameW.t === z.name) ? z._nameW.w : (z._nameW = { t: z.name, w: ctx.measureText(z.name).width }).w;
         const align = z.align || 'center';
         let labelX = z.labelX !== undefined ? z.labelX : (z.x + z.w / 2);
         let labelY = z.labelY !== undefined ? z.labelY : (z.y + 14);
@@ -6899,7 +7115,8 @@ function drawPropTagLabel(p) {
     ctx.save();
 
     ctx.font = 'bold 7.5px monospace';
-    const txtW = ctx.measureText(text).width;
+    // 2026-11-29 第三轮优化：标签宽度缓存（字体固定，文本作键；语言切换文本变即自动重测）
+    const txtW = (p._labelW && p._labelW.t === text) ? p._labelW.w : (p._labelW = { t: text, w: ctx.measureText(text).width }).w;
     let tagX = p.labelX !== undefined ? p.labelX : (p.x + (p.w - txtW) / 2);
     let tagY = p.labelY !== undefined ? p.labelY : (p.y - 5);
     
@@ -6939,6 +7156,36 @@ function drawPropTagLabel(p) {
     ctx.restore();
 }
 
+// 2026-11-29 第三轮优化：道具包围盒抽成共用函数并缓存一次（drawProps 与
+// drawAllPropLabels 原各算一遍；道具几何静态，p.x/p.y/p.points/circle/w/h 运行时不改，缓存安全；
+// 算不出包围盒的不缓存（_bbox 保持 null，下次重算，照画不漏画）
+function getPropBBox(p) {
+    if (p._bbox) return p._bbox;
+    let _b = null;
+    if (p.points && Array.isArray(p.points) && p.points.length) {
+        let _minX = Infinity, _maxX = -Infinity, _minY = Infinity, _maxY = -Infinity;
+        for (let _i = 0; _i < p.points.length; _i++) {
+            const _pt = p.points[_i];
+            if (typeof _pt.x !== 'number' || typeof _pt.y !== 'number') continue;
+            if (_pt.x < _minX) _minX = _pt.x;
+            if (_pt.x > _maxX) _maxX = _pt.x;
+            if (_pt.y < _minY) _minY = _pt.y;
+            if (_pt.y > _maxY) _maxY = _pt.y;
+        }
+        if (_minX !== Infinity) _b = { minX: _minX, maxX: _maxX, minY: _minY, maxY: _maxY };
+    } else if (p.circle && typeof p.circle.cx === 'number') {
+        const _r = p.circle.radius || 0;
+        _b = { minX: p.circle.cx - _r, maxX: p.circle.cx + _r, minY: p.circle.cy - _r, maxY: p.circle.cy + _r };
+    } else if (typeof p.cx === 'number' && typeof p.cy === 'number') {
+        const _hw = (typeof p.w === 'number' ? p.w : 50) / 2, _hh = (typeof p.h === 'number' ? p.h : 50) / 2;
+        _b = { minX: p.cx - _hw, maxX: p.cx + _hw, minY: p.cy - _hh, maxY: p.cy + _hh };
+    } else if (typeof p.x === 'number' && typeof p.y === 'number') {
+        _b = { minX: p.x, maxX: p.x + (p.w || 50), minY: p.y, maxY: p.y + (p.h || 50) };
+    }
+    if (_b) p._bbox = _b;
+    return _b;
+}
+
 function drawAllPropLabels() {
     props.forEach(p => {
         if (typeof isObjectRevealed === 'function' && !isObjectRevealed(p.x, p.y, p.w || 1, p.h || 1)) {
@@ -6949,27 +7196,7 @@ function drawAllPropLabels() {
         // （盖住辉光/标签等画出包围盒的部分）；算不出包围盒的照画，不漏画。
         const camX = window.cameraX || 0;
         const camY = window.cameraY || 0;
-        let _b = null;
-        if (p.points && Array.isArray(p.points) && p.points.length) {
-            let _minX = Infinity, _maxX = -Infinity, _minY = Infinity, _maxY = -Infinity;
-            for (let _i = 0; _i < p.points.length; _i++) {
-                const _pt = p.points[_i];
-                if (typeof _pt.x !== 'number' || typeof _pt.y !== 'number') continue;
-                if (_pt.x < _minX) _minX = _pt.x;
-                if (_pt.x > _maxX) _maxX = _pt.x;
-                if (_pt.y < _minY) _minY = _pt.y;
-                if (_pt.y > _maxY) _maxY = _pt.y;
-            }
-            if (_minX !== Infinity) _b = { minX: _minX, maxX: _maxX, minY: _minY, maxY: _maxY };
-        } else if (p.circle && typeof p.circle.cx === 'number') {
-            const _r = p.circle.radius || 0;
-            _b = { minX: p.circle.cx - _r, maxX: p.circle.cx + _r, minY: p.circle.cy - _r, maxY: p.circle.cy + _r };
-        } else if (typeof p.cx === 'number' && typeof p.cy === 'number') {
-            const _hw = (typeof p.w === 'number' ? p.w : 50) / 2, _hh = (typeof p.h === 'number' ? p.h : 50) / 2;
-            _b = { minX: p.cx - _hw, maxX: p.cx + _hw, minY: p.cy - _hh, maxY: p.cy + _hh };
-        } else if (typeof p.x === 'number' && typeof p.y === 'number') {
-            _b = { minX: p.x, maxX: p.x + (p.w || 50), minY: p.y, maxY: p.y + (p.h || 50) };
-        }
+        const _b = getPropBBox(p);
         if (_b && (_b.maxX < camX - 400 || _b.minX > camX + width + 400 || _b.maxY < camY - 400 || _b.minY > camY + height + 400)) {
             return;
         }
@@ -10853,27 +11080,7 @@ function drawProps() {
         // （盖住辉光/标签等画出包围盒的部分）；算不出包围盒的照画，不漏画。
         const camX = window.cameraX || 0;
         const camY = window.cameraY || 0;
-        let _b = null;
-        if (p.points && Array.isArray(p.points) && p.points.length) {
-            let _minX = Infinity, _maxX = -Infinity, _minY = Infinity, _maxY = -Infinity;
-            for (let _i = 0; _i < p.points.length; _i++) {
-                const _pt = p.points[_i];
-                if (typeof _pt.x !== 'number' || typeof _pt.y !== 'number') continue;
-                if (_pt.x < _minX) _minX = _pt.x;
-                if (_pt.x > _maxX) _maxX = _pt.x;
-                if (_pt.y < _minY) _minY = _pt.y;
-                if (_pt.y > _maxY) _maxY = _pt.y;
-            }
-            if (_minX !== Infinity) _b = { minX: _minX, maxX: _maxX, minY: _minY, maxY: _maxY };
-        } else if (p.circle && typeof p.circle.cx === 'number') {
-            const _r = p.circle.radius || 0;
-            _b = { minX: p.circle.cx - _r, maxX: p.circle.cx + _r, minY: p.circle.cy - _r, maxY: p.circle.cy + _r };
-        } else if (typeof p.cx === 'number' && typeof p.cy === 'number') {
-            const _hw = (typeof p.w === 'number' ? p.w : 50) / 2, _hh = (typeof p.h === 'number' ? p.h : 50) / 2;
-            _b = { minX: p.cx - _hw, maxX: p.cx + _hw, minY: p.cy - _hh, maxY: p.cy + _hh };
-        } else if (typeof p.x === 'number' && typeof p.y === 'number') {
-            _b = { minX: p.x, maxX: p.x + (p.w || 50), minY: p.y, maxY: p.y + (p.h || 50) };
-        }
+        const _b = getPropBBox(p);
         if (_b && (_b.maxX < camX - 400 || _b.minX > camX + width + 400 || _b.maxY < camY - 400 || _b.minY > camY + height + 400)) {
             return;
         }
@@ -22481,75 +22688,144 @@ function isWorldRectVisible(x, y, w, h, margin = 150) {
     return (x + w >= viewL && x <= viewR && y + h >= viewT && y <= viewB);
 }
 
+// 2026-11-29 第三轮优化：16px 墙面网格改 pattern 一次填充（原每格 strokeRect，
+// 每面墙 (w/16)*(h/16) 次调用）。平铺原点用 translate 对齐到 obs 左上角，
+// 与原逐格网格线位置一致；外框另有高光描边，远端边缘线不依赖网格。
+const __wallGridPatternCache = {};
+function getWallGridPattern(gridStroke) {
+    let pat = __wallGridPatternCache[gridStroke];
+    if (!pat) {
+        const tile = document.createElement('canvas');
+        tile.width = 16; tile.height = 16;
+        const tctx = tile.getContext('2d');
+        tctx.fillStyle = gridStroke;
+        tctx.fillRect(0, 0, 1, 16);
+        tctx.fillRect(0, 0, 16, 1);
+        pat = ctx.createPattern(tile, 'repeat');
+        __wallGridPatternCache[gridStroke] = pat;
+    }
+    return pat;
+}
+
+// 2026-11-29 第三轮优化：多边形墙体绘制体（抽出，供直接绘制与离屏烘焙共用同一份代码，视觉完全一致）
+function drawPolygonObstacleBody(obs, levelId) {
+    ctx.save();
+    try {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath();
+        ctx.moveTo(obs.points[0].x + 3, obs.points[0].y + 3);
+        for (let i = 1; i < obs.points.length; i++) {
+            if (obs.points[i]) ctx.lineTo(obs.points[i].x + 3, obs.points[i].y + 3);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(obs.points[0].x, obs.points[0].y);
+        for (let i = 1; i < obs.points.length; i++) {
+            if (obs.points[i]) ctx.lineTo(obs.points[i].x, obs.points[i].y);
+        }
+        ctx.closePath();
+
+        applyObstacleTheme(obs);
+
+        if ((levelId === 'level7_test' || (levelId === 'level7_lab' && obs.label && obs.label.includes('HEAVY ARMORED WALL'))) && obs.points && obs.points.length >= 2) {
+            const isCorridorSilver = !!(levelId === 'level7_test' && obs.isBufferCorridorWall);
+            for (let i = 0; i < obs.points.length; i++) {
+                const p1 = obs.points[i];
+                const p2 = obs.points[(i + 1) % obs.points.length];
+                const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+                if (segLen >= 30) {
+                    const numRivets = Math.floor(segLen / 26);
+                    for (let r = 1; r <= numRivets; r++) {
+                        const t = r / (numRivets + 1);
+                        const rx = p1.x + (p2.x - p1.x) * t;
+                        const ry = p1.y + (p2.y - p1.y) * t;
+                        ctx.fillStyle = isCorridorSilver ? '#334155' : '#02120e';
+                        ctx.beginPath();
+                        ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = isCorridorSilver ? '#94a3b8' : '#064e3b';
+                        ctx.beginPath();
+                        ctx.arc(rx - 0.4, ry - 0.4, 1.4, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = isCorridorSilver ? '#38bdf8' : '#34d399';
+                        ctx.beginPath();
+                        ctx.arc(rx - 0.6, ry - 0.6, 0.6, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+        }
+    } catch (e) {
+        console.error("Error drawing obstacle:", e);
+    } finally {
+        ctx.restore();
+    }
+}
+
+// 2026-11-29 第三轮优化：L7/L8 扁平多边形墙烘焙（阴影+填色+铆钉全烘进静态 canvas，
+// 每帧 1:1 贴图；墙静态、填色不含时间项，视觉完全一致）。缓存键含版本号 + 几何/主题签名，
+// 签名变化（点位/类型/通道墙标记/标签）即重烘；超大包围盒不烘焙，走原路径。
+const WALL_BAKE_VERSION = 1;
+function tryDrawBakedWall(obs, levelId, bb) {
+    if (levelId !== 'level7_test' && levelId !== 'level7_lab') return false;
+    if (obs.type !== 'solid' && obs.type !== 'poly_wall' && obs.type !== 'low_wall') return false;
+    if (!bb || bb.w <= 0 || bb.h <= 0 || bb.w > 3000 || bb.h > 3000) return false;
+    let sig = WALL_BAKE_VERSION * 1000003 + obs.points.length * 131;
+    for (let i = 0; i < obs.points.length; i++) {
+        const p = obs.points[i];
+        if (!p) continue;
+        sig = ((sig * 31 + Math.round(p.x * 100)) | 0) * 31 + Math.round(p.y * 100) | 0;
+    }
+    sig = (sig * 31 + (obs.isBufferCorridorWall ? 7 : 0)) | 0;
+    const bake = obs._wallBakeV1;
+    if (bake && bake.sig === sig && bake.levelId === levelId) {
+        ctx.drawImage(bake.canvas, bake.x, bake.y);
+        return true;
+    }
+    const PAD = 8;
+    const cw = Math.ceil(bb.w) + PAD * 2;
+    const ch = Math.ceil(bb.h) + PAD * 2;
+    const off = document.createElement('canvas');
+    off.width = cw; off.height = ch;
+    const bctx = off.getContext('2d');
+    const prevCtx = ctx;
+    try {
+        ctx = bctx;
+        bctx.translate(-bb.minX + PAD, -bb.minY + PAD);
+        drawPolygonObstacleBody(obs, levelId);
+    } finally {
+        ctx = prevCtx;
+    }
+    obs._wallBakeV1 = { canvas: off, x: bb.minX - PAD, y: bb.minY - PAD, sig: sig, levelId: levelId };
+    ctx.drawImage(off, bb.minX - PAD, bb.minY - PAD);
+    return true;
+}
+
 function drawObstacle(obs) {
     if (!obs) return;
-    if (typeof obs.draw === 'function') {
-        obs.draw(ctx);
-        return;
-    }
     const levelId = (typeof levelManager !== 'undefined' && levelManager.getCurrentLevel) ? levelManager.getCurrentLevel().id : '';
     const camX = Math.max(0, window.cameraX || 0);
     const camY = Math.max(0, window.cameraY || 0);
     const bb = ensureObstacleBBox(obs);
 
     const margin = (levelId === 'level0_test') ? 350 : 150;
-    if (bb.maxX < camX - margin || bb.minX > camX + width + margin) return;
-    if (bb.maxY < camY - margin || bb.minY > camY + height + margin) return;
+    // 2026-11-29 第三轮优化：包围盒剔除移到 obs.draw 分支前（原会议桌等自定义绘制离屏也白画）。
+    // 只有带真实几何（points/arc/circle 或 w/h）的才剔除：无几何的自定义绘制（如 angle=0 的
+    // 解剖台/托盘/水桶，只有 cx/cy，包围盒会退化成 0,0,0,0）照旧画，不漏画。自定义绘制常画出
+    // 包围盒外（会议桌 500px 缓存 vs r=155 包围盒，外延 95px），margin 150 足够盖住。
+    const hasGeom = (obs.points && Array.isArray(obs.points) && obs.points.length > 0) || !!obs.arc || !!obs.circle || ((obs.w || 0) > 0 && (obs.h || 0) > 0);
+    if (hasGeom && (bb.maxX < camX - margin || bb.minX > camX + width + margin || bb.maxY < camY - margin || bb.minY > camY + height + margin)) return;
+    if (typeof obs.draw === 'function') {
+        obs.draw(ctx);
+        return;
+    }
 
     if (obs.points && Array.isArray(obs.points) && obs.points.length > 0 && obs.points[0]) {
-        ctx.save();
-        try {
-            ctx.fillStyle = 'rgba(0,0,0,0.35)';
-            ctx.beginPath();
-            ctx.moveTo(obs.points[0].x + 3, obs.points[0].y + 3);
-            for (let i = 1; i < obs.points.length; i++) {
-                if (obs.points[i]) ctx.lineTo(obs.points[i].x + 3, obs.points[i].y + 3);
-            }
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.beginPath();
-            ctx.moveTo(obs.points[0].x, obs.points[0].y);
-            for (let i = 1; i < obs.points.length; i++) {
-                if (obs.points[i]) ctx.lineTo(obs.points[i].x, obs.points[i].y);
-            }
-            ctx.closePath();
-
-            applyObstacleTheme(obs);
-
-            if ((levelId === 'level7_test' || (levelId === 'level7_lab' && obs.label && obs.label.includes('HEAVY ARMORED WALL'))) && obs.points && obs.points.length >= 2) {
-                const isCorridorSilver = !!(levelId === 'level7_test' && obs.isBufferCorridorWall);
-                for (let i = 0; i < obs.points.length; i++) {
-                    const p1 = obs.points[i];
-                    const p2 = obs.points[(i + 1) % obs.points.length];
-                    const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-                    if (segLen >= 30) {
-                        const numRivets = Math.floor(segLen / 26);
-                        for (let r = 1; r <= numRivets; r++) {
-                            const t = r / (numRivets + 1);
-                            const rx = p1.x + (p2.x - p1.x) * t;
-                            const ry = p1.y + (p2.y - p1.y) * t;
-                            ctx.fillStyle = isCorridorSilver ? '#334155' : '#02120e';
-                            ctx.beginPath();
-                            ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.fillStyle = isCorridorSilver ? '#94a3b8' : '#064e3b';
-                            ctx.beginPath();
-                            ctx.arc(rx - 0.4, ry - 0.4, 1.4, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.fillStyle = isCorridorSilver ? '#38bdf8' : '#34d399';
-                            ctx.beginPath();
-                            ctx.arc(rx - 0.6, ry - 0.6, 0.6, 0, Math.PI * 2);
-                            ctx.fill();
-                        }
-                    }
-                }
-            }
-        } catch (e) {
-            console.error("Error drawing obstacle:", e);
-        } finally {
-            ctx.restore();
-        }
+        // 2026-11-29：L7/L8 扁平墙先走烘焙（命中即贴图返回），其余走原绘制体
+        if (tryDrawBakedWall(obs, levelId, bb)) return;
+        drawPolygonObstacleBody(obs, levelId);
         return;
     }
 
@@ -22753,15 +23029,12 @@ function drawObstacle(obs) {
         ctx.fillStyle = grad;
         ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
 
-        // 墙面混凝土网格纹理
-        ctx.strokeStyle = gridStroke;
-        ctx.lineWidth = 1;
-        const tileSize = 16;
-        for (let x = obs.x; x < obs.x + obs.w; x += tileSize) {
-            for (let y = obs.y; y < obs.y + obs.h; y += tileSize) {
-                ctx.strokeRect(x, y, Math.min(tileSize, obs.x + obs.w - x), Math.min(tileSize, obs.y + obs.h - y));
-            }
-        }
+        // 墙面混凝土网格纹理（2026-11-29：pattern 一次填充，替代逐格 strokeRect）
+        ctx.save();
+        ctx.translate(obs.x, obs.y);
+        ctx.fillStyle = getWallGridPattern(gridStroke);
+        ctx.fillRect(0, 0, obs.w, obs.h);
+        ctx.restore();
 
         // 高光描边
         ctx.strokeStyle = wallStroke;
@@ -22860,9 +23133,11 @@ function drawObstacle(obs) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
         ctx.fillRect(obs.x + 3, obs.y + 3, obs.w, obs.h);
 
-        let counterGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
+        // 2026-11-29：渐变按需建（原顶上先建 1 个，默认分支又建 orangeGrad 丢弃掉一个）
+        let counterGrad = null;
         if ((levelId === 'level0_test' || levelId === 'level6_train')) {
             // 列车金库战术隔板矮墙
+            counterGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
             counterGrad.addColorStop(0, '#292524');
             counterGrad.addColorStop(1, '#1c1917');
             ctx.fillStyle = counterGrad;
@@ -22872,6 +23147,7 @@ function drawObstacle(obs) {
             ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
         } else if (levelId === 'level5_hotel') {
             // 闪灵红酒店大堂：高级古典实木胡桃色矮墙/前台 (视线遮挡/阻挡枪弹/可抛越手雷)
+            counterGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
             counterGrad.addColorStop(0, '#5A3825'); // 暖调胡桃木
             counterGrad.addColorStop(1, '#341D12'); // 深黑古董红木
             ctx.fillStyle = counterGrad;
@@ -22904,6 +23180,7 @@ function drawObstacle(obs) {
             ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
         } else if (levelId === 'level3_bank') {
             // 银行关卡：战术琥珀橙底色，明确标注橙色物理属性！（视线被遮挡、枪支被阻挡、手雷可抛越）
+            counterGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
             counterGrad.addColorStop(0, '#D97706'); // 琥珀橙
             counterGrad.addColorStop(1, '#78350F'); // 深褐橙
             ctx.fillStyle = counterGrad;
@@ -22924,6 +23201,7 @@ function drawObstacle(obs) {
             }
         } else if (levelId === 'level4_yacht') {
             // 豪华游艇特殊属性低墙/护栏：深邃钛合金银灰，搭配精细拉丝钢格栅与极地冰蓝LED发光指示线
+            counterGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
             counterGrad.addColorStop(0, '#334155'); // 磨砂钢灰 (Slate 700)
             counterGrad.addColorStop(1, '#0f172a'); // 深邃钛黑 (Slate 900)
             ctx.fillStyle = counterGrad;
@@ -23012,7 +23290,8 @@ function drawObstacle(obs) {
         ctx.font = 'bold 7.5px monospace';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
-        const txtW = ctx.measureText(text).width;
+        // 2026-11-29 第三轮优化：标签宽度缓存（字体固定，文本作键；语言切换文本变即自动重测）
+        const txtW = (obs._labelW && obs._labelW.t === text) ? obs._labelW.w : (obs._labelW = { t: text, w: ctx.measureText(text).width }).w;
         let labelX = obs.labelX !== undefined ? obs.labelX : (obs.x + 3);
         let labelY = obs.labelY !== undefined ? obs.labelY : (obs.y - 4);
         if (obs.labelY === undefined && obs.y < 95) {
@@ -23964,7 +24243,7 @@ function drawReloadProgress() {
     ctx.restore();
 }
 
-function drawWeaponIcons() {
+function drawWeaponIconsImpl() {
     const lvl = getCurrentLevelId();
     const isL78 = (lvl === 'level7_lab' || lvl === 'level7_test');
     if (!isL78) {
@@ -24496,6 +24775,50 @@ function drawWeaponIcons() {
             });
         }
     }
+}
+
+// 2026-11-29 第三轮优化：武器栏烘焙——框/武器名/键位/剪影/连杀格只在签名变化时重画进离屏，
+// 每帧贴图。签名覆盖全部影响输出的输入（关卡、语言、尺寸、解锁、当前武器、L7/8 各武器弹匣/
+// 备弹、步枪快慢机、连杀计数/弹药/无限盲区剩余秒与开关态）；60 帧强制重烘一次，兜底图片
+// 异步加载完成前 bake 到空白剪影的情况。栏区高 80px：覆盖连杀标题顶（startY-8 再往上约 11px）。
+let __weaponBarCache = null;
+function __weaponBarSignature() {
+    const lvl = getCurrentLevelId();
+    let s = lvl + '|' + (window.__gameLang || '') + '|' + width + 'x' + height
+        + '|' + (unlockedWeapons ? unlockedWeapons.join(',') : '')
+        + '|' + (currentWeapon ? currentWeapon.id : '')
+        + '|' + level0StreakCount + '|' + level0MgAmmo + '|' + level0UavAmmo
+        + '|' + Math.round(level0InfiniteBlindTimer / 60) + '|' + (level0InfiniteBlindTimer > 0 ? 1 : 0)
+        + '|' + (window.__l7RifleAutoMode ? 1 : 0);
+    if (lvl === 'level7_lab' || lvl === 'level7_test') {
+        const ids = [1, 2, 3, 4, 5];
+        for (let i = 0; i < ids.length; i++) {
+            const a = __l78AmmoGet(ids[i]);
+            if (a) s += '|' + a.mag + '/' + a.reserve;
+        }
+    }
+    return s;
+}
+function drawWeaponIcons() {
+    const sig = __weaponBarSignature();
+    const barH = 80;
+    const barY = height - barH;
+    let c = __weaponBarCache;
+    if (!c || c.sig !== sig || c.w !== width || c.h !== barH || currentFrameCount - c.frame >= 60) {
+        const off = document.createElement('canvas');
+        off.width = Math.max(2, width); off.height = barH;
+        const octx = off.getContext('2d');
+        const prevCtx = ctx;
+        try {
+            ctx = octx;
+            octx.translate(0, -barY);
+            drawWeaponIconsImpl();
+        } finally {
+            ctx = prevCtx;
+        }
+        c = __weaponBarCache = { canvas: off, sig: sig, w: width, h: barH, frame: currentFrameCount };
+    }
+    ctx.drawImage(c.canvas, 0, barY);
 }
 
 // 实验：大型武器展示框（右下角，220x90），显示当前武器大图
@@ -27820,7 +28143,7 @@ function draw() {
     }
 
     // 渲染干扰者 (Jammer) 发动的局部暗影盲区 (固定在发动点，不随干扰者移动)
-    const jammerEnemies = Array.isArray(enemies) ? enemies.slice() : [];
+    const jammerEnemies = Array.isArray(enemies) ? enemies : []; // 2026-11-29：draw 内不增删敌人，去掉每帧 slice 拷贝
     jammerEnemies.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
         // V7：干扰者紫色盲区与特种兵盲区共用此渲染，颜色按敌人类型区分
@@ -27830,25 +28153,10 @@ function draw() {
             const zy = (typeof e.jammerZoneY === 'number') ? e.jammerZoneY : e.y;
             const isSpecialBlind = !!e.isSpecial;
             ctx.save();
-            
-            // 局部暗影遮罩：深色虚空迷雾核心 (强遮光浓雾，阻断一切外部视线)——干扰者紫 / 特种兵翡翠
-            const grad = ctx.createRadialGradient(zx, zy, rad * 0.1, zx, zy, rad);
-            if (isSpecialBlind) {
-                grad.addColorStop(0, 'rgba(2, 18, 12, 0.98)');
-                grad.addColorStop(0.65, 'rgba(4, 36, 24, 0.95)');
-                grad.addColorStop(0.88, 'rgba(6, 60, 40, 0.90)');
-                grad.addColorStop(1, 'rgba(16, 120, 80, 0.75)');
-            } else {
-                grad.addColorStop(0, 'rgba(12, 4, 22, 0.98)');
-                grad.addColorStop(0.65, 'rgba(26, 8, 44, 0.95)');
-                grad.addColorStop(0.88, 'rgba(48, 14, 80, 0.90)');
-                grad.addColorStop(1, 'rgba(74, 20, 120, 0.75)');
-            }
-            
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(zx, zy, rad, 0, Math.PI * 2);
-            ctx.fill();
+
+            // 局部暗影遮罩（2026-11-29：渐变盘预渲染 sprite，每帧贴图；脉冲环/时长弧/文字仍动态画）
+            const __jamSpr = getJammerDiscSprite(isSpecialBlind, rad);
+            ctx.drawImage(__jamSpr.canvas, zx - __jamSpr.half, zy - __jamSpr.half);
 
             // 边缘动态脉冲光环 (Pulsing Neon Perimeter)
             const pulse = Math.sin(Date.now() * 0.005) * 2;
@@ -27890,27 +28198,13 @@ function draw() {
     });
 
     // V7：特种兵的干扰区（跟随敌人，玩家在框内无法发动盲区）
-    const specialEnemies = Array.isArray(enemies) ? enemies.slice() : [];
+    const specialEnemies = Array.isArray(enemies) ? enemies : []; // 2026-11-29：draw 内不增删敌人，去掉每帧 slice 拷贝
     specialEnemies.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
         if (e.hp > 0 && e.isSpecial) {
-            ctx.save();
-            // 极淡的翡翠底色，让框内区域可辨
-            ctx.fillStyle = 'rgba(16, 185, 129, 0.05)';
-            ctx.beginPath();
-            ctx.arc(e.x, e.y, SPECIAL_NOBLIND_RADIUS, 0, Math.PI * 2);
-            ctx.fill();
-            // 翡翠虚线圆框
-            ctx.strokeStyle = '#10b981';
-            ctx.shadowColor = '#059669';
-            ctx.shadowBlur = 8;
-            ctx.lineWidth = 2;
-            ctx.setLineDash([8, 6]);
-            ctx.beginPath();
-            ctx.arc(e.x, e.y, SPECIAL_NOBLIND_RADIUS, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.restore();
+            // 2026-11-29：整环预渲染 sprite（底色 + shadowBlur 虚线框一次烘焙），每帧贴图
+            const __spSpr = getSpecialRingSprite();
+            ctx.drawImage(__spSpr.canvas, e.x - __spSpr.half, e.y - __spSpr.half);
         }
     });
 
@@ -27936,14 +28230,19 @@ function draw() {
         drawTacticalFOV(playerEye.x, playerEye.y, player.angle, effFov.fov, effFov.viewDistance, playerFovFill, playerFovStroke);
     }
 
-    const activeEnemies = Array.isArray(enemies) ? enemies.slice() : [];
+    // 2026-11-29：draw 内玩家侧计算提到循环外（draw 期间玩家位置/盲区状态冻结，每敌重算纯属浪费；
+    // 与 update 循环不同：draw 不改 jammerBlindActive，这里提是安全的）
+    const __drawEffFov = getPlayerEffectiveFOV();
+    const __drawPlayerInJammer = inJammerBlindZone(player.x, player.y).inZone;
+    const __drawPlayerInBlind = inBlindZone(player.x, player.y);
+    const activeEnemies = Array.isArray(enemies) ? enemies : []; // 2026-11-29：draw 内不增删敌人，去掉每帧 slice 拷贝
     activeEnemies.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
         if (e.hp <= 0 && (typeof e.deathAlpha !== 'number' || e.deathAlpha <= 0)) return;
         if (typeof e.x !== 'number' || typeof e.y !== 'number' || isNaN(e.x) || isNaN(e.y)) return;
 
         // 1. 玩家视角与射线遮挡计算 (基于当前有效视野范围)
-        const effFov = getPlayerEffectiveFOV();
+        const effFov = __drawEffFov;
         const dx = e.x - player.x;
         const dy = e.y - player.y;
         const dist = Math.hypot(dx, dy);
@@ -27953,7 +28252,7 @@ function draw() {
 
         // 2. 判断敌人是否在玩家视角扇形内且无障碍物遮挡
         // 2026-11-10 重组 V6：加视线遮挡——canSee 不认 L7 家具，视锥被家具挡住时敌人仍会被画出来；与渲染用同一套视线段
-        const inSight = dist <= effFov.viewDistance && Math.abs(angleDiff) <= effFov.fov / 2 && canSee(player.x, player.y, e.x, e.y) && !isLineBlockedByVision(player.x, player.y, e.x, e.y);
+        const inSight = dist <= effFov.viewDistance && Math.abs(angleDiff) <= effFov.fov / 2 && getLosToPlayerCached(e);
 
         // 3. 判断敌人是否处于警戒或开火状态（发现玩家/向玩家射击）
         const isAttackingOrAlert = e.alert || e.state === 'attack' || e.state === 'shoot' || e.shootTimer > 0;
@@ -27961,7 +28260,7 @@ function draw() {
 
         // 干扰者 (Jammer) 盲区交互逻辑：
         const enemyInJammer = inJammerBlindZone(e.x, e.y).inZone;
-        const playerInJammer = inJammerBlindZone(player.x, player.y).inZone;
+        const playerInJammer = __drawPlayerInJammer;
         const lineCrossesJammer = (!playerInJammer) && (typeof isLineBlockedByJammerZone === 'function') && isLineBlockedByJammerZone(player.x, player.y, e.x, e.y);
 
         // 核心可见性判定规则：
@@ -27985,7 +28284,7 @@ function draw() {
 
         if (isVisibleToPlayer) {
             if (e.hp > 0) {
-                const playerInBlind = inBlindZone(player.x, player.y);
+                const playerInBlind = __drawPlayerInBlind;
                 let fovAngle = Math.PI / 3;
                 let fovRange = 260;
                 if (e.isCerberus) {
@@ -28058,11 +28357,11 @@ function draw() {
     // UAV 敌人战术锁定框 (仅当非暂停、且手持 UAV 且剩余弹药 > 0 时生效，标注敌人类型如 OBSERVER / DEMON)
     if (!isPaused && isKillstreakSupportedLevel(levelId) && currentWeapon && currentWeapon.id === WEAPONS.UAV.id && level0UavAmmo > 0) {
         let tgtIdx = 1;
-        const uavEnemies = Array.isArray(enemies) ? enemies.slice() : [];
+        const uavEnemies = Array.isArray(enemies) ? enemies : []; // 2026-11-29：draw 内不增删敌人，去掉每帧 slice 拷贝
         uavEnemies.forEach(e => {
             if (!e || typeof e !== 'object' || typeof e.hp !== 'number' || e.hp <= 0) return;
             const enemyInJammer = (typeof inJammerBlindZone === 'function') ? inJammerBlindZone(e.x, e.y).inZone : false;
-            const playerInJammer = (typeof inJammerBlindZone === 'function') ? inJammerBlindZone(player.x, player.y).inZone : false;
+            const playerInJammer = __drawPlayerInJammer;
             if (enemyInJammer && !playerInJammer) return;
             ctx.save();
             ctx.translate(e.x, e.y);
@@ -28104,14 +28403,14 @@ function draw() {
     if (!isPaused && (levelId === 'level7_lab' || levelId === 'level7_test') && currentWeapon && currentWeapon.id === 5) {
         const worldMouse = getWorldMouse();
         const aimAngle = Math.atan2(worldMouse.y - player.y, worldMouse.x - player.x);
-        const l7Enemies = Array.isArray(enemies) ? enemies.slice() : [];
+        const l7Enemies = Array.isArray(enemies) ? enemies : []; // 2026-11-29：draw 内不增删敌人，去掉每帧 slice 拷贝
         
         l7Enemies.forEach(e => {
             if (!e || typeof e !== 'object' || typeof e.hp !== 'number' || e.hp <= 0) return;
             
             // 关键限制 1：榴弹不具备提前标记未发现敌人的能力！必须满足 player 能看见 enemy
             // 2026-11-10 重组 V6：加视线遮挡——canSee 不认 L7 家具，隔着家具也能锁定；与渲染用同一套视线段
-            const isVisible = canSee(player.x, player.y, e.x, e.y) && !isLineBlockedByVision(player.x, player.y, e.x, e.y);
+            const isVisible = getLosToPlayerCached(e);
             if (!isVisible) return;
             
             // 关键限制 2：瞄准判定（玩家准星方向与敌人的夹角小于 0.35 rad，或距离鼠标/玩家很近）
@@ -28478,7 +28777,7 @@ function gameLoop() {
     lastLoopTimestamp = now;
     if (dt > 0.05) dt = 0.05; // Cap delta time at 50ms to prevent math jumps after tab idle/switching
     if (dt < 0.001) dt = 0.001;
-    const frameFactor = Math.min(1.8, Math.max(0.4, dt / (1 / 60)));
+    const frameFactor = Math.min(3.0, Math.max(0.4, dt / (1 / 60)));
 
     window.__frameFactor = frameFactor;
 
