@@ -23877,6 +23877,9 @@ function drawWeaponSilhouetteOriginal(ctx, weaponId, x, y, w, h, color, isSelect
     ctx.restore();
 }
 
+// 武器剪影缓存（优化：drawWeaponSilhouette 每帧约 6–8 次调用，原来每次都 createElement + 2 倍下采样 + source-in 染色；剪影按（关卡组/武器/颜色/选中态/尺寸）不变，缓存后命中只剩一次 drawImage；键名带 V1 防旧格式复用）
+const __weaponSilhouetteCacheV1 = new Map();
+
 function drawWeaponSilhouette(ctx, weaponId, x, y, w, h, color, isSelected) {
     // L0 地狱关仍用原版 fillRect 画法；L1–L6 用 WEAPON_PHOTO_L16，L7/L8 用 WEAPON_PHOTO_L78（三级隔离，见上）
     const lvl = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
@@ -23909,14 +23912,21 @@ function drawWeaponSilhouette(ctx, weaponId, x, y, w, h, color, isSelected) {
             }
             // 剪影是白色的，用 source-in 染成武器颜色
             // 超采样 2 倍建离屏：掉落卡的世界框除以 viewScale 后很小（如 47x16），直接把 1100px 原图压进去再放大就变形；2 倍离屏再缩回，形状与武器栏一致
-            const SS = 2;
-            const off = document.createElement('canvas');
-            off.width = Math.max(Math.round(dw * SS), 2); off.height = Math.max(Math.round(dh * SS), 2);
-            const octx = off.getContext('2d');
-            octx.drawImage(img, 0, 0, off.width, off.height);
-            octx.globalCompositeOperation = 'source-in';
-            octx.fillStyle = color;
-            octx.fillRect(0, 0, off.width, off.height);
+            // 剪影缓存（优化）：同（关卡组/武器/颜色/选中态/尺寸）只建一次离屏，之后命中直接贴图
+            const _silKey = 'wsV1|' + (isL78 ? 78 : 16) + '|' + weaponId + '|' + color + '|' + isSelected + '|' + Math.round(w * 10) + 'x' + Math.round(h * 10);
+            let off = __weaponSilhouetteCacheV1.get(_silKey);
+            if (!off) {
+                const SS = 2;
+                off = document.createElement('canvas');
+                off.width = Math.max(Math.round(dw * SS), 2); off.height = Math.max(Math.round(dh * SS), 2);
+                const octx = off.getContext('2d');
+                octx.drawImage(img, 0, 0, off.width, off.height);
+                octx.globalCompositeOperation = 'source-in';
+                octx.fillStyle = color;
+                octx.fillRect(0, 0, off.width, off.height);
+                if (__weaponSilhouetteCacheV1.size >= 256) __weaponSilhouetteCacheV1.clear();
+                __weaponSilhouetteCacheV1.set(_silKey, off);
+            }
             ctx.drawImage(off, dx, dy, dw, dh);
         }
         ctx.restore();
@@ -25949,7 +25959,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.save();
         ctx.strokeStyle = isL78Level ? '#38bdf8' : '#c084fc';
         ctx.shadowColor = isL78Level ? '#38bdf8' : '#a855f7';
-        ctx.shadowBlur = 20;
+        ctx.shadowBlur = 0; // 优化：敌人盲区描边去光晕（描边本身不变）
         ctx.lineWidth = 3.5;
         ctx.beginPath();
         if (isDemon) {
@@ -26016,7 +26026,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
             ctx.font = 'bold 9.5px monospace';
             ctx.fillStyle = '#c084fc';
             ctx.shadowColor = '#a855f7';
-            ctx.shadowBlur = 10;
+            ctx.shadowBlur = 0; // 优化：敌人存伤文字去光晕（文字本身不变）
             ctx.textAlign = 'center';
             ctx.fillText(`⚡ 盲区存伤: +${pendingDamage}`, 0, isDemon ? -58 : -48);
             ctx.shadowBlur = 0;
@@ -26028,7 +26038,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     if (isDemon) {
         // ------------------- 纯魔物/恶魔生物渲染 (Pure Demonic Fiend Renderer) -------------------
         ctx.shadowColor = '#ff2200';
-        ctx.shadowBlur = alert ? 20 : 10;
+        ctx.shadowBlur = 0; // 优化：恶魔全身去光晕（翅膀/躯干/头颅形状颜色不变）
 
         // 1. 恶魔地狱翼 (Infernal Bat Wings spreading laterally along Y-axis)
         const wingFlap = Math.sin(walkCycle * 2.8) * 8;
@@ -26266,7 +26276,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     if (isNewModelEnemy && bodyGrad) {
         ctx.fillStyle = bodyGrad;
         ctx.shadowColor = mainColor;
-        ctx.shadowBlur = 8;
+        ctx.shadowBlur = 0; // 优化：L8 默认敌人躯干去光晕（渐变填充不变）
     } else {
         ctx.fillStyle = baseTacticalColor;
     }
@@ -26335,13 +26345,13 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     // ------------------- 4. 技能与状态光环 -------------------
     if (!isSuited) {
     if (isInBlind && hp > 0) {
-        ctx.strokeStyle = isL78Level ? '#38bdf8' : '#FFFF00'; ctx.lineWidth = 2; ctx.shadowColor = isL78Level ? '#38bdf8' : '#FFFF00'; ctx.shadowBlur = 12;
+        ctx.strokeStyle = isL78Level ? '#38bdf8' : '#FFFF00'; ctx.lineWidth = 2; ctx.shadowColor = isL78Level ? '#38bdf8' : '#FFFF00'; ctx.shadowBlur = 0; // 优化：敌人盲区光环去光晕（圆环描边不变）
         ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.stroke();
         ctx.shadowBlur = 0;
     }
 
     if (isObserver && enemyShield > 0) {
-        ctx.strokeStyle = '#00CCFF'; ctx.lineWidth = 2; ctx.shadowColor = '#00CCFF'; ctx.shadowBlur = 8;
+        ctx.strokeStyle = '#00CCFF'; ctx.lineWidth = 2; ctx.shadowColor = '#00CCFF'; ctx.shadowBlur = 0; // 优化：观察者护盾环去光晕（圆环描边不变）
         ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.stroke();
         ctx.shadowBlur = 0;
     }
@@ -26351,7 +26361,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.save();
         ctx.strokeStyle = isL78Level ? '#10b981' : '#C084FC'; // L7/L8 默认敌人：敌方护盾改主题色
         ctx.shadowColor = isL78Level ? '#10b981' : '#A855F7';
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = 0; // 优化：敌人护盾弧去光晕（弧线本身不变）
         ctx.lineWidth = 3.2;
         // 半弧：智能体正前方 (-Math.PI * 0.48 到 +Math.PI * 0.48)
         ctx.beginPath();
@@ -26361,7 +26371,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         // 内部微电弧
         ctx.strokeStyle = isL78Level ? '#A7F3D0' : '#F3E8FF'; // 内弧：浅绿
         ctx.lineWidth = 1.2;
-        ctx.shadowBlur = 4;
+        ctx.shadowBlur = 0; // 优化：敌人护盾内弧去光晕（弧线本身不变）
         ctx.beginPath();
         ctx.arc(0, 0, 20.5, -Math.PI * 0.42, Math.PI * 0.42);
         ctx.stroke();
@@ -26562,7 +26572,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
             ctx.beginPath(); ctx.arc(28, 1, 4, 0, Math.PI * 2); ctx.fill();
             ctx.shadowBlur = 0;
         } else {
-            ctx.fillStyle = '#FF9900'; ctx.shadowColor = '#FF6600'; ctx.shadowBlur = 12;
+            ctx.fillStyle = '#FF9900'; ctx.shadowColor = '#FF6600'; ctx.shadowBlur = isPlayer ? 12 : 0; // 优化：枪口焰光晕只留给玩家（敌人只留焰形）
             ctx.beginPath(); ctx.arc(28, 3, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
         }
     }
@@ -26625,7 +26635,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         const lensColor = (isL78Level && isNewModelEnemy) ? '#22ff88' : mainColor;
         ctx.fillStyle = lensColor;
         ctx.shadowColor = lensColor;
-        ctx.shadowBlur = 6;
+        ctx.shadowBlur = isPlayer ? 6 : 0; // 优化：夜视仪镜片光晕只留给玩家（敌人只留镜片）
         ctx.beginPath();
         ctx.arc(9.7, -3.9, 1.2, 0, Math.PI * 2); // 1
         ctx.arc(10.0, -1.3, 1.2, 0, Math.PI * 2); // 2
@@ -26754,7 +26764,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
 
         // 开火枪口焰
         if (flashTimer > 0) {
-            ctx.fillStyle = '#FF9900'; ctx.shadowColor = '#FF6600'; ctx.shadowBlur = 12;
+            ctx.fillStyle = '#FF9900'; ctx.shadowColor = '#FF6600'; ctx.shadowBlur = 0; // 优化：西装特工枪口焰去光晕（焰形不变）
             ctx.beginPath(); ctx.arc(28, 3, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
         }
 
@@ -26784,7 +26794,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.fillRect(5.5, 2.8, 4, 2.2);
         ctx.fillStyle = '#22ff88';
         ctx.shadowColor = '#22ff88';
-        ctx.shadowBlur = 6;
+        ctx.shadowBlur = 0; // 优化：西装特工镜片去光晕（镜片不变）
         ctx.beginPath();
         ctx.arc(9.7, -3.9, 1.2, 0, Math.PI * 2);
         ctx.arc(10.0, -1.3, 1.2, 0, Math.PI * 2);

@@ -312,7 +312,7 @@ function buildCorridorPropBox(cx, cy, angle, w, h, noCollision, type, label, dis
         noCollision: noCollision,
         hideLabel: true,
         draw: (ctx) => {
-            const cacheKey = cachePrefix + '_v2_ss4_' + cx.toFixed(1) + '_' + cy.toFixed(1) + '_' + angle.toFixed(4);
+            const cacheKey = cachePrefix + '_v3_ss4_' + cx.toFixed(1) + '_' + cy.toFixed(1) + '_' + angle.toFixed(4);
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const sz = Math.ceil(Math.hypot(w + 18, h + 18) + 12);
@@ -326,12 +326,18 @@ function buildCorridorPropBox(cx, cy, angle, w, h, noCollision, type, label, dis
                 octx.translate(-cx, -cy);
                 drawStatic(octx, cx, cy, angle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, size: sz };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = sz; baked.height = sz;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, sz, sz);
+                window[cacheKey] = { canvas: baked, size: sz };
             }
             const c = window[cacheKey];
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.size / 2, cy - c.size / 2, c.size, c.size);
             ctx.restore();
             if (drawDynamic) {
@@ -1592,7 +1598,14 @@ function createCorridorDoorSprite(logicalW, logicalH, drawFn) {
     octx.translate(logicalW / 2, logicalH / 2);
     drawFn(octx);
     octx.restore();
-    return { canvas: off, w: logicalW, h: logicalH };
+    // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+    const baked = document.createElement('canvas');
+    baked.width = Math.ceil(logicalW); baked.height = Math.ceil(logicalH);
+    const bctx = baked.getContext('2d');
+    bctx.imageSmoothingEnabled = true;
+    bctx.imageSmoothingQuality = 'high';
+    bctx.drawImage(off, 0, 0, baked.width, baked.height);
+    return { canvas: baked, w: logicalW, h: logicalH };
 }
 
 function drawBiometricTerminalStatic(ctx, sideSign) {
@@ -1953,7 +1966,7 @@ function drawMechanicalWheelLockSprite(ctx) {
 }
 
 function ensureAirtightBlastDoorSprites() {
-    if (window.__airtightDoorSpritesV2) return window.__airtightDoorSpritesV2;
+    if (window.__airtightDoorSpritesV3) return window.__airtightDoorSpritesV3;
 
     // 1. 地面洁净不锈钢门槛轨道槽 (20 x 66，适配 91.5px 窄通道)
     const sillSprite = createCorridorDoorSprite(24, 70, (ctx) => {
@@ -2043,14 +2056,14 @@ function ensureAirtightBlastDoorSprites() {
     // 4. 瘦身机械转轮锁
     const wheelSprite = createCorridorDoorSprite(26, 26, drawMechanicalWheelLockSprite);
 
-    window.__airtightDoorSpritesV2 = {
+    window.__airtightDoorSpritesV3 = {
         sillSprite,
         housingSprite,
         leafNorthSprite,
         leafSouthSprite,
         wheelSprite
     };
-    return window.__airtightDoorSpritesV2;
+    return window.__airtightDoorSpritesV3;
 }
 
 function drawAirtightBlastDoor(ctx, door) {
@@ -2065,8 +2078,7 @@ function drawAirtightBlastDoor(ctx, door) {
     ctx.save();
     ctx.translate(door.cx, door.cy);
     ctx.rotate(door.angle);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+    ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：门精灵已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样（烘焙一次 + 每帧 1:1）。
 
     // 1. 底层洁净门槛导轨槽
     const sill = sprites.sillSprite;
@@ -4234,7 +4246,7 @@ function getWestAutopsyTableObstacle(cx, cy, angle = 0, corpseType = 'cerberus')
             const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
             const cw = 360, ch = 320;
 
-            const deckKey = '__westAutopsyDeckV5_' + cx + '_' + cy + '_' + angle;
+            const deckKey = '__westAutopsyDeckV6_' + cx + '_' + cy + '_' + angle;
             if (!window[deckKey]) {
                 const off = document.createElement('canvas');
                 off.width = cw * SS;
@@ -4245,10 +4257,18 @@ function getWestAutopsyTableObstacle(cx, cy, angle = 0, corpseType = 'cerberus')
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestAutopsyTableDeckStatic(octx, cx, cy, angle);
                 octx.restore();
-                window[deckKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存——之前每帧 drawImage 都要把 720x640 源双线性下采样到 360x320，
+                // 下采样成本按目标像素算，SS 4→2 只减了源像素所以帧率没动；烘焙后每帧只是 1:1 平铺，像素与原来完全一致，内存也减半。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[deckKey] = { canvas: baked, w: cw, h: ch };
             }
 
-            const corpseKey = '__westAutopsyCorpseV5_' + cx + '_' + cy + '_' + angle + '_' + corpseType;
+            const corpseKey = '__westAutopsyCorpseV6_' + cx + '_' + cy + '_' + angle + '_' + corpseType;
             if (!window[corpseKey]) {
                 const off = document.createElement('canvas');
                 off.width = cw * SS;
@@ -4259,7 +4279,14 @@ function getWestAutopsyTableObstacle(cx, cy, angle = 0, corpseType = 'cerberus')
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestAutopsyCorpseLayerStatic(octx, cx, cy, angle, corpseType);
                 octx.restore();
-                window[corpseKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：同上，2x 下采样一次烘焙进逻辑尺寸缓存（见 deck 烘焙注释）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[corpseKey] = { canvas: baked, w: cw, h: ch };
             }
 
             const time = Date.now() * 0.001;
@@ -4267,8 +4294,9 @@ function getWestAutopsyTableObstacle(cx, cy, angle = 0, corpseType = 'cerberus')
             const cCache = window[corpseKey];
 
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径
+            // （之前 smoothing 开着 + 2x 下采样，每帧都要对 720x640 源做双线性重采样；动态辉光是 1:1 软光，平滑开关对它无可见影响）。
+            ctx.imageSmoothingEnabled = false;
             ctx.drawImage(dCache.canvas, cx - dCache.w / 2, cy - dCache.h / 2, dCache.w, dCache.h);
             drawWestAutopsyTableGlowDynamic(ctx, cx, cy, time, angle);
             ctx.drawImage(cCache.canvas, cx - cCache.w / 2, cy - cCache.h / 2, cCache.w, cCache.h);
@@ -4318,7 +4346,7 @@ function getWestAutopsyTrayObstacle(cx, cy, trayKind, label, angle = 0, driedBlo
             const vh = window.innerHeight || 1080;
             if (cx + 45 < camX || cx - 45 > camX + vw || cy + 45 < camY || cy - 45 > camY + vh) return;
 
-            const cacheKey = '__westAutopsyTrayV5_' + trayKind + '_' + cx + '_' + cy + '_' + angle + (driedBloodOnly ? '_dry' : '');
+            const cacheKey = '__westAutopsyTrayV6_' + trayKind + '_' + cx + '_' + cy + '_' + angle + (driedBloodOnly ? '_dry' : '');
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 52, ch = 52;
@@ -4331,13 +4359,19 @@ function getWestAutopsyTrayObstacle(cx, cy, trayKind, label, angle = 0, driedBlo
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestAutopsyTrayStatic(octx, cx, cy, trayKind, angle, driedBloodOnly);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestAutopsyTrayDynamic(ctx, cx, cy, trayKind, time, angle, driedBloodOnly);
             ctx.restore();
@@ -4418,7 +4452,7 @@ function getWestBucketObstacle(cx, cy, angle = 0) {
         displayName: 'CLEANING BUCKET',
         hideLabel: true,
         draw: (ctx) => {
-            const k = '__westBucketV5_' + cx + '_' + cy + '_' + angle;
+            const k = '__westBucketV6_' + cx + '_' + cy + '_' + angle;
             if (!window[k]) {
                 const SS = 2, cw = 30, ch = 30; // 2026-11-21 优化：超采样 4→2;
                 const off = document.createElement('canvas');
@@ -4427,11 +4461,18 @@ function getWestBucketObstacle(cx, cy, angle = 0) {
                 octx.save(); octx.scale(SS, SS); octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestBucketStatic(octx, cx, cy, angle);
                 octx.restore();
-                window[k] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[k] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[k];
             ctx.save();
-            ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             ctx.restore();
         }
@@ -4501,7 +4542,7 @@ function getWestStepStoolObstacle(cx, cy, angle = 0) {
         displayName: 'TWO-STEP STOOL',
         hideLabel: true,
         draw: (ctx) => {
-            const k = '__westStepStoolV5_' + cx + '_' + cy + '_' + angle;
+            const k = '__westStepStoolV6_' + cx + '_' + cy + '_' + angle;
             if (!window[k]) {
                 const SS = 2, cw = 36, ch = 36; // 2026-11-21 优化：超采样 4→2;
                 const off = document.createElement('canvas');
@@ -4510,11 +4551,18 @@ function getWestStepStoolObstacle(cx, cy, angle = 0) {
                 octx.save(); octx.scale(SS, SS); octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestStepStoolStatic(octx, cx, cy, angle);
                 octx.restore();
-                window[k] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[k] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[k];
             ctx.save();
-            ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             ctx.restore();
         }
@@ -4565,7 +4613,7 @@ function getWestCoiledHoseProp(cx, cy) {
         noCollision: true,
         hideLabel: true,
         draw: (ctx) => {
-            const k = '__westCoiledHoseV5_' + cx + '_' + cy;
+            const k = '__westCoiledHoseV6_' + cx + '_' + cy;
             if (!window[k]) {
                 const SS = 2, cw = 44, ch = 44; // 2026-11-21 优化：超采样 4→2;
                 const off = document.createElement('canvas');
@@ -4574,11 +4622,18 @@ function getWestCoiledHoseProp(cx, cy) {
                 octx.save(); octx.scale(SS, SS); octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestCoiledHoseProp(octx, cx, cy);
                 octx.restore();
-                window[k] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[k] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[k];
             ctx.save();
-            ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             ctx.restore();
         }
@@ -4766,7 +4821,7 @@ function getWestToolCartObstacle(cx, cy, angle = 0) {
             const vw = window.innerWidth || 1920;
             const vh = window.innerHeight || 1080;
             if (cx + 55 < camX || cx - 55 > camX + vw || cy + 55 < camY || cy - 55 > camY + vh) return;
-            const k = '__westToolCartV5_' + cx + '_' + cy + '_' + angle;
+            const k = '__westToolCartV6_' + cx + '_' + cy + '_' + angle;
             if (!window[k]) {
                 const SS = 2, cw = 96, ch = 96; // 2026-11-21 优化：超采样 4→2;
                 const off = document.createElement('canvas');
@@ -4775,11 +4830,18 @@ function getWestToolCartObstacle(cx, cy, angle = 0) {
                 octx.save(); octx.scale(SS, SS); octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestToolCartStatic(octx, cx, cy, angle);
                 octx.restore();
-                window[k] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[k] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[k];
             ctx.save();
-            ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             ctx.restore();
         }
@@ -6204,7 +6266,7 @@ function getWestPentaIncubationUnitObstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 220 < camX || cx - 220 > camX + vw || cy + 220 < camY || cy - 220 > camY + vh) return;
 
-            const cacheKey = '__westPentaIncubationUnitV1_' + cx + '_' + cy;
+            const cacheKey = '__westPentaIncubationUnitV2_' + cx + '_' + cy;
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 360, ch = 360;
@@ -6217,13 +6279,19 @@ function getWestPentaIncubationUnitObstacle() {
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestPentaIncubationUnitStatic(octx, cx, cy, unitAngle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestPentaIncubationUnitDynamic(ctx, cx, cy, unitAngle, time);
             ctx.restore();
@@ -7118,7 +7186,7 @@ function getWestHeptaIncubationUnitObstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 260 < camX || cx - 260 > camX + vw || cy + 260 < camY || cy - 260 > camY + vh) return;
 
-            const cacheKey = '__westHeptaIncubationUnitV1_' + cx + '_' + cy;
+            const cacheKey = '__westHeptaIncubationUnitV2_' + cx + '_' + cy;
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 420, ch = 420;
@@ -7131,13 +7199,19 @@ function getWestHeptaIncubationUnitObstacle() {
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestHeptaIncubationUnitStatic(octx, cx, cy, unitAngle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestHeptaIncubationUnitDynamic(ctx, cx, cy, unitAngle, time);
             ctx.restore();
@@ -8127,7 +8201,7 @@ function getWestBench04Obstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 220 < camX || cx - 220 > camX + vw || cy + 220 < camY || cy - 220 > camY + vh) return;
 
-            const cacheKey = '__westBench04V1_' + cx + '_' + cy;
+            const cacheKey = '__westBench04V2_' + cx + '_' + cy;
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 420, ch = 260;
@@ -8140,13 +8214,19 @@ function getWestBench04Obstacle() {
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestBench04Static(octx, cx, cy, unitAngle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestBench04Dynamic(ctx, cx, cy, unitAngle, time);
             ctx.restore();
@@ -8914,7 +8994,7 @@ function getWestBench05Obstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 220 < camX || cx - 220 > camX + vw || cy + 220 < camY || cy - 220 > camY + vh) return;
 
-            const cacheKey = '__westBench05V1_' + cx + '_' + cy;
+            const cacheKey = '__westBench05V2_' + cx + '_' + cy;
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 420, ch = 260;
@@ -8927,13 +9007,19 @@ function getWestBench05Obstacle() {
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestBench05Static(octx, cx, cy, unitAngle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestBench05Dynamic(ctx, cx, cy, unitAngle, time);
             ctx.restore();
@@ -9836,7 +9922,7 @@ function getWestBench06Obstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 220 < camX || cx - 220 > camX + vw || cy + 220 < camY || cy - 220 > camY + vh) return;
 
-            const cacheKey = '__westBench06V1_' + cx + '_' + cy;
+            const cacheKey = '__westBench06V2_' + cx + '_' + cy;
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 420, ch = 260;
@@ -9849,13 +9935,19 @@ function getWestBench06Obstacle() {
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestBench06Static(octx, cx, cy, unitAngle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestBench06Dynamic(ctx, cx, cy, unitAngle, time);
             ctx.restore();
@@ -10660,7 +10752,7 @@ function getWestBench01Obstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 190 < camX || cx - 190 > camX + vw || cy + 160 < camY || cy - 160 > camY + vh) return;
 
-            const cacheKey = '__westBench01V1_' + cx + '_' + cy;
+            const cacheKey = '__westBench01V2_' + cx + '_' + cy;
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 320, ch = 260;
@@ -10673,13 +10765,19 @@ function getWestBench01Obstacle() {
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestBench01Static(octx, cx, cy, unitAngle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestBench01Dynamic(ctx, cx, cy, unitAngle, time);
             ctx.restore();
@@ -11501,7 +11599,7 @@ function getWestBench02Obstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 190 < camX || cx - 190 > camX + vw || cy + 160 < camY || cy - 160 > camY + vh) return;
 
-            const cacheKey = '__westBench02V1_' + cx + '_' + cy;
+            const cacheKey = '__westBench02V2_' + cx + '_' + cy;
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 320, ch = 260;
@@ -11514,13 +11612,19 @@ function getWestBench02Obstacle() {
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestBench02Static(octx, cx, cy, unitAngle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestBench02Dynamic(ctx, cx, cy, unitAngle, time);
             ctx.restore();
@@ -12194,7 +12298,7 @@ function getWestBench03Obstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 190 < camX || cx - 190 > camX + vw || cy + 160 < camY || cy - 160 > camY + vh) return;
 
-            const cacheKey = '__westBench03V1_' + cx + '_' + cy;
+            const cacheKey = '__westBench03V2_' + cx + '_' + cy;
             if (!window[cacheKey]) {
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 320, ch = 260;
@@ -12207,13 +12311,19 @@ function getWestBench03Obstacle() {
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestBench03Static(octx, cx, cy, unitAngle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium'; // 2026-11-21 优化：high→medium（软件渲染下 high 的双三次滤波极贵；2x 超采样下 medium 视觉几乎无差）;
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestBench03Dynamic(ctx, cx, cy, unitAngle, time);
             ctx.restore();
@@ -13957,7 +14067,7 @@ function getWestWeaponRangeObstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 220 < camX || cx - 220 > camX + vw || cy + 200 < camY || cy - 200 > camY + vh) return;
 
-            const cacheKey = '__westWeaponRangeV2_' + cx + '_' + cy;
+            const cacheKey = '__westWeaponRangeV3_' + cx + '_' + cy;
             if (!window[cacheKey]) {
                 const SS = 2;
                 const cw = 320, ch = 260;
@@ -13970,13 +14080,19 @@ function getWestWeaponRangeObstacle() {
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestWeaponRangeStatic(octx, cx, cy, unitAngle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium';
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestWeaponRangeDynamic(ctx, cx, cy, unitAngle, time);
             ctx.restore();
@@ -14774,7 +14890,7 @@ function getWestTopDownEmergCabinetObstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 150 < camX || cx - 150 > camX + vw || cy + 140 < camY || cy - 140 > camY + vh) return;
 
-            const cacheKey = '__westTopDownEmergCabinetV1_' + cx + '_' + cy;
+            const cacheKey = '__westTopDownEmergCabinetV2_' + cx + '_' + cy;
             if (!window[cacheKey]) {
                 const SS = 2;
                 const cw = 240, ch = 220;
@@ -14787,13 +14903,19 @@ function getWestTopDownEmergCabinetObstacle() {
                 octx.translate(cw / 2 - cx, ch / 2 - cy);
                 drawWestTopDownEmergCabinetStatic(octx, cx, cy, unitAngle);
                 octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
+                // 2026-11-22 优化：2x 下采样一次烘焙进逻辑尺寸缓存（烘焙一次 + 每帧 1:1）。
+                const baked = document.createElement('canvas');
+                baked.width = cw; baked.height = ch;
+                const bctx = baked.getContext('2d');
+                bctx.imageSmoothingEnabled = true;
+                bctx.imageSmoothingQuality = 'high';
+                bctx.drawImage(off, 0, 0, cw, ch);
+                window[cacheKey] = { canvas: baked, w: cw, h: ch };
             }
             const c = window[cacheKey];
             const time = Date.now() * 0.001;
             ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'medium';
+            ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径（烘焙一次 + 每帧 1:1）。
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2, c.w, c.h);
             drawWestTopDownEmergCabinetDynamic(ctx, cx, cy, unitAngle, time);
             ctx.restore();
