@@ -15547,6 +15547,190 @@ function drawEyewashStationStandaloneDynamic(ctx, cx, cy, angle = 0, time = 0, f
     ctx.restore();
 }
 
+// =========================================================================
+// Level 8 · 西侧三角房（实验室）常驻电压不稳动态暗色罩子（5大区单区单闪版）
+// 分区：5 个大区（1区 x<400, 2区 400<=x<600, 3区 600<=x<850, 4区 850<=x<1050, 5区 x>=1050）
+// 边界：四条沿 50px 砖缝走的折线（y 每 100px 一段，k=floor((y-450)/100)，x 偏移 ((k*5+phase)%3-1)*50）
+// 闪烁：平时 5 区全亮（1.0）；每次纯随机选 1 个区（不与上次相同）单闪一次（0.2–0.35s）；
+//      闪完后 5 区全亮保持随机 2–6 秒再闪下一个区，最暗 0.60–0.72
+// =========================================================================
+const _l8LabZones = (function() {
+    function getBoundaryX(base, phase, k) {
+        const off = (((k * 5 + phase) % 3) - 1) * 50;
+        return base + off;
+    }
+
+    const bounds = [
+        { base: 400, phase: 1 },  // B1
+        { base: 600, phase: 3 },  // B2
+        { base: 850, phase: 2 },  // B3
+        { base: 1050, phase: 0 }  // B4
+    ];
+
+    const delays = [0.0, 0.4, 0.8, 0.4, 0.0];
+
+    const zones = [];
+    for (let i = 0; i < 5; i++) {
+        const leftB = i === 0 ? null : bounds[i - 1];
+        const rightB = i === 4 ? null : bounds[i];
+        const pts = [];
+
+        // 沿左边界向下走（k 从 0 到 15）
+        for (let k = 0; k <= 15; k++) {
+            const yTop = 450 + k * 100;
+            const yBottom = yTop + 100;
+            const x = leftB ? getBoundaryX(leftB.base, leftB.phase, k) : 100;
+            pts.push({ x: x, y: yTop });
+            pts.push({ x: x, y: yBottom });
+        }
+
+        // 沿右边界向上走（k 从 15 到 0）
+        for (let k = 15; k >= 0; k--) {
+            const yTop = 450 + k * 100;
+            const yBottom = yTop + 100;
+            const x = rightB ? getBoundaryX(rightB.base, rightB.phase, k) : 1350;
+            pts.push({ x: x, y: yBottom });
+            pts.push({ x: x, y: yTop });
+        }
+
+        zones.push({
+            id: i + 1,
+            delay: delays[i],
+            pts: pts
+        });
+    }
+    return zones;
+})();
+
+const _l8FlickerState = {
+    lastTime: 0,
+    activeZoneIdx: -1,      // 当前正在闪的区索引（0–4），-1 表示全亮待机
+    lastZoneIdx: -1,        // 上一次闪过的区索引（0–4）
+    flashStartTime: 0,
+    tDown: 0.08,
+    tHold: 0.05,
+    tUp: 0.15,
+    totalDuration: 0.28,
+    depth: 0.35,
+    lastFlashEndTime: 0,    // 上一次闪结束的时间
+    nextInterval: 2.5       // 下一次闪的间隔（随机 2–6 秒）
+};
+
+function _updateL8FlickerSignal(time) {
+    if (_l8FlickerState.lastTime === 0 || time < _l8FlickerState.lastTime || time - _l8FlickerState.lastTime > 1.0) {
+        _l8FlickerState.lastTime = time;
+        _l8FlickerState.activeZoneIdx = -1;
+        _l8FlickerState.lastFlashEndTime = time;
+        _l8FlickerState.nextInterval = 2.0 + Math.random() * 4.0;
+        return;
+    }
+    _l8FlickerState.lastTime = time;
+
+    // 1. 当前正在闪某一个区：检查是否结束
+    if (_l8FlickerState.activeZoneIdx >= 0) {
+        if (time - _l8FlickerState.flashStartTime >= _l8FlickerState.totalDuration) {
+            _l8FlickerState.activeZoneIdx = -1;
+            _l8FlickerState.lastFlashEndTime = time;
+            _l8FlickerState.nextInterval = 2.0 + Math.random() * 4.0; // 闪完后随机隔 2–6 秒
+        }
+        return;
+    }
+
+    // 2. 平时全亮：等待间隔（至少 2 秒）到了之后，纯随机选 1 个区（不能和上次同区）闪一下
+    if (time - _l8FlickerState.lastFlashEndTime >= _l8FlickerState.nextInterval) {
+        let nextIdx;
+        if (_l8FlickerState.lastZoneIdx >= 0 && _l8FlickerState.lastZoneIdx < 5) {
+            const r = Math.floor(Math.random() * 4);
+            nextIdx = r >= _l8FlickerState.lastZoneIdx ? r + 1 : r;
+        } else {
+            nextIdx = Math.floor(Math.random() * 5);
+        }
+
+        const tDown = 0.05 + Math.random() * 0.05; // 0.05–0.10 秒快速降下去
+        const tHold = 0.05;                        // 最暗处停约 0.05 秒
+        const tUp = 0.10 + Math.random() * 0.10;   // 0.10–0.20 秒回到 1.0
+        const minB = 0.60 + Math.random() * 0.12;  // 0.60–0.72（最暗不低于六成）
+
+        _l8FlickerState.activeZoneIdx = nextIdx;
+        _l8FlickerState.lastZoneIdx = nextIdx;
+        _l8FlickerState.flashStartTime = time;
+        _l8FlickerState.tDown = tDown;
+        _l8FlickerState.tHold = tHold;
+        _l8FlickerState.tUp = tUp;
+        _l8FlickerState.totalDuration = tDown + tHold + tUp;
+        _l8FlickerState.depth = 1.0 - minB;
+    }
+}
+
+function _sampleL8ActiveFlashBrightness(time) {
+    if (_l8FlickerState.activeZoneIdx < 0) return 1.0;
+    const dt = time - _l8FlickerState.flashStartTime;
+    if (dt <= 0 || dt >= _l8FlickerState.totalDuration) return 1.0;
+
+    let factor = 0;
+    if (dt < _l8FlickerState.tDown) {
+        const u = dt / _l8FlickerState.tDown;
+        factor = 0.5 - 0.5 * Math.cos(Math.PI * u);
+    } else if (dt < _l8FlickerState.tDown + _l8FlickerState.tHold) {
+        factor = 1.0;
+    } else {
+        const u = (dt - _l8FlickerState.tDown - _l8FlickerState.tHold) / _l8FlickerState.tUp;
+        factor = 0.5 + 0.5 * Math.cos(Math.PI * u);
+    }
+    return Math.max(0.60, Math.min(1.0, 1.0 - _l8FlickerState.depth * factor));
+}
+
+window.__drawL8LabFlicker = function(ctx, minScreenX, minScreenY, maxScreenX, maxScreenY) {
+    if (!ctx) return;
+
+    // 1. 视口剔除：西侧三角房包围盒 x 130–1330、y 460–1975
+    const camX = (typeof window !== 'undefined' && typeof window.cameraX === 'number') ? window.cameraX : 0;
+    const camY = (typeof window !== 'undefined' && typeof window.cameraY === 'number') ? window.cameraY : 0;
+    const vw = (typeof width !== 'undefined' && width > 0) ? width : (window.innerWidth || 1280);
+    const vh = (typeof height !== 'undefined' && height > 0) ? height : (window.innerHeight || 720);
+    const viewL = camX;
+    const viewR = camX + vw;
+    const viewT = camY;
+    const viewB = camY + vh;
+    if (viewR < 130 || viewL > 1330 || viewB < 460 || viewT > 1975) {
+        return;
+    }
+
+    // 2. 更新单区单闪状态
+    const time = Date.now() * 0.001;
+    _updateL8FlickerSignal(time);
+
+    // 平时 5 个区亮度都是 1.0，直接跳过不画任何罩子
+    if (_l8FlickerState.activeZoneIdx < 0) return;
+
+    const b = _sampleL8ActiveFlashBrightness(time);
+    const alpha = Math.max(0, Math.min(0.40, 1.0 - b));
+    if (alpha <= 0.002) return;
+
+    // 3. 只画当前被挑中的那 1 个区，其他 4 个区保持 1.0 不动
+    const zone = _l8LabZones[_l8FlickerState.activeZoneIdx];
+    if (!zone) return;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(150, 1200);
+    ctx.lineTo(1055, 470);
+    ctx.lineTo(1304, 1960);
+    ctx.closePath();
+    ctx.clip();
+
+    ctx.beginPath();
+    ctx.moveTo(zone.pts[0].x, zone.pts[0].y);
+    for (let p = 1; p < zone.pts.length; p++) {
+        ctx.lineTo(zone.pts[p].x, zone.pts[p].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = `rgba(0, 0, 0, ${alpha.toFixed(3)})`;
+    ctx.fill();
+
+    ctx.restore();
+};
+
 function getEyewashStationStandaloneObstacle(cx, cy, angle = 0, flipY = false) {
     const W = 21, H = 16;
     const halfW = W / 2, halfH = H / 2;

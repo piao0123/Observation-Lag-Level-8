@@ -28741,6 +28741,9 @@ function draw() {
             for (const cam of cameras) { if (cam) cam.__inBlindZone = inBlindZone(cam.x, cam.y); }
         }
     } catch (e3) {}
+    if (levelId === 'level7_test' && typeof window.__drawL8LabFlicker === 'function') {
+        try { window.__drawL8LabFlicker(ctx, minScreenX, minScreenY, maxScreenX, maxScreenY); } catch (e) { console.error('lab flicker:', e); }
+    }
     if (window.__drawLightingPass) { try { window.__drawLightingPass(ctx, { obstacles: obstacles, cameras: cameras, props: props, player: (typeof player !== 'undefined' ? player : (typeof window !== 'undefined' ? window.player : null)), enemies: (typeof enemies !== 'undefined' ? enemies : []), width: width, height: height, cameraX: window.cameraX || 0, cameraY: window.cameraY || 0, levelId: (typeof getCurrentLevelId === 'function' ? getCurrentLevelId() : ''), playerEffFov: (typeof getPlayerEffectiveFOV === 'function' ? getPlayerEffectiveFOV() : null) }); } catch (e2) { console.error("lighting pass:", e2); } }
     } catch (e) {
         console.error("Error during draw world:", e);
