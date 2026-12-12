@@ -839,5 +839,6 @@ export const LOG_TRANSLATION_MAP: Record<string, string> = {
   "拾取医疗包 (+35 生命值)": "Medkit acquired (+35 HP)",
   "拾取补给 (+50 防弹衣 / +40 能量)": "Supplies acquired (+50 Armor / +40 Energy)",
   "💾 已获取绝密数据芯片！区域主电源已重启，照明系统恢复。": "💾 Classified data secured! Main power restored, full lighting enabled.",
-  "全图盲区效果已到期": "Blind Zone duration expired"
+  "全图盲区效果已到期": "Blind Zone duration expired",
+  "⚠️ 敌方正在通过消毒通道，已将你移出通道外": "⚠️ Decon corridor occupied by hostile — relocated you outside"
 };

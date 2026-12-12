@@ -520,8 +520,9 @@
           // 2026-11-21：摄像头视野不再受墙/障碍物遮挡——辉光传空线段集 []，与引擎视锥（已不裁剪）同步；玩家与敌人的辉光仍用 segs。
           var _camR = (typeof cam.fovRange === 'number' && cam.fovRange > 0) ? cam.fovRange : 330;
           var _camOff = 16.5 * ((typeof cam.scale === 'number' && cam.scale > 0) ? cam.scale : 1);
-          var _camRgb = cam.detecting ? '255,51,51' : (cam.theme === 'l7' ? '16,185,129' : '0,255,102');
-          coneGlow(ctx, cam.x + Math.cos(a) * _camOff, cam.y + Math.sin(a) * _camOff, a, 0.45, _camR, [], _camRgb, 0.42);
+          var _camRgb = cam.detecting ? '255,51,51' : (cam.theme === 'l7' ? '16,185,129' : (cam.theme === 'l8white' ? '255,185,0' : '0,255,102'));
+          var _camPeakA = (!cam.detecting && cam.theme === 'l8white') ? 0.08 : 0.42;
+          coneGlow(ctx, cam.x + Math.cos(a) * _camOff, cam.y + Math.sin(a) * _camOff, a, 0.45, _camR, [], _camRgb, _camPeakA);
         }
       }
 
