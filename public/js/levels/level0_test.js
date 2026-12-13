@@ -14,7 +14,7 @@ window.level0MapHeight = 1000;
 
 const LEVEL_TEST = {
     id: "level0_test",
-    name: "测试关卡 - 地狱熔岩深渊",
+    name: "地狱隐藏关",
     themeColor: "#450a0a",
     gridColor: "rgba(239, 68, 68, 0.2)",
     accentColor: "#f97316",
@@ -163,16 +163,24 @@ const LEVEL_TEST = {
             props: [],
             zones: [],
             waypoints: [
-                { x: 80, y: 500 },
-                { x: 320, y: 170 },
-                { x: 720, y: 190 },
-                { x: 840, y: 500 },
-                { x: 720, y: 810 },
-                { x: 320, y: 810 },
-                { x: 1150, y: 500 },
-                { x: 1480, y: 500 },
-                { x: 1920, y: 500 },
-                { x: 2220, y: 500 }
+                // Zone 1: 寒冰狱前哨 (Indices 0 - 4)
+                { x: 120, y: 500, sector: 1 },
+                { x: 360, y: 200, sector: 1 },
+                { x: 740, y: 210, sector: 1 },
+                { x: 740, y: 790, sector: 1 },
+                { x: 360, y: 790, sector: 1 },
+                // Zone 2: 焦热熔岩走廊 (Indices 5 - 9) - 避开中央火山，由南北双过道分流绕行
+                { x: 920, y: 490, sector: 2 },
+                { x: 1220, y: 490, sector: 2 },
+                { x: 1500, y: 220, sector: 2 }, // 北侧熔岩池与火山间开阔通道
+                { x: 1500, y: 680, sector: 2 }, // 南侧熔岩河与火山间开阔通道
+                { x: 1720, y: 500, sector: 2 }, // 东侧出口通道
+                // Zone 3: 深渊祭坛要塞 (Indices 9 - 13)
+                { x: 1780, y: 500, sector: 3 },
+                { x: 1920, y: 360, sector: 3 },
+                { x: 2060, y: 500, sector: 3 },
+                { x: 1920, y: 640, sector: 3 },
+                { x: 2220, y: 500, sector: 3 }
             ],
             cameras: [
                 // 1. Zone 1 (寒冰狱 - 西侧入口隘口魂灯)
@@ -180,6 +188,7 @@ const LEVEL_TEST = {
                     x: 240,
                     y: 480,
                     baseAngle: 0.0,
+                    currentAngle: 0.0,
                     sweepRange: 0.75,
                     sweepSpeed: 0.011,
                     sweepTimer: 0,
@@ -193,6 +202,7 @@ const LEVEL_TEST = {
                     x: 520,
                     y: 220,
                     baseAngle: 0.4,
+                    currentAngle: 0.4,
                     sweepRange: 0.75,
                     sweepSpeed: 0.012,
                     sweepTimer: 1.5,
@@ -206,6 +216,7 @@ const LEVEL_TEST = {
                     x: 1150,
                     y: 200,
                     baseAngle: Math.PI * 0.4,
+                    currentAngle: Math.PI * 0.4,
                     sweepRange: 0.8,
                     sweepSpeed: 0.013,
                     sweepTimer: 0.8,
@@ -219,6 +230,7 @@ const LEVEL_TEST = {
                     x: 1350,
                     y: 760,
                     baseAngle: -Math.PI * 0.3,
+                    currentAngle: -Math.PI * 0.3,
                     sweepRange: 0.8,
                     sweepSpeed: 0.012,
                     sweepTimer: 2.2,
@@ -232,6 +244,7 @@ const LEVEL_TEST = {
                     x: 1920,
                     y: 500,
                     baseAngle: 0.0,
+                    currentAngle: 0.0,
                     sweepRange: Math.PI * 2,
                     sweepSpeed: 0.009,
                     sweepTimer: 3.0,

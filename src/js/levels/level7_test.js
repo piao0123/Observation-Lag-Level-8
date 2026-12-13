@@ -1,10 +1,10 @@
 // ---- L8 拆分：显式 import 搬走的顶层定义（无 import 时打包器会当死代码删掉定义，只留裸调用，导致运行时 is not defined）----
-import { drawBufferCorridorSystem, getAirtightBlastDoor, getBufferDeconAirNozzles, getBufferDeconGrating, getBufferDeconLiquidNozzles, getBufferDressingLockers, getBufferDressingMonitor, getBufferDressingSink, getBufferDressingSuitRack, getCircularPodWorkstation, getPodium, getSectorWorkstation, getServerCluster, getTripleCubicleWorkstation } from './level7_test_middle.js';
-import { getWestAutopsyTableObstacle, getWestAutopsyTrayObstacle, getWestBucketObstacle, getWestCoiledHoseProp, getWestStepStoolObstacle, getWestToolCartObstacle } from './level7_test_autopsy.js';
-import { getWestHeptaIncubationUnitObstacle, getWestPentaIncubationUnitObstacle } from './level7_test_pods.js';
-import { getWestBench04Obstacle, getWestBench05Obstacle, getWestBench06Obstacle } from './level7_test_benches_a.js';
-import { getWestBench01Obstacle, getWestBench02Obstacle, getWestBench03Obstacle } from './level7_test_benches_b.js';
-import { drawWestFloorBloodAndDragTrails, getEyewashStationStandaloneObstacle, getFireExtinguisherPairStandaloneObstacle, getWestWeaponRangeObstacle } from './level7_test_weapon.js';
+import { drawBufferCorridorSystem, getAirtightBlastDoor, getBufferDeconAirNozzles, getBufferDeconGrating, getBufferDeconLiquidNozzles, getBufferDressingLockers, getBufferDressingMonitor, getBufferDressingSink, getBufferDressingSuitRack, getCircularPodWorkstation, getPodium, getSectorWorkstation, getServerCluster, getTripleCubicleWorkstation } from './level7_test/level7_test_middle.js';
+import { getWestAutopsyTableObstacle, getWestAutopsyTrayObstacle, getWestBucketObstacle, getWestCoiledHoseProp, getWestStepStoolObstacle, getWestToolCartObstacle } from './level7_test/level7_test_autopsy.js';
+import { getWestHeptaIncubationUnitObstacle, getWestPentaIncubationUnitObstacle } from './level7_test/level7_test_pods.js';
+import { getWestBench04Obstacle, getWestBench05Obstacle, getWestBench06Obstacle } from './level7_test/level7_test_benches_a.js';
+import { getWestBench01Obstacle, getWestBench02Obstacle, getWestBench03Obstacle } from './level7_test/level7_test_benches_b.js';
+import { drawWestFloorBloodAndDragTrails, getEyewashStationStandaloneObstacle, getFireExtinguisherPairStandaloneObstacle, getWestWeaponRangeObstacle } from './level7_test/level7_test_weapon.js';
 
 // =========================================================================
 // LEVEL 8: 测试关卡 · 指挥中心全图 (COMMAND CENTER - FULL MAP TEST LEVEL)
@@ -23,7 +23,8 @@ const LEVEL_7_TEST = {
     themeColor: "#022c22",
     gridColor: "rgba(16, 185, 129, 0.22)",
     accentColor: "#10b981",
-    playerStart: { x: 1600, y: 900 },
+    // 测试临时出生点：五联舱西南侧空地，方便测试破舱；原出生点 { x: 1600, y: 900 }，测完改回
+    playerStart: { x: 900, y: 920 },
 
     getMapLayout: (width, height) => {
         const cx = 1600;

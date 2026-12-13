@@ -193,6 +193,12 @@ function __l78CancelReload() {
     __l78ReloadTimer = 0;
     __l78ReloadWeaponId = 0;
 }
+function __l78ResetAmmo() {
+    for (const k of Object.keys(__l78Ammo)) {
+        delete __l78Ammo[k];
+    }
+    __l78CancelReload();
+}
 function __l78TickReload() {
     if (!__l78Reloading) return;
     __l78ReloadTimer++;
@@ -529,6 +535,941 @@ const lavaCircles = [];
 const bloodSacrificeSeals = [];
 // 2026-11-02：地狱血祭完成祭坛法阵（复用血祭印风格，粒子升天红→青渐变）
 const hellAltarSeals = [];
+const podPuddles = [];
+const POD_PARTICLE_CAP = 200;
+const podParticles = [];
+const podLiquidJets = [];
+const podImpactFlashes = [];
+const podRimShedders = [];
+let podCreatureNextId = 1000;
+
+function pushPodParticle(pt) {
+    if (podParticles.length >= POD_PARTICLE_CAP) {
+        podParticles.shift();
+    }
+    podParticles.push(pt);
+}
+
+function getLinePolygonEntryPoint(x1, y1, x2, y2, polygon) {
+    if (!polygon || polygon.length < 3) return { x: x2, y: y2 };
+    if (typeof isPointInPolygon === 'function' && isPointInPolygon(x1, y1, polygon)) {
+        return { x: x1, y: y1 };
+    }
+    let bestT = Infinity;
+    const dx = x2 - x1, dy = y2 - y1;
+    for (let k = 0; k < polygon.length; k++) {
+        const p1 = polygon[k];
+        const p2 = polygon[(k + 1) % polygon.length];
+        const x3 = p1.x, y3 = p1.y, x4 = p2.x, y4 = p2.y;
+        const denom = (y4 - y3) * dx - (x4 - x3) * dy;
+        if (denom === 0) continue;
+        const ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom;
+        const ub = (dx * (y1 - y3) - dy * (x1 - x3)) / denom;
+        if (ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1 && ua < bestT) {
+            bestT = ua;
+        }
+    }
+    if (bestT !== Infinity) {
+        return { x: x1 + dx * bestT, y: y1 + dy * bestT };
+    }
+    return { x: (x1 + x2) * 0.5, y: (y1 + y2) * 0.5 };
+}
+
+function findWestPentaPodBulletHit(b, nextBX, nextBY, hitObs, segX1, segY1) {
+    if (!hitObs || hitObs.label !== 'WEST PENTA INCUBATION UNIT') return null;
+    const bays = (typeof window !== 'undefined' && Array.isArray(window.WEST_PENTA_POD_BAYS)) ? window.WEST_PENTA_POD_BAYS : null;
+    const inGlass = (typeof window !== 'undefined' && typeof window.isPointInWestPentaBayGlass === 'function') ? window.isPointInWestPentaBayGlass : null;
+    if (!bays || !inGlass) return null;
+
+    const cx = (typeof hitObs.cx === 'number') ? hitObs.cx : 1018.93;
+    const cy = (typeof hitObs.cy === 'number') ? hitObs.cy : 712.87;
+    const unitAngle = (typeof hitObs.unitAngle === 'number') ? hitObs.unitAngle : 1.4048;
+    const cosA = Math.cos(unitAngle);
+    const sinA = Math.sin(unitAngle);
+
+    const startX = (typeof segX1 === 'number') ? segX1 : b.x;
+    const startY = (typeof segY1 === 'number') ? segY1 : b.y;
+    const entry = getLinePolygonEntryPoint(startX, startY, nextBX, nextBY, hitObs.points);
+    const dx0 = entry.x - cx;
+    const dy0 = entry.y - cy;
+    const lx0 = dx0 * cosA + dy0 * sinA;
+    const ly0 = -dx0 * sinA + dy0 * cosA;
+
+    const vMag = Math.hypot(b.vx, b.vy);
+    if (vMag < 1e-4) return null;
+    const uxWorld = b.vx / vMag;
+    const uyWorld = b.vy / vMag;
+    const ulx = uxWorld * cosA + uyWorld * sinA;
+    const uly = -uxWorld * sinA + uyWorld * cosA;
+
+    // 沿局部射线穿透培养舱包络盒，取最先命中的玻璃胶囊
+    for (let s = 0; s <= 250; s += 2) {
+        const lx = lx0 + ulx * s;
+        const ly = ly0 + uly * s;
+        if (s > 2 && (lx < -114.5 || lx > 114.5 || ly < -57.5 || ly > 57.5)) break;
+        for (let k = 0; k < bays.length; k++) {
+            const bay = bays[k];
+            if (!bay) continue;
+            if (inGlass(lx, ly, bay.bx)) {
+                if ((bay.idx === 4 || bay.idx === 5) && bay.breakable && !bay.broken && !bay.breaching) {
+                    const hitWorldX = cx + lx * cosA - ly * sinA;
+                    const hitWorldY = cy + lx * sinA + ly * cosA;
+                    return { bay, lx, ly, hitWorldX, hitWorldY, cx, cy, unitAngle };
+                }
+                return null;
+            }
+        }
+    }
+    return null;
+}
+
+function createPodFluidDrop(x, y, baseAng, spread, spdMin, spdMax, tier, lifeMin, lifeMax, drag = 0.946) {
+    const fluidColors = ['#10b981', '#34d399', '#059669', '#6ee7b7'];
+    const ang = baseAng + (Math.random() - 0.5) * spread;
+    const spd = spdMin + Math.random() * (spdMax - spdMin);
+    let size = 2.0;
+    if (tier === 2) {
+        size = 3.5 + Math.random() * 1.7;
+    } else if (tier === 1) {
+        size = 1.9 + Math.random() * 1.2;
+    } else {
+        size = 0.9 + Math.random() * 0.6;
+    }
+    const maxLife = lifeMin + Math.random() * (lifeMax - lifeMin);
+    return {
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - (tier === 2 ? 0.25 : 0.14),
+        gravity: tier === 2 ? 0.145 : (tier === 1 ? 0.125 : 0.085),
+        drag,
+        life: maxLife,
+        maxLife,
+        size,
+        dropTier: tier,
+        color: fluidColors[Math.floor(Math.random() * fluidColors.length)],
+        isFluidDrop: true
+    };
+}
+
+function spawnPodImpactFlash(x, y, outX, outY) {
+    if (podImpactFlashes.length >= 2) {
+        podImpactFlashes.shift();
+    }
+    const rays = [];
+    const baseAng = Math.atan2(outY, outX);
+    for (let k = 0; k < 6; k++) {
+        rays.push({
+            ang: baseAng + (k / 6) * Math.PI * 2 + (Math.random() - 0.5) * 0.25,
+            len: 9 + Math.random() * 8
+        });
+    }
+    podImpactFlashes.push({
+        x,
+        y,
+        age: 0,
+        duration: 0.09,
+        rays
+    });
+}
+
+function spawnPodLiquidJet(cx, cy, unitAngle, bayIdx, bx) {
+    const cosA = Math.cos(unitAngle);
+    const sinA = Math.sin(unitAngle);
+    const outX = -sinA;
+    const outY = cosA;
+    const originX = cx + bx * cosA - 12 * sinA;
+    const originY = cy + bx * sinA + 12 * cosA;
+    for (let i = podLiquidJets.length - 1; i >= 0; i--) {
+        if (podLiquidJets[i].bayIdx === bayIdx) podLiquidJets.splice(i, 1);
+    }
+    if (podLiquidJets.length >= 2) {
+        podLiquidJets.shift();
+    }
+    podLiquidJets.push({
+        bayIdx,
+        x: originX,
+        y: originY,
+        outX,
+        outY,
+        baseAng: Math.atan2(outY + 0.36, outX),
+        age: 0,
+        jetDuration: 0.56,
+        dripDuration: 0.30,
+        emitAccum: 0
+    });
+}
+
+function triggerPodBreakoutBurst(b) {
+    const cosA = Math.cos(b.unitAngle);
+    const sinA = Math.sin(b.unitAngle);
+    const outX = -sinA;
+    const outY = cosA;
+    const shardColors = ['#e0f2fe', '#cffafe', '#f0fdfa', '#a5f3fc'];
+    const baseOutAng = Math.atan2(outY, outX);
+    const breachX = b.midX;
+    const breachY = b.midY;
+
+    // 突破瞬间同帧触发裂口白闪（回到原版强度）
+    spawnPodImpactFlash(breachX + outX * 2, breachY + outY * 2, outX, outY);
+
+    // 回归原版半透明玻璃碎渣质感与短寿命坠落重量感；仅数量加五成 (21→32)、初速扩两成半 (×1.25 范围)
+    for (let k = 0; k < 32; k++) {
+        const ang = baseOutAng + (Math.random() - 0.5) * Math.PI * 1.25;
+        const sizeClass = k % 5; // 0:多边形块 1,2:三角碎片 3,4:细刺
+        const size = sizeClass === 0
+            ? (3.6 + Math.random() * 1.7)
+            : (sizeClass <= 2 ? (2.3 + Math.random() * 1.3) : (1.4 + Math.random() * 1.1));
+        const spd = ((sizeClass === 0 ? 1.95 : 2.35) + Math.random() * 2.15) * 1.25;
+        const maxLife = 30 + Math.random() * 10; // 0.50–0.67s @ 60fps
+        pushPodParticle({
+            x: breachX + (Math.random() - 0.5) * 7,
+            y: breachY + (Math.random() - 0.5) * 7,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 0.38,
+            gravity: 0.14,
+            drag: 0.96,
+            life: maxLife,
+            maxLife,
+            size,
+            rot: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() - 0.5) * 0.40,
+            shardType: sizeClass === 0 ? 2 : (sizeClass <= 2 ? 0 : 1),
+            color: shardColors[k % shardColors.length],
+            isGlassShard: true
+        });
+    }
+
+    // 破后裂口残玻璃边缘短暂掉屑（0.90s 内自然停止）
+    if (podRimShedders.length >= 2) {
+        podRimShedders.shift();
+    }
+    podRimShedders.push({
+        x: breachX,
+        y: breachY,
+        outX,
+        outY,
+        perpX: cosA,
+        perpY: sinA,
+        age: 0,
+        duration: 0.90,
+        emitAccum: 0
+    });
+
+    // 带压集中喷涌（与突破瞬间同帧触发，量感与喷涌强度保持不变）
+    const baseFluidAng = Math.atan2(outY + 0.36, outX);
+    for (let k = 0; k < 16; k++) {
+        const tier = k < 5 ? 2 : (k < 12 ? 1 : 0);
+        pushPodParticle(createPodFluidDrop(
+            breachX + outX * 3 + (Math.random() - 0.5) * 6,
+            breachY + outY * 3 + (Math.random() - 0.5) * 6,
+            baseFluidAng,
+            0.82,
+            3.6,
+            6.4,
+            tier,
+            40,
+            56,
+            0.942
+        ));
+    }
+    spawnPodLiquidJet(b.cx, b.cy, b.unitAngle, b.bayIdx, b.bx);
+    spawnPodPuddle(b.cx, b.cy, b.unitAngle, b.bayIdx, b.bx);
+}
+
+function findPodBreakoutLanding(cx, cy, unitAngle, bx, bodyRadius = 12) {
+    const cosA = Math.cos(unitAngle);
+    const sinA = Math.sin(unitAngle);
+    const lyOffsets = [85, 92, 100, 108];
+    const lxOffsets = [0, -14, 14, -24, 24];
+    for (let i = 0; i < lyOffsets.length; i++) {
+        for (let j = 0; j < lxOffsets.length; j++) {
+            const lx = bx + lxOffsets[j];
+            const ly = lyOffsets[i];
+            const wx = cx + lx * cosA - ly * sinA;
+            const wy = cy + lx * sinA + ly * cosA;
+            if (typeof checkEnemyWallCollision !== 'function' || !checkEnemyWallCollision(wx, wy, bodyRadius)) {
+                return { x: wx, y: wy, ly };
+            }
+        }
+    }
+    return {
+        x: cx + bx * cosA - 85 * sinA,
+        y: cy + bx * sinA + 85 * cosA,
+        ly: 85
+    };
+}
+
+function spawnWestPentaPodBreakoutCreature(hit, dmgResult) {
+    if (!hit || !hit.bay || !dmgResult || !dmgResult.justBroke) return null;
+    if (hit.bay.creatureSpawned) return null;
+    hit.bay.creatureSpawned = true;
+
+    const cosA = Math.cos(hit.unitAngle);
+    const sinA = Math.sin(hit.unitAngle);
+    const outX = -sinA;
+    const outY = cosA;
+    const frontAngle = Math.atan2(outY, outX);
+    const bx = hit.bay.bx;
+    const podScale = 0.70;
+
+    const startX = hit.cx + bx * cosA - 4 * sinA;
+    const startY = hit.cy + bx * sinA + 4 * cosA;
+    const midX = hit.cx + bx * cosA - 22 * sinA;
+    const midY = hit.cy + bx * sinA + 22 * cosA;
+    const landPt = findPodBreakoutLanding(hit.cx, hit.cy, hit.unitAngle, bx, Math.round(16 * podScale));
+
+    const isCerb = hit.bay.creature === 'cerberus';
+    const hp = isCerb ? 400 : 180;
+    const shield = isCerb ? 220 : 100;
+
+    const creature = {
+        id: podCreatureNextId++,
+        x: startX,
+        y: startY,
+        angle: frontAngle,
+        hp,
+        maxHp: hp,
+        podScale,
+        isDemon: true,
+        isCerberus: isCerb,
+        isObserver: false,
+        isJammer: false,
+        isSuited: false,
+        isSpecial: false,
+        isWhite: false,
+        hasGasMask: false,
+        maskStyle: '',
+        homeRoom: 'west',
+        currentRoom: 'west',
+        isCorridorPatroller: false,
+        assignedCorridorId: null,
+        corridorRun: null,
+        corridorRoomPatrolLeft: 0,
+        shield,
+        maxShield: shield,
+        jammerBlindActive: false,
+        jammerZoneX: landPt.x,
+        jammerZoneY: landPt.y,
+        jammerBlindRadius: 130,
+        jammerBlindDuration: 0,
+        jammerBlindCooldown: 0,
+        jammerEvadeAngle: 0,
+        jammerEvadeTimer: 0,
+        jammerEvadeBurst: 0,
+        alert: true,
+        alertCooldown: 400,
+        pendingDamage: 0,
+        pendingDamageInAltar: false,
+        targetWaypoint: (typeof randomL8RoomWaypoint === 'function') ? randomL8RoomWaypoint('west') : 0,
+        stuckFrames: 0,
+        spawnGraceTimer: 0,
+        confusedTimer: 0,
+        confusedAngle: 0,
+        patrolSpeed: isCerb ? 1.8 : 1.3,
+        walkCycle: 0,
+        hitTimer: 0,
+        flashTimer: 0,
+        scanAngle: Math.random() * 6,
+        shootCooldown: isCerb ? 999999 : 0,
+        grenadeCooldown: 0,
+        meleeCooldown: 0,
+        deathAlpha: 1.0,
+        podBreakout: {
+            bay: hit.bay,
+            bayIdx: hit.bay.idx,
+            bx,
+            cx: hit.cx,
+            cy: hit.cy,
+            unitAngle: hit.unitAngle,
+            hitWorldX: hit.hitWorldX,
+            hitWorldY: hit.hitWorldY,
+            startX,
+            startY,
+            midX,
+            midY,
+            landX: landPt.x,
+            landY: landPt.y,
+            frontAngle,
+            age: 0,
+            breakAt: 0.15,
+            landAt: 0.42,
+            totalDur: 0.56,
+            scalePulse: 1.0,
+            burstTriggered: false
+        }
+    };
+    if (isCerb) {
+        creature.isPouncing = false;
+        creature.pounceTimer = 0;
+        creature.pounceCooldown = 0;
+        creature.tailCooldown = 0;
+        creature.tailLashAnim = 0;
+    }
+
+    if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+        enemies.push(creature);
+    }
+    return creature;
+}
+
+function updatePodBreakoutEnemy(e, ff, dtSec) {
+    const b = e && e.podBreakout;
+    if (!b) return;
+    b.age += dtSec;
+
+    const invalidateDynamicCache = () => {
+        if (typeof window !== 'undefined') {
+            const dynObj = window['__dyn_drawWestPentaIncubationUnitDynamic_' + b.cx + '_' + b.cy];
+            if (dynObj) dynObj.lastT = -1;
+        }
+    };
+
+    if (b.age < b.breakAt) {
+        // 0 ~ 0.15s 短急顶压段：裂纹逐级崩裂蔓延、玻璃微震、液体晃动，外部活体暂不显现
+        const t = Math.max(0, Math.min(1, b.age / b.breakAt));
+        if (b.bay) {
+            b.bay.breaching = true;
+            b.bay.breachT = t;
+        }
+        invalidateDynamicCache();
+        e.x = b.startX;
+        e.y = b.startY;
+        e.angle = b.frontAngle;
+        b.scalePulse = 1.0;
+        return;
+    }
+
+    if (!b.burstTriggered) {
+        // 突破瞬间（0.15s 同帧）：舱室切空洞 + 活体穿过裂口 + 碎片/喷涌/冲击闪光/液洼同步触发
+        b.burstTriggered = true;
+        if (b.bay) {
+            b.bay.breaching = false;
+            b.bay.breachT = 1;
+            b.bay.broken = true;
+            b.bay.brokenAt = Date.now() * 0.001;
+        }
+        invalidateDynamicCache();
+        e.x = b.midX;
+        e.y = b.midY;
+        e.angle = b.frontAngle;
+        b.scalePulse = 0.94;
+        triggerPodBreakoutBurst(b);
+    }
+
+    if (b.age < b.landAt) {
+        // 0.15 ~ 0.42s 冲出落地段（0.27s）：高初速冲出、落地前急减速（3.6 次方 ease-out）
+        const t = Math.max(0, Math.min(1, (b.age - b.breakAt) / (b.landAt - b.breakAt)));
+        const ease = 1 - Math.pow(1 - t, 3.6);
+        e.x = b.midX + (b.landX - b.midX) * ease;
+        e.y = b.midY + (b.landY - b.midY) * ease;
+        e.angle = b.frontAngle;
+        e.walkCycle += (0.38 * (1 - 0.65 * t)) * ff;
+        b.scalePulse = 0.94 + 0.06 * ease;
+    } else if (b.age < b.totalDur) {
+        // 0.42 ~ 0.56s 落地短暂停顿（0.14s）：站稳/咆哮脉冲后转正常追击
+        const t = Math.max(0, Math.min(1, (b.age - b.landAt) / (b.totalDur - b.landAt)));
+        e.x = b.landX;
+        e.y = b.landY;
+        if (typeof player !== 'undefined' && player) {
+            const toPlayerAngle = Math.atan2(player.y - e.y, player.x - e.x);
+            e.angle = turnAngleTowards(e.angle, toPlayerAngle, 0.28 * ff);
+        }
+        b.scalePulse = 1.0 + 0.08 * Math.sin(t * Math.PI);
+    } else {
+        // 0.56s 结束：恢复正常碰撞并直接 alert 追击玩家
+        e.x = b.landX;
+        e.y = b.landY;
+        e.podBreakout = null;
+        e.alert = true;
+        e.alertCooldown = 400;
+        e.spawnGraceTimer = 0;
+        if (!e.isCerberus) e.shootCooldown = 14;
+    }
+}
+
+function spawnWestPentaPodImpactParticles(hit, dmgResult) {
+    if (!hit || !dmgResult || !dmgResult.hit) return;
+    if (dmgResult.justBroke) {
+        // 顶压段不提前产生碎片、闪光与喷涌，统一延后至突破瞬间同帧触发
+        return;
+    }
+    const cosA = Math.cos(hit.unitAngle);
+    const sinA = Math.sin(hit.unitAngle);
+    // 舱体正前方外法向（局部 +y 方向）
+    const outX = -sinA;
+    const outY = cosA;
+    const shardColors = ['#e0f2fe', '#cffafe', '#f0fdfa', '#a5f3fc'];
+    const baseOutAng = Math.atan2(outY, outX);
+
+    // 未破受击：少量玻璃碎屑反馈；半血以下（<=80）额外渗出少量翡翠液滴
+    const isWarnHp = dmgResult.hp <= (dmgResult.maxHp || 160) * 0.5;
+    const chipCount = isWarnHp ? 6 : 4;
+    for (let k = 0; k < chipCount; k++) {
+        const ang = baseOutAng + (Math.random() - 0.5) * 1.6;
+        const spd = 1.2 + Math.random() * 1.9;
+        pushPodParticle({
+            x: hit.hitWorldX,
+            y: hit.hitWorldY,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 0.25,
+            gravity: 0.11,
+            drag: 0.96,
+            life: 16 + Math.random() * 6,
+            maxLife: 22,
+            size: 1.8 + Math.random() * 1.7,
+            rot: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() - 0.5) * 0.28,
+            shardType: k % 2,
+            color: shardColors[k % shardColors.length],
+            isGlassShard: true
+        });
+    }
+    if (isWarnHp) {
+        const leakAng = Math.atan2(outY + 0.5, outX);
+        for (let k = 0; k < 5; k++) {
+            pushPodParticle(createPodFluidDrop(
+                hit.hitWorldX + outX * 2,
+                hit.hitWorldY + outY * 2,
+                leakAng,
+                1.15,
+                0.9,
+                2.4,
+                k === 0 ? 1 : 0,
+                24,
+                32,
+                0.955
+            ));
+        }
+    }
+}
+
+function updatePodEffects(ff, dtSec) {
+    // 1. 持续高压液流喷涌（0.56s 紧窄连续高压喷流覆盖 0.4s 冲出阶段 + 0.30s 滴落衰减）
+    for (let i = podLiquidJets.length - 1; i >= 0; i--) {
+        const jet = podLiquidJets[i];
+        jet.age += dtSec;
+        const totalDur = jet.jetDuration + jet.dripDuration;
+        if (jet.age < jet.jetDuration) {
+            const rate = 95; // ~53 颗连续喷射液滴
+            jet.emitAccum += rate * dtSec;
+            while (jet.emitAccum >= 1) {
+                jet.emitAccum -= 1;
+                const r = Math.random();
+                const tier = r < 0.28 ? 2 : (r < 0.70 ? 1 : 0);
+                const pressure = 1.0 - (jet.age / jet.jetDuration) * 0.25;
+                pushPodParticle(createPodFluidDrop(
+                    jet.x + jet.outX * (2 + Math.random() * 4) + (Math.random() - 0.5) * 7,
+                    jet.y + jet.outY * (2 + Math.random() * 4) + (Math.random() - 0.5) * 7,
+                    jet.baseAng,
+                    0.72,
+                    3.8 * pressure,
+                    6.8 * pressure,
+                    tier,
+                    36,
+                    52,
+                    0.944
+                ));
+            }
+        } else if (jet.age < totalDur) {
+            const dripT = (jet.age - jet.jetDuration) / jet.dripDuration;
+            const rate = 23 * (1 - dripT * 0.45);
+            jet.emitAccum += rate * dtSec;
+            while (jet.emitAccum >= 1) {
+                jet.emitAccum -= 1;
+                pushPodParticle(createPodFluidDrop(
+                    jet.x + jet.outX * 2 + (Math.random() - 0.5) * 7,
+                    jet.y + jet.outY * 2 + (Math.random() - 0.5) * 7,
+                    jet.baseAng + 0.14,
+                    0.75,
+                    1.0,
+                    2.2,
+                    Math.random() < 0.45 ? 1 : 0,
+                    24,
+                    36,
+                    0.952
+                ));
+            }
+        } else {
+            podLiquidJets.splice(i, 1);
+        }
+    }
+
+    // 2. 破舱瞬间白闪脉冲计时
+    for (let i = podImpactFlashes.length - 1; i >= 0; i--) {
+        podImpactFlashes[i].age += dtSec;
+        if (podImpactFlashes[i].age >= podImpactFlashes[i].duration) {
+            podImpactFlashes.splice(i, 1);
+        }
+    }
+
+    // 2.5 破后裂口残玻璃边缘短暂掉屑（<1s 止）
+    const rimColors = ['#e0f2fe', '#cffafe', '#a5f3fc'];
+    for (let i = podRimShedders.length - 1; i >= 0; i--) {
+        const rs = podRimShedders[i];
+        rs.age += dtSec;
+        if (rs.age >= rs.duration) {
+            podRimShedders.splice(i, 1);
+            continue;
+        }
+        const rate = 9.5 * (1 - 0.45 * (rs.age / rs.duration));
+        rs.emitAccum += rate * dtSec;
+        while (rs.emitAccum >= 1) {
+            rs.emitAccum -= 1;
+            const side = (Math.random() - 0.5) * 20;
+            const maxLife = 16 + Math.random() * 8;
+            pushPodParticle({
+                x: rs.x + rs.perpX * side + rs.outX * (1 + Math.random() * 4),
+                y: rs.y + rs.perpY * side + rs.outY * (1 + Math.random() * 4),
+                vx: rs.outX * (0.3 + Math.random() * 0.65) + (Math.random() - 0.5) * 0.55,
+                vy: 0.45 + Math.random() * 0.7,
+                gravity: 0.14,
+                drag: 0.96,
+                life: maxLife,
+                maxLife,
+                size: 1.05 + Math.random() * 0.85,
+                rot: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 0.40,
+                shardType: Math.random() < 0.35 ? 0 : 1,
+                color: rimColors[Math.floor(Math.random() * rimColors.length)],
+                isGlassShard: true
+            });
+        }
+    }
+
+    // 3. 破舱专属玻璃碎片与液滴物理更新（重力下坠，无悬浮拖尾）
+    for (let i = podParticles.length - 1; i >= 0; i--) {
+        const p = podParticles[i];
+        p.x += p.vx * ff;
+        p.y += p.vy * ff;
+        if (p.gravity) p.vy += p.gravity * ff;
+        const drag = p.drag || (p.isGlassShard ? 0.96 : 0.946);
+        p.vx *= Math.pow(drag, ff);
+        if (p.isFluidDrop) p.vy *= Math.pow(drag, ff);
+        if (p.rotSpeed) p.rot = (p.rot || 0) + p.rotSpeed * ff;
+        p.life -= ff;
+        if (p.life <= 0) {
+            podParticles.splice(i, 1);
+        }
+    }
+}
+
+function drawPodEffects() {
+    // 1. 高压喷涌段：紧窄高速水柱扇面 + 破口细雾层
+    for (let i = 0; i < podLiquidJets.length; i++) {
+        const jet = podLiquidJets[i];
+        const totalDur = jet.jetDuration + jet.dripDuration;
+        if (jet.age >= totalDur) continue;
+
+        const baseAng = jet.baseAng;
+        ctx.save();
+        ctx.translate(jet.x, jet.y);
+        ctx.rotate(baseAng);
+
+        if (jet.age < jet.jetDuration) {
+            const p = 1 - (jet.age / jet.jetDuration);
+            const jetLen = 20 + 16 * Math.sin(Math.min(1, jet.age / 0.14) * Math.PI * 0.5) * (0.45 + 0.55 * p);
+            ctx.globalAlpha = 0.54 * (0.35 + 0.65 * p);
+            const grad = ctx.createLinearGradient(0, 0, jetLen, 0);
+            grad.addColorStop(0, '#ecfdf5');
+            grad.addColorStop(0.28, '#34d399');
+            grad.addColorStop(0.75, 'rgba(16, 185, 129, 0.45)');
+            grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(0, -3.5);
+            ctx.lineTo(jetLen, -9.2 * (0.75 + 0.25 * p));
+            ctx.lineTo(jetLen * 1.08, 0);
+            ctx.lineTo(jetLen, 9.2 * (0.75 + 0.25 * p));
+            ctx.lineTo(0, 3.5);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // 破口细雾层（沿喷流方向吹出的柔和水汽薄雾，不占粒子额度）
+        const mistLife = 1 - (jet.age / totalDur);
+        for (let m = 0; m < 5; m++) {
+            const phase = ((jet.age * 3.1 + m * 0.21) % 1);
+            const dist = 5 + phase * 28;
+            const spreadY = Math.sin(m * 2.3 + jet.age * 7) * (2.5 + phase * 6.5);
+            const mr = 5.5 + phase * 8.5;
+            const mAlpha = (1 - phase) * mistLife * 0.22;
+            if (mAlpha <= 0.005) continue;
+            ctx.globalAlpha = mAlpha;
+            const mg = ctx.createRadialGradient(dist, spreadY, 0.5, dist, spreadY, mr);
+            mg.addColorStop(0, 'rgba(209, 250, 229, 0.90)');
+            mg.addColorStop(0.55, 'rgba(52, 211, 153, 0.45)');
+            mg.addColorStop(1, 'rgba(16, 185, 129, 0)');
+            ctx.fillStyle = mg;
+            ctx.beginPath();
+            ctx.arc(dist, spreadY, mr, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
+
+    // 2. 破舱专属玻璃碎块 & 分级液滴（回到原版混排层级与半透明玻璃渣画风）
+    for (let i = 0; i < podParticles.length; i++) {
+        const p = podParticles[i];
+        const alpha = Math.max(0, Math.min(1, p.maxLife ? (p.life / p.maxLife) : 1));
+        ctx.globalAlpha = alpha;
+        if (p.isGlassShard) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot || 0);
+            const s = p.size || 2.8;
+            if (p.shardType === 2) {
+                // 不规则四/五边形半透明玻璃碎块
+                ctx.fillStyle = p.color || '#e0f2fe';
+                ctx.beginPath();
+                ctx.moveTo(-s * 0.85, -s * 0.42);
+                ctx.lineTo(s * 0.15, -s * 0.72);
+                ctx.lineTo(s * 0.92, -s * 0.10);
+                ctx.lineTo(s * 0.36, s * 0.68);
+                ctx.lineTo(-s * 0.55, s * 0.52);
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+                ctx.lineWidth = 0.55;
+                ctx.stroke();
+            } else if (p.shardType === 0) {
+                ctx.fillStyle = p.color || '#e0f2fe';
+                ctx.beginPath();
+                ctx.moveTo(-s, -s * 0.48);
+                ctx.lineTo(s * 1.05, 0.08 * s);
+                ctx.lineTo(-s * 0.22, s * 0.72);
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.78)';
+                ctx.lineWidth = 0.48;
+                ctx.stroke();
+            } else {
+                ctx.strokeStyle = p.color || '#cffafe';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.moveTo(-s * 1.15, -s * 0.22);
+                ctx.lineTo(s * 0.12, s * 0.18);
+                ctx.lineTo(s * 1.10, -s * 0.14);
+                ctx.stroke();
+            }
+            ctx.restore();
+        } else if (p.isFluidDrop) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(Math.atan2(p.vy, p.vx));
+            const r = p.size || 2.2;
+            ctx.fillStyle = p.color || '#10b981';
+            ctx.beginPath();
+            if (p.dropTier === 2) {
+                ctx.ellipse(0, 0, r * 1.25, r * 0.92, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(167, 243, 208, 0.82)';
+                ctx.beginPath();
+                ctx.ellipse(-r * 0.25, -r * 0.26, r * 0.42, r * 0.26, -0.35, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (p.dropTier === 1) {
+                ctx.ellipse(0, 0, r * 1.35, r * 0.80, 0, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+    }
+
+    // 3. 破裂瞬间原版减弱白青闪光 + 短裂纹线（不带爆炸圆环）
+    for (let i = 0; i < podImpactFlashes.length; i++) {
+        const fl = podImpactFlashes[i];
+        const t = Math.max(0, Math.min(1, fl.age / fl.duration));
+        const a = 1 - t;
+        ctx.save();
+        ctx.translate(fl.x, fl.y);
+        ctx.globalAlpha = a * 0.56;
+        const rad = 8 + 10 * t;
+        const g = ctx.createRadialGradient(0, 0, 1, 0, 0, rad);
+        g.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
+        g.addColorStop(0.45, 'rgba(207, 250, 254, 0.45)');
+        g.addColorStop(1, 'rgba(16, 185, 129, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(236, 253, 245, 0.70)';
+        ctx.lineWidth = 0.95 * (1 - t * 0.5);
+        for (let r = 0; r < fl.rays.length; r++) {
+            const ray = fl.rays[r];
+            const rLen = ray.len * (0.45 + 0.65 * t);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ray.ang) * 2.5, Math.sin(ray.ang) * 2.5);
+            ctx.lineTo(Math.cos(ray.ang) * rLen, Math.sin(ray.ang) * rLen);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+    ctx.globalAlpha = 1.0;
+}
+
+function buildIrregularPuddlePath(ctx, rx, ry, seed, lobes, waveAmp) {
+    const pts = 28;
+    ctx.beginPath();
+    for (let k = 0; k < pts; k++) {
+        const a = (k / pts) * Math.PI * 2;
+        const wave = 1
+            + waveAmp * Math.sin(a * lobes + seed)
+            + (waveAmp * 0.65) * Math.cos(a * (lobes + 2) - seed * 1.4)
+            + (waveAmp * 0.42) * Math.sin(a * (lobes + 4) + seed * 2.1);
+        const px = Math.cos(a) * rx * wave;
+        const py = Math.sin(a) * ry * wave;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+}
+
+function spawnPodPuddle(cx, cy, unitAngle, bayIdx, bx) {
+    const cosA = Math.cos(unitAngle);
+    const sinA = Math.sin(unitAngle);
+    // 破舱正前方地面（局部 y = +80，容纳加大 3-4 倍的面积并贴合基座前沿）
+    const localY = 80;
+    const wx = cx + bx * cosA - localY * sinA;
+    const wy = cy + bx * sinA + localY * cosA;
+    for (let i = podPuddles.length - 1; i >= 0; i--) {
+        if (podPuddles[i].bayIdx === bayIdx) {
+            podPuddles.splice(i, 1);
+        }
+    }
+    if (podPuddles.length >= 2) {
+        podPuddles.shift();
+    }
+    const seed = bayIdx * 2.17 + (bayIdx === 5 ? 0.65 : 0.15);
+    const rx = bayIdx === 5 ? 50 : 46;     // 长轴 92–100px（>= 单舱宽 42px 的 2.2 倍）
+    const ry = bayIdx === 5 ? 26.5 : 24;   // 短轴 48–53px（面积约旧版 3.9 倍）
+    const rivulets = [
+        {
+            ang: (bayIdx === 5 ? 0.48 : 0.85),
+            len: rx * 0.72,
+            curve: (bayIdx === 5 ? -10 : 9),
+            w0: 4.8
+        },
+        {
+            ang: (bayIdx === 5 ? 2.38 : 2.02),
+            len: rx * 0.64,
+            curve: (bayIdx === 5 ? 8 : -9),
+            w0: 4.2
+        }
+    ];
+    podPuddles.push({
+        bayIdx,
+        x: wx,
+        y: wy,
+        angle: unitAngle,
+        rx,
+        ry,
+        seed,
+        lobes: bayIdx === 5 ? 5 : 4,
+        rivulets,
+        age: 0,
+        spreadTime: 0.95,
+        dryTime: 24.0
+    });
+}
+
+function drawPodPuddles() {
+    if (!podPuddles || podPuddles.length === 0) return;
+    for (let i = 0; i < podPuddles.length; i++) {
+        const pd = podPuddles[i];
+        let outerScale = 1.0;
+        let coreScale = 1.0;
+        let outerAlpha = 0.58;
+        let coreAlpha = 0.74;
+        let tendrilFactor = 1.0;
+
+        if (pd.age < pd.spreadTime) {
+            // 约 1 秒内随喷涌落地快速扩散到最大
+            const t = Math.max(0, Math.min(1, pd.age / pd.spreadTime));
+            const ease = 1 - Math.pow(1 - t, 2.4);
+            outerScale = 0.34 + 0.66 * ease;
+            coreScale = 0.42 + 0.58 * ease;
+            outerAlpha = 0.38 + 0.22 * ease;
+            coreAlpha = 0.48 + 0.26 * ease;
+            tendrilFactor = Math.max(0, (t - 0.18) / 0.82);
+        } else {
+            // 约 25 秒干涸：细流与外缘先收缩退水，中心浓液最后干透
+            const dryT = Math.max(0, Math.min(1, (pd.age - pd.spreadTime) / pd.dryTime));
+            tendrilFactor = Math.max(0, 1 - dryT * 2.15);
+            outerScale = Math.max(0.05, 1.0 - 0.86 * Math.pow(dryT, 0.85));
+            coreScale = Math.max(0.05, 1.0 - 0.74 * Math.pow(dryT, 1.48));
+            outerAlpha = 0.60 * Math.pow(1 - dryT, 1.65);
+            coreAlpha = 0.74 * (dryT < 0.35 ? 1.0 : Math.pow(Math.max(0, 1 - (dryT - 0.35) / 0.65), 1.25));
+        }
+
+        if (coreAlpha <= 0.004 || coreScale <= 0.05) continue;
+
+        ctx.save();
+        ctx.translate(pd.x, pd.y);
+        ctx.rotate(pd.angle);
+
+        const rx = pd.rx;
+        const ry = pd.ry;
+
+        // 1. 向外流淌的 2 条细流分支（退水期优先从末端回缩消失）
+        if (tendrilFactor > 0.03 && outerAlpha > 0.01 && Array.isArray(pd.rivulets)) {
+            for (let r = 0; r < pd.rivulets.length; r++) {
+                const rv = pd.rivulets[r];
+                const startR = 0.68;
+                const sx = Math.cos(rv.ang) * rx * startR * outerScale;
+                const sy = Math.sin(rv.ang) * ry * startR * outerScale;
+                const ex = Math.cos(rv.ang) * (rx * startR * outerScale + rv.len * tendrilFactor);
+                const ey = Math.sin(rv.ang) * (ry * startR * outerScale + rv.len * 0.56 * tendrilFactor);
+                const mx = (sx + ex) * 0.5 + Math.cos(rv.ang + Math.PI * 0.5) * rv.curve * tendrilFactor;
+                const my = (sy + ey) * 0.5 + Math.sin(rv.ang + Math.PI * 0.5) * rv.curve * tendrilFactor;
+
+                ctx.strokeStyle = `rgba(16, 185, 129, ${(outerAlpha * 0.85).toFixed(3)})`;
+                ctx.lineWidth = Math.max(1.2, rv.w0 * tendrilFactor);
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.quadraticCurveTo(mx, my, ex, ey);
+                ctx.stroke();
+
+                ctx.fillStyle = `rgba(52, 211, 153, ${(outerAlpha * 0.72).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(ex, ey, Math.max(1.4, rv.w0 * 0.58 * tendrilFactor), 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // 2. 外缘不规则多瓣波浪主液滩（先收缩变淡）
+        if (outerAlpha > 0.008 && outerScale > 0.08) {
+            ctx.save();
+            ctx.scale(outerScale, outerScale);
+            ctx.fillStyle = `rgba(16, 185, 129, ${(outerAlpha * 0.78).toFixed(3)})`;
+            buildIrregularPuddlePath(ctx, rx, ry, pd.seed, pd.lobes, 0.16);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // 3. 中心浓液层（收缩最慢、最后干涸）
+        ctx.save();
+        ctx.scale(coreScale, coreScale);
+        ctx.fillStyle = `rgba(5, 150, 105, ${(coreAlpha * 0.72).toFixed(3)})`;
+        buildIrregularPuddlePath(ctx, rx * 0.66, ry * 0.62, pd.seed + 0.9, pd.lobes, 0.12);
+        ctx.fill();
+
+        // 中心浅绿高光液膜
+        ctx.strokeStyle = `rgba(167, 243, 208, ${(coreAlpha * 0.44).toFixed(3)})`;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.ellipse(-rx * 0.12, -ry * 0.14, rx * 0.36, ry * 0.24, 0.08, Math.PI * 1.05, Math.PI * 1.78);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+    }
+}
 
 // Level 3 specific structures and fog variables
 let lasers = [];
@@ -750,6 +1691,17 @@ function initMapLayout() {
     level3TargetSecured = false;
     levelManager.loadCurrentLevel();
     const currentLevelId = (typeof levelManager !== 'undefined' && levelManager.getCurrentLevel) ? levelManager.getCurrentLevel().id : '';
+    if (window.__lastMapLayoutLevelId !== currentLevelId) {
+        window.__lastMapLayoutLevelId = currentLevelId;
+        podPuddles.length = 0;
+        podParticles.length = 0;
+        podLiquidJets.length = 0;
+        podImpactFlashes.length = 0;
+        podRimShedders.length = 0;
+        if (typeof window.resetWestPentaPods === 'function') {
+            window.resetWestPentaPods();
+        }
+    }
     if (currentLevelId === 'level0_test') {
         unlockedWeapons = [WEAPONS.TRIPLE_SHOTGUN.id, WEAPONS.RUNE_SCYTHE.id, WEAPONS.LAVA_CIRCLE.id, WEAPONS.SOUL_SIPHON.id];
         currentWeapon = WEAPONS.TRIPLE_SHOTGUN;
@@ -767,6 +1719,7 @@ function initMapLayout() {
     if (typeof window.onWeaponChange === 'function' && currentWeapon) {
         window.onWeaponChange(currentWeapon.id);
     }
+    __l78ResetAmmo();
     level0StreakCount = 0;
     level0MgAmmo = 0;
     level0MgFirstUseDone = false;
@@ -1545,7 +2498,7 @@ function clampEntitiesOnResize() {
     }
     if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
         enemies.forEach(e => {
-            ensureEntityInBounds(e, 16);
+            if (!e.podBreakout) ensureEntityInBounds(e, Math.round(16 * (e.podScale || 1)));
             if (typeof waypoints !== 'undefined' && waypoints && waypoints.length > 0) {
                 if (e.targetWaypoint >= waypoints.length) {
                     e.targetWaypoint = (typeof getCurrentLevelId === 'function' && getCurrentLevelId() === 'level7_lab') ? randomL7MiddleRoomWaypoint() : Math.floor(Math.random() * waypoints.length);
@@ -2480,6 +3433,156 @@ function checkLineObstacleIntersection(x1, y1, x2, y2) {
         }
     }
     return nearestObs;
+}
+
+function getLineObstacleEntryParam(x1, y1, x2, y2, obs) {
+    if (!obs) return Infinity;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    if (obs.points && Array.isArray(obs.points)) {
+        const poly = obs.points;
+        if (poly.length < 3) return Infinity;
+        if (isPointInPolygon(x1, y1, poly)) return 0;
+        let bestT = Infinity;
+        for (let i = 0; i < poly.length; i++) {
+            const p1 = poly[i];
+            const p2 = poly[(i + 1) % poly.length];
+            const x3 = p1.x, y3 = p1.y, x4 = p2.x, y4 = p2.y;
+            const denom = (y4 - y3) * dx - (x4 - x3) * dy;
+            if (denom === 0) continue;
+            const ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom;
+            const ub = (dx * (y1 - y3) - dy * (x1 - x3)) / denom;
+            if (ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1 && ua < bestT) {
+                bestT = ua;
+            }
+        }
+        return bestT;
+    }
+    if (obs.arc) {
+        if (!obs._polyCache) obs._polyCache = arcToPolygon(obs.arc);
+        const poly = obs._polyCache;
+        if (!poly || poly.length < 3) return Infinity;
+        if (isPointInPolygon(x1, y1, poly)) return 0;
+        let bestT = Infinity;
+        for (let i = 0; i < poly.length; i++) {
+            const p1 = poly[i];
+            const p2 = poly[(i + 1) % poly.length];
+            const x3 = p1.x, y3 = p1.y, x4 = p2.x, y4 = p2.y;
+            const denom = (y4 - y3) * dx - (x4 - x3) * dy;
+            if (denom === 0) continue;
+            const ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom;
+            const ub = (dx * (y1 - y3) - dy * (x1 - x3)) / denom;
+            if (ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1 && ua < bestT) {
+                bestT = ua;
+            }
+        }
+        return bestT;
+    }
+    if (obs.circle) {
+        const fx = x1 - obs.circle.cx, fy = y1 - obs.circle.cy;
+        const rSq = obs.circle.radius * obs.circle.radius;
+        if (fx * fx + fy * fy <= rSq) return 0;
+        const a = dx * dx + dy * dy;
+        if (a === 0) return Infinity;
+        const b = 2 * (fx * dx + fy * dy);
+        const c = fx * fx + fy * fy - rSq;
+        let disc = b * b - 4 * a * c;
+        if (disc < 0) return Infinity;
+        disc = Math.sqrt(disc);
+        const t1 = (-b - disc) / (2 * a);
+        const t2 = (-b + disc) / (2 * a);
+        if (t1 >= 0 && t1 <= 1) return t1;
+        if (t2 >= 0 && t2 <= 1) return t2;
+        return Infinity;
+    }
+    if (obs.x !== undefined && obs.w !== undefined && obs.h !== undefined) {
+        const rx = obs.x, ry = obs.y, rw = obs.w, rh = obs.h;
+        if (x1 >= rx && x1 <= rx + rw && y1 >= ry && y1 <= ry + rh) return 0;
+        let tMin = 0, tMax = 1;
+        if (Math.abs(dx) < 1e-9) {
+            if (x1 < rx || x1 > rx + rw) return Infinity;
+        } else {
+            let t0 = (rx - x1) / dx;
+            let t1 = (rx + rw - x1) / dx;
+            if (dx < 0) { const tmp = t0; t0 = t1; t1 = tmp; }
+            tMin = Math.max(tMin, t0);
+            tMax = Math.min(tMax, t1);
+            if (tMin > tMax) return Infinity;
+        }
+        if (Math.abs(dy) < 1e-9) {
+            if (y1 < ry || y1 > ry + rh) return Infinity;
+        } else {
+            let t0 = (ry - y1) / dy;
+            let t1 = (ry + rh - y1) / dy;
+            if (dy < 0) { const tmp = t0; t0 = t1; t1 = tmp; }
+            tMin = Math.max(tMin, t0);
+            tMax = Math.min(tMax, t1);
+            if (tMin > tMax) return Infinity;
+        }
+        return (tMin <= tMax && tMin <= 1) ? tMin : Infinity;
+    }
+    return Infinity;
+}
+
+function traceBulletObstacles(x1, y1, x2, y2) {
+    const isL7 = (typeof getCurrentLevelId === 'function') && (getCurrentLevelId() === 'level7_lab');
+    const minX = Math.min(x1, x2);
+    const maxX = Math.max(x1, x2);
+    const minY = Math.min(y1, y2);
+    const maxY = Math.max(y1, y2);
+
+    let solidHit = null;
+    const glassHits = [];
+
+    for (let obs of obstacles) {
+        if (obs.type === 'pool' || obs.type === 'lava' || obs.type === 'ice_lake' || obs.type === 'ice') continue;
+        if (obs.type !== 'solid' && obs.type !== 'low_wall' && obs.type !== 'glass' && obs.type !== 'wall') continue;
+        const bb = ensureObstacleBBox(obs);
+        if (bb.maxX < minX || bb.minX > maxX || bb.maxY < minY || bb.minY > maxY) continue;
+        const t = getLineObstacleEntryParam(x1, y1, x2, y2, obs);
+        if (t <= 1) {
+            if (obs.type === 'glass') {
+                glassHits.push({ obs, t });
+            } else if (!solidHit || t < solidHit.t) {
+                solidHit = { obs, t };
+            }
+        }
+    }
+
+    if (typeof props !== 'undefined' && Array.isArray(props)) {
+        for (let p of props) {
+            if (p.noCollision || (p.openProgress !== undefined && p.openProgress > 0.4)) continue;
+            const _isGlassProp = (p.type === 'glass' || p.type === 'auto_glass_door' || p.type === 'glass_sliding_door' || (p.label && (p.label.includes('AUTO GLASS DOOR') || p.label.includes('AUTO GATE') || p.label.includes('GLASS'))));
+            const _isGlassPod = (p.type === 'circular_pod_workstation');
+            if (!isL7 && !_isGlassProp && !_isGlassPod) continue;
+            if (p.points && Array.isArray(p.points)) {
+                const t = getLineObstacleEntryParam(x1, y1, x2, y2, p);
+                if (t <= 1) {
+                    if (_isGlassPod || _isGlassProp) {
+                        glassHits.push({ obs: _isGlassPod ? { ...p, type: 'glass' } : p, t });
+                    } else if (!solidHit || t < solidHit.t) {
+                        solidHit = { obs: p, t };
+                    }
+                }
+            } else if (p.w && p.h) {
+                if (p.x + p.w < minX || p.x > maxX || p.y + p.h < minY || p.y > maxY) continue;
+                const t = getLineObstacleEntryParam(x1, y1, x2, y2, p);
+                if (t <= 1) {
+                    const isGlassDoor = (p.type === 'auto_glass_door' || p.type === 'glass_sliding_door' || (p.label && (p.label.includes('AUTO GLASS DOOR') || p.label.includes('AUTO GATE'))));
+                    if (isGlassDoor || p.type === 'glass') {
+                        glassHits.push({ obs: { ...p, type: 'glass' }, t });
+                    } else if (!solidHit || t < solidHit.t) {
+                        solidHit = { obs: { ...p, type: p.type || 'prop' }, t };
+                    }
+                }
+            }
+        }
+    }
+
+    if (glassHits.length > 1) {
+        glassHits.sort((a, b) => a.t - b.t);
+    }
+    return { solidHit, glassHits };
 }
 
 function lineIntersectsRect(x1, y1, x2, y2, rect) {
@@ -4792,7 +5895,7 @@ function shoot() {
                 playerBullets.push({
                     x: player.x + Math.cos(angle) * 24 + perpX * off,
                     y: player.y + Math.sin(angle) * 24 + perpY * off,
-                    startX: player.x, startY: player.y,
+                    startX: player.x + perpX * off, startY: player.y + perpY * off,
                     vx: Math.cos(slugAngle) * activeWeapon.speed,
                     vy: Math.sin(slugAngle) * activeWeapon.speed,
                     traveled: 0,
@@ -5355,7 +6458,11 @@ function resetGame() {
         
         blindActive = false; blindEnergy = MAX_BLIND_ENERGY; blindZone = null;
         playerBullets.length = 0; grenades.length = 0; enemyBullets.length = 0; particles.length = 0; dropItems.length = 0; traps.length = 0;
-        runeScythes.length = 0; lavaCircles.length = 0; bloodSacrificeSeals.length = 0; hellAltarSeals.length = 0;
+        runeScythes.length = 0; lavaCircles.length = 0; bloodSacrificeSeals.length = 0; hellAltarSeals.length = 0; podPuddles.length = 0;
+        podParticles.length = 0; podLiquidJets.length = 0; podImpactFlashes.length = 0; podRimShedders.length = 0;
+        if (typeof window.resetWestPentaPods === 'function') {
+            window.resetWestPentaPods();
+        }
         const screen = document.getElementById('game-over-screen');
         if (screen) screen.style.display = 'none';
 
@@ -6329,6 +7436,16 @@ function update() {
 
     for (let i = particles.length - 1; i >= 0; i--) {
         let p = particles[i];
+        if (p.isGlassShard || p.isFluidDrop) {
+            p.x += p.vx * ff;
+            p.y += p.vy * ff;
+            if (p.gravity) p.vy += p.gravity * ff;
+            p.vx *= Math.pow(0.96, ff);
+            if (p.rotSpeed) p.rot = (p.rot || 0) + p.rotSpeed * ff;
+            p.life -= ff;
+            if (p.life <= 0) particles.splice(i, 1);
+            continue;
+        }
         p.x += p.vx; p.y += p.vy;
         if (p.isSoulStreamer) {
             p.vx += (player.x - p.x) * 0.008;
@@ -6351,6 +7468,17 @@ function update() {
     if (particles.length > 120) {
         particles.splice(0, particles.length - 120);
     }
+
+    // 培养舱破损液洼扩散与干涸（走现有 update 循环，约 25 秒干透消失）
+    const dtSec = ff / 60;
+    for (let i = podPuddles.length - 1; i >= 0; i--) {
+        const pd = podPuddles[i];
+        pd.age += dtSec;
+        if (pd.age >= pd.spreadTime + pd.dryTime) {
+            podPuddles.splice(i, 1);
+        }
+    }
+    updatePodEffects(ff, dtSec);
 
     for (let i = grenades.length - 1; i >= 0; i--) {
         let g = grenades[i];
@@ -6488,99 +7616,160 @@ function update() {
         let nextBX = b.x + b.vx;
         let nextBY = b.y + b.vy;
 
-        let hitObs = checkLineObstacleIntersection(b.x, b.y, nextBX, nextBY);
-        if (hitObs) {
-            if (hitObs.type === 'glass') {
-                // 玻璃属性规范：无论何种子弹，穿透玻璃（包括餐车玻璃隔断与VIP玻璃自动门）均穿透并衰减伤害，不分穿透特性子弹
-                b.damage = Math.max(4, b.damage * 0.7);
-                createExplosion(nextBX, nextBY, 4, '#00CCFF');
-                b.x = nextBX; b.y = nextBY;
-            } else {
-                // 2026-11-09：子弹被掩体挡住时留一个小命中火花（此前非玻璃墙体没有任何击中效果，子弹直接消失）
-                createExplosion(nextBX, nextBY, 4, '#FFCC66');
-                playerBullets.splice(i, 1); continue;
+        // 贴脸补盲：首帧线段从开火原点 startX/startY 扫向 nextBX/nextBY，覆盖枪口偏移与首帧高初速穿隧盲区
+        const segX1 = (!b._hasStepped && typeof b.startX === 'number') ? b.startX : b.x;
+        const segY1 = (!b._hasStepped && typeof b.startY === 'number') ? b.startY : b.y;
+        b._hasStepped = true;
+
+        const segDx = nextBX - segX1;
+        const segDy = nextBY - segY1;
+        const segLenSq = segDx * segDx + segDy * segDy;
+        const segLen = Math.sqrt(segLenSq);
+
+        const obsTrace = traceBulletObstacles(segX1, segY1, nextBX, nextBY);
+        const solidHit = obsTrace.solidHit;
+        const glassHits = obsTrace.glassHits;
+
+        let bestEnemy = null;
+        let bestEnemyT = Infinity;
+
+        for (let e of enemies) {
+            if (e.hp <= 0) continue;
+            if (e.podBreakout && e.podBreakout.age < e.podBreakout.breakAt) continue;
+            const eScale = e.podScale || 1;
+            const baseHitRadius = e.isCerberus ? (44 * eScale) : (e.isDemon ? (40 * eScale) : (22 * eScale));
+            const hitThreshold = baseHitRadius + (b.radius ? Math.max(0, b.radius - 3.5) : 0);
+
+            const tRaw = segLenSq > 1e-8 ? ((e.x - segX1) * segDx + (e.y - segY1) * segDy) / segLenSq : 0;
+            const tClosest = Math.max(0, Math.min(1, tRaw));
+            const cx = segX1 + tClosest * segDx;
+            const cy = segY1 + tClosest * segDy;
+            const dSq = (e.x - cx) * (e.x - cx) + (e.y - cy) * (e.y - cy);
+            if (dSq >= hitThreshold * hitThreshold) continue;
+
+            const chordHalf = Math.sqrt(Math.max(0, hitThreshold * hitThreshold - dSq));
+            const tEntry = segLen > 1e-6 ? Math.max(0, tClosest - chordHalf / segLen) : 0;
+
+            if (solidHit) {
+                if (tEntry > solidHit.t) continue;
+                // 防止敌人站在墙后、圆形受击圈伸出薄墙外侧被隔墙命中
+                if (tClosest > solidHit.t && getLineObstacleEntryParam(segX1, segY1, e.x, e.y, solidHit.obs) <= 1) {
+                    continue;
+                }
             }
-        } else {
-            b.x = nextBX; b.y = nextBY;
+
+            if (tEntry < bestEnemyT) {
+                bestEnemyT = tEntry;
+                bestEnemy = e;
+            }
         }
 
+        const eventT = bestEnemy ? bestEnemyT : (solidHit ? solidHit.t : 1);
+        for (let gIdx = 0; gIdx < glassHits.length; gIdx++) {
+            const gh = glassHits[gIdx];
+            if (gh.t > eventT) break;
+            // 玻璃属性规范：无论何种子弹，穿透玻璃（包括餐车玻璃隔断与VIP玻璃自动门）均穿透并衰减伤害，不分穿透特性子弹
+            b.damage = Math.max(4, b.damage * 0.7);
+            createExplosion(segX1 + segDx * gh.t, segY1 + segDy * gh.t, 4, '#00CCFF');
+        }
+
+        if (bestEnemy) {
+            const e = bestEnemy;
+            const stepLen = Math.hypot(b.vx, b.vy);
+            b.traveled += stepLen * Math.min(1, bestEnemyT);
+            let effectiveDamage = b.damage;
+            if (b.isShotgunSlug) {
+                const distRatio = Math.min(1, b.traveled / (b.maxRange || 680));
+                // 霰弹重弹头随射程衰减极少 (仅 15% 衰减)，保持近距离高杀伤且远程依然具备充沛压制力
+                effectiveDamage = Math.max(38, Math.round((b.baseDamage || b.damage) * (1 - distRatio * 0.15)));
+            }
+            const isObsSeesPlayer = (e.isObserver || e.isJammer) && inBlindZone(player.x, player.y) && (function() {
+                const pdx = player.x - e.x, pdy = player.y - e.y;
+                const dist = Math.hypot(pdx, pdy);
+                if (dist < 110) {
+                    const angleToPlayer = Math.atan2(pdy, pdx);
+                    let diff = angleToPlayer - e.angle;
+                    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+                    return Math.abs(diff) < (Math.PI / 12) && canSee(e.x, e.y, player.x, player.y) && !isLineBlockedByVision(e.x, e.y, player.x, player.y);
+                }
+                return false;
+            })();
+
+            // 灵魂汲取特技（2026-11-01 地狱改造）：命中不再直接回血，只做视觉+标记；
+            // 回血改为击杀后按敌人强度缓慢补给（见 applyDamageToEnemy 击杀分支）
+            if (b.isSoulSiphon && currentWeapon && currentWeapon.id === WEAPONS.SOUL_SIPHON.id) {
+                createExplosion(e.x, e.y, 8, '#f43f5e');
+                particles.push({
+                    x: e.x, y: e.y,
+                    vx: (player.x - e.x) * 0.08,
+                    vy: (player.y - e.y) * 0.08,
+                    life: 16, maxLife: 16,
+                    color: '#fb7185',
+                    isSoulStreamer: true
+                });
+                e.killedBySoulSiphon = true;
+            }
+
+            if (inBlindZone(e.x, e.y) && !isObsSeesPlayer) {
+                e.pendingDamage += effectiveDamage;
+                // 2026-11-07 地狱任务修复：推迟伤害若由灵魂汲取在祭坛区内造成，记下标记；
+                // 结算时敌人可能已走出祭坛（恶魔在盲区内仍会游走），按造成伤害时的位置判定才合理
+                if (b.isSoulSiphon && currentWeapon && currentWeapon.id === WEAPONS.SOUL_SIPHON.id && isInAltarArea(e.x, e.y)) {
+                    e.pendingDamageInAltar = true;
+                }
+            } else {
+                applyDamageToEnemy(e, effectiveDamage, !!b.isSoulSiphon);
+                e.hitTimer = 6;
+                if (b.isSoulSiphon && currentWeapon && currentWeapon.id === WEAPONS.SOUL_SIPHON.id) {
+                    if (e.hp <= 0) {
+                        player.demonPactStacks = Math.min((player.demonPactStacks || 0) + 1, 5);
+                        player.demonPactTimer = 600;
+                        if (typeof addLog === 'function') {
+                            addLog(`😈 恶魔血祭! 层数: ${player.demonPactStacks}/5 (移速+${player.demonPactStacks * 10}%, 攻击+${player.demonPactStacks * 15}%)`);
+                        }
+                    }
+                }
+                // Resolve existing pendingDamage immediately since we are doing real-time damage now!
+                if (e.pendingDamage > 0) {
+                    applyDamageToEnemy(e, e.pendingDamage);
+                    e.pendingDamage = 0;
+                    e.pendingDamageInAltar = false;
+                    createExplosion(e.x, e.y, 20);
+                }
+                if (inBlindZone(player.x, player.y) && !e.isObserver && !e.isJammer) {
+                    e.confusedTimer = 80;
+                } else {
+                    e.alert = true; e.alertCooldown = 300;
+                }
+            }
+            playerBullets.splice(i, 1); continue;
+        }
+
+        if (solidHit) {
+            const wallX = segX1 + segDx * solidHit.t;
+            const wallY = segY1 + segDy * solidHit.t;
+            const podHit = findWestPentaPodBulletHit(b, nextBX, nextBY, solidHit.obs, segX1, segY1);
+            if (podHit && typeof window.damageWestPentaPod === 'function') {
+                const dmgRes = window.damageWestPentaPod(podHit.bay.idx, b.damage, podHit.lx, podHit.ly, podHit.cx, podHit.cy);
+                if (dmgRes && dmgRes.hit) {
+                    spawnWestPentaPodImpactParticles(podHit, dmgRes);
+                    if (dmgRes.justBroke) {
+                        spawnWestPentaPodBreakoutCreature(podHit, dmgRes);
+                    }
+                    playerBullets.splice(i, 1); continue;
+                }
+            }
+            // 2026-11-09：子弹被掩体挡住时留一个小命中火花（此前非玻璃墙体没有任何击中效果，子弹直接消失）
+            createExplosion(wallX, wallY, 4, '#FFCC66');
+            playerBullets.splice(i, 1); continue;
+        }
+
+        b.x = nextBX; b.y = nextBY;
         b.traveled += Math.hypot(b.vx, b.vy);
 
         const bounds = getLevelBounds();
         if (b.traveled >= b.maxRange || b.x < bounds.minX - 100 || b.x > bounds.maxX + 100 || b.y < bounds.minY - 100 || b.y > bounds.maxY + 100) {
             playerBullets.splice(i, 1); continue;
-        }
-        for (let e of enemies) {
-            if (e.hp <= 0) continue;
-            const hitThreshold = 22 + (b.radius ? Math.max(0, b.radius - 3.5) : 0);
-            if (Math.hypot(b.x - e.x, b.y - e.y) < hitThreshold) {
-                let effectiveDamage = b.damage;
-                if (b.isShotgunSlug) {
-                    const distRatio = Math.min(1, b.traveled / (b.maxRange || 680));
-                    // 霰弹重弹头随射程衰减极少 (仅 15% 衰减)，保持近距离高杀伤且远程依然具备充沛压制力
-                    effectiveDamage = Math.max(38, Math.round((b.baseDamage || b.damage) * (1 - distRatio * 0.15)));
-                }
-                const isObsSeesPlayer = (e.isObserver || e.isJammer) && inBlindZone(player.x, player.y) && (function() {
-                    const pdx = player.x - e.x, pdy = player.y - e.y;
-                    const dist = Math.hypot(pdx, pdy);
-                    if (dist < 110) {
-                        const angleToPlayer = Math.atan2(pdy, pdx);
-                        let diff = angleToPlayer - e.angle;
-                        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-                        return Math.abs(diff) < (Math.PI / 12) && canSee(e.x, e.y, player.x, player.y) && !isLineBlockedByVision(e.x, e.y, player.x, player.y);
-                    }
-                    return false;
-                })();
-
-                // 灵魂汲取特技（2026-11-01 地狱改造）：命中不再直接回血，只做视觉+标记；
-                // 回血改为击杀后按敌人强度缓慢补给（见 applyDamageToEnemy 击杀分支）
-                if (b.isSoulSiphon && currentWeapon && currentWeapon.id === WEAPONS.SOUL_SIPHON.id) {
-                    createExplosion(e.x, e.y, 8, '#f43f5e');
-                    particles.push({
-                        x: e.x, y: e.y,
-                        vx: (player.x - e.x) * 0.08,
-                        vy: (player.y - e.y) * 0.08,
-                        life: 16, maxLife: 16,
-                        color: '#fb7185',
-                        isSoulStreamer: true
-                    });
-                    e.killedBySoulSiphon = true;
-                }
-
-                if (inBlindZone(e.x, e.y) && !isObsSeesPlayer) {
-                    e.pendingDamage += effectiveDamage;
-                    // 2026-11-07 地狱任务修复：推迟伤害若由灵魂汲取在祭坛区内造成，记下标记；
-                    // 结算时敌人可能已走出祭坛（恶魔在盲区内仍会游走），按造成伤害时的位置判定才合理
-                    if (b.isSoulSiphon && currentWeapon && currentWeapon.id === WEAPONS.SOUL_SIPHON.id && isInAltarArea(e.x, e.y)) {
-                        e.pendingDamageInAltar = true;
-                    }
-                } else {
-                    applyDamageToEnemy(e, effectiveDamage, !!b.isSoulSiphon);
-                    e.hitTimer = 6;
-                    if (b.isSoulSiphon && currentWeapon && currentWeapon.id === WEAPONS.SOUL_SIPHON.id) {
-                        if (e.hp <= 0) {
-                            player.demonPactStacks = Math.min((player.demonPactStacks || 0) + 1, 5);
-                            player.demonPactTimer = 600;
-                            if (typeof addLog === 'function') {
-                                addLog(`😈 恶魔血祭! 层数: ${player.demonPactStacks}/5 (移速+${player.demonPactStacks * 10}%, 攻击+${player.demonPactStacks * 15}%)`);
-                            }
-                        }
-                    }
-                    // Resolve existing pendingDamage immediately since we are doing real-time damage now!
-                    if (e.pendingDamage > 0) {
-                        applyDamageToEnemy(e, e.pendingDamage);
-                        e.pendingDamage = 0;
-                        e.pendingDamageInAltar = false;
-                        createExplosion(e.x, e.y, 20);
-                    }
-                    if (inBlindZone(player.x, player.y) && !e.isObserver && !e.isJammer) {
-                        e.confusedTimer = 80;
-                    } else {
-                        e.alert = true; e.alertCooldown = 300;
-                    }
-                }
-                playerBullets.splice(i, 1); break;
-            }
         }
     }
 
@@ -6796,12 +7985,16 @@ function update() {
     const aliveEnemies = enemies.filter(e => e.hp > 0);
     for (let i = 0; i < aliveEnemies.length; i++) {
         const e1 = aliveEnemies[i];
+        if (e1.podBreakout) continue;
+        const s1 = e1.podScale || 1;
         for (let j = i + 1; j < aliveEnemies.length; j++) {
             const e2 = aliveEnemies[j];
+            if (e2.podBreakout) continue;
+            const s2 = e2.podScale || 1;
             const edx = e2.x - e1.x;
             const edy = e2.y - e1.y;
             const edist = Math.hypot(edx, edy);
-            const minDist = 28; // 敌人体型物理间距
+            const minDist = 28 * ((s1 + s2) * 0.5); // 敌人体型物理间距
             if (edist < minDist && edist > 0.001) {
                 // 柔性流体斥力防重叠：限制单帧最大位移 (<= 0.35px)，彻底根除因硬碰撞回弹导致的剧烈抽搐抖动
                 const push = Math.min(0.35, (minDist - edist) * 0.08);
@@ -6810,14 +8003,14 @@ function update() {
                 
                 const e1x = e1.x - nx * push;
                 const e1y = e1.y - ny * push;
-                if (!checkEnemyWallCollision(e1x, e1y, 14)) {
+                if (!checkEnemyWallCollision(e1x, e1y, 14 * s1)) {
                     e1.x = e1x;
                     e1.y = e1y;
                 }
 
                 const e2x = e2.x + nx * push;
                 const e2y = e2.y + ny * push;
-                if (!checkEnemyWallCollision(e2x, e2y, 14)) {
+                if (!checkEnemyWallCollision(e2x, e2y, 14 * s2)) {
                     e2.x = e2x;
                     e2.y = e2y;
                 }
@@ -6839,11 +8032,22 @@ function update() {
     activeEnemiesUpdate.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
         if (e.hp <= 0) {
+            if (e.podBreakout && !e.podBreakout.burstTriggered) {
+                e.podBreakout.burstTriggered = true;
+                if (e.podBreakout.bay) {
+                    e.podBreakout.bay.breaching = false;
+                    e.podBreakout.bay.breachT = 1;
+                    e.podBreakout.bay.broken = true;
+                }
+                triggerPodBreakoutBurst(e.podBreakout);
+            }
             if (typeof e.deathAlpha === 'number' && e.deathAlpha > 0) e.deathAlpha -= 0.08;
             return;
         }
         aliveCount++;
-        ensureEntityInBounds(e, 16);
+        const eScale = e.podScale || 1;
+        const eRadius = Math.max(10, 16 * eScale);
+        if (!e.podBreakout) ensureEntityInBounds(e, eRadius);
         if (e.hitTimer > 0) e.hitTimer -= ff;
         if (e.flashTimer > 0) e.flashTimer -= ff;
         if (e.shootCooldown > 0) e.shootCooldown -= ff;
@@ -6868,6 +8072,11 @@ function update() {
                 e.alert = true;
                 e.alertCooldown = 300;
             }
+        }
+
+        if (e.podBreakout) {
+            updatePodBreakoutEnemy(e, ff, ff / 60);
+            return;
         }
 
         const enemyInPool = isEntityInPool(e.x, e.y);
@@ -6928,10 +8137,10 @@ function update() {
             if (e.tailLashAnim > 0) e.tailLashAnim -= ff;
             if (e.meleeCooldown > 0) e.meleeCooldown -= ff;
 
-            // 身后接近反击机制：如果玩家从身后接近 (rear ~140度扇形，距离 < 88px)，先受其龙尾抽击并定身
+            // 身后接近反击机制：如果玩家从身后接近 (rear ~140度扇形，距离 < 88px * eScale)，先受其龙尾抽击并定身
             const angleToPlayer = Math.atan2(pdy, pdx);
             let rearDiff = Math.abs(Math.atan2(Math.sin(angleToPlayer - e.angle), Math.cos(angleToPlayer - e.angle)));
-            if (rearDiff > 1.85 && distToPlayer < 88 && (e.tailCooldown || 0) <= 0 && e.spawnGraceTimer <= 0) {
+            if (rearDiff > 1.85 && distToPlayer < 88 * eScale && (e.tailCooldown || 0) <= 0 && e.spawnGraceTimer <= 0) {
                 e.tailCooldown = 130;
                 e.tailLashAnim = 25; // 触发尾部抽打甩击动画
                 const tailDmg = 16;  // 伤害稍低，保证容错
@@ -6958,7 +8167,16 @@ function update() {
                 e.pounceTimer = 24;
                 e.pounceCooldown = 90;
 
-                if (player.hp <= 0) { triggerGameOver(false); return; }
+                if (player.hp <= 0) {
+                    if (isInspectMode()) {
+                        player.hp = player.maxHp;
+                        player.shield = player.maxShield;
+                        player.lastHitTimer = 180;
+                        if (typeof addLog === 'function') addLog('🛡️ 检查模式：血量回满（测试用，不死）');
+                    } else {
+                        triggerGameOver(false); return;
+                    }
+                }
             }
         }
 
@@ -7341,19 +8559,19 @@ function update() {
                 }
             }
             
-            // 引入停止距离迟滞区间 (Hysteresis): 距离 < 38 时进入射击保持姿态，距离 > 52 时才重新起步追逐，彻底消除 1px 临界值反复抽搐
-            if (!e.isHoldingDistance && distToPlayer < 38) {
+            // 引入停止距离迟滞区间 (Hysteresis): 距离 < 38 * eScale 时进入保持姿态，距离 > 52 * eScale 时才重新起步追逐
+            if (!e.isHoldingDistance && distToPlayer < 38 * eScale) {
                 e.isHoldingDistance = true;
-            } else if (e.isHoldingDistance && distToPlayer > 52) {
+            } else if (e.isHoldingDistance && distToPlayer > 52 * eScale) {
                 e.isHoldingDistance = false;
             }
 
             if (!e.isHoldingDistance || (e.isJammer && e.jammerBlindActive)) {
-                const moveAngle = getObstacleSteeredHeading(e, steerTargetX, steerTargetY, moveSpeed, 16);
+                const moveAngle = getObstacleSteeredHeading(e, steerTargetX, steerTargetY, moveSpeed, eRadius);
                 const mx = Math.cos(moveAngle) * moveSpeed * ff;
                 const my = Math.sin(moveAngle) * moveSpeed * ff;
                 const oldX = e.x, oldY = e.y;
-                let moved = tryMoveEnemy(e, mx, my, 16);
+                let moved = tryMoveEnemy(e, mx, my, eRadius);
                 const movedDist = Math.hypot(e.x - oldX, e.y - oldY);
                 if (movedDist > 0.15) {
                     const actualMoveAngle = Math.atan2(e.y - oldY, e.x - oldX);
@@ -7377,7 +8595,7 @@ function update() {
             }
 
             // 地狱三头犬近距三首撕咬 (Cerberus Triple-Head Ravage)
-            if (e.isCerberus && distToPlayer < 65 && checkVisible() && (e.meleeCooldown || 0) <= 0) {
+            if (e.isCerberus && distToPlayer < 65 * eScale && checkVisible() && (e.meleeCooldown || 0) <= 0) {
                 e.meleeCooldown = 38;
                 if (typeof soundManager !== 'undefined') soundManager.playExplosion();
                 if (typeof window.__juiceAddTrauma === 'function') window.__juiceAddTrauma(0.3);
@@ -7392,8 +8610,17 @@ function update() {
                 }
                 player.lastHitTimer = 180;
                 addLog("🐺 遭到地狱三头犬的三首利齿暴烈撕咬！");
-                if (player.hp <= 0) { triggerGameOver(false); return; }
-            } else if (e.isDemon && !e.isCerberus && distToPlayer < 40 && checkVisible() && (e.meleeCooldown || 0) <= 0) {
+                if (player.hp <= 0) {
+                    if (isInspectMode()) {
+                        player.hp = player.maxHp;
+                        player.shield = player.maxShield;
+                        player.lastHitTimer = 180;
+                        if (typeof addLog === 'function') addLog('🛡️ 检查模式：血量回满（测试用，不死）');
+                    } else {
+                        triggerGameOver(false); return;
+                    }
+                }
+            } else if (e.isDemon && !e.isCerberus && distToPlayer < 40 * eScale && checkVisible() && (e.meleeCooldown || 0) <= 0) {
                 // 普通恶魔近战利爪（2026-11-02：65→40，必须贴身才触发）
                 e.meleeCooldown = 35;
                 if (typeof soundManager !== 'undefined') soundManager.playExplosion();
@@ -7407,7 +8634,16 @@ function update() {
                 }
                 player.lastHitTimer = 180;
                 addLog("🔥 遭到了恶魔的烈焰利爪撕咬！");
-                if (player.hp <= 0) { triggerGameOver(false); return; }
+                if (player.hp <= 0) {
+                    if (isInspectMode()) {
+                        player.hp = player.maxHp;
+                        player.shield = player.maxShield;
+                        player.lastHitTimer = 180;
+                        if (typeof addLog === 'function') addLog('🛡️ 检查模式：血量回满（测试用，不死）');
+                    } else {
+                        triggerGameOver(false); return;
+                    }
+                }
             }
             if (e.meleeCooldown > 0) e.meleeCooldown--;
 
@@ -7428,8 +8664,8 @@ function update() {
                     spreads.forEach(spreadAng => {
                         const fireAng = e.angle + spreadAng;
                         enemyBullets.push({
-                            x: e.x + Math.cos(fireAng) * 20,
-                            y: e.y + Math.sin(fireAng) * 20,
+                            x: e.x + Math.cos(fireAng) * (20 * eScale),
+                            y: e.y + Math.sin(fireAng) * (20 * eScale),
                             vx: Math.cos(fireAng) * bulletSpeed,
                             vy: Math.sin(fireAng) * bulletSpeed,
                             penetrations: 1,
@@ -7707,12 +8943,12 @@ function update() {
                         if (nextWp) steerTarget = nextWp;
                     }
 
-                    const moveAngle = getObstacleSteeredHeading(e, steerTarget.x, steerTarget.y, speed, 16);
+                    const moveAngle = getObstacleSteeredHeading(e, steerTarget.x, steerTarget.y, speed, eRadius);
                     const mx = Math.cos(moveAngle) * speed;
                     const my = Math.sin(moveAngle) * speed;
                     const oldX = e.x, oldY = e.y;
 
-                    let moved = tryMoveEnemy(e, mx, my, 16);
+                    let moved = tryMoveEnemy(e, mx, my, eRadius);
                     const movedDist = Math.hypot(e.x - oldX, e.y - oldY);
 
                     if (movedDist > 0.15) {
@@ -8871,6 +10107,7 @@ function draw() {
     obstacles.filter(o => o.type === 'pool' || o.label === 'SWIMMING POOL').forEach(drawObstacle);
     // 2. 绘制道具（包含漂浮在水面上的摩托艇）
     drawProps();
+    drawPodPuddles();
     drawBloodSacrificeSeals();
     // 3. 绘制普通墙体与遮挡建筑物
     obstacles.filter(o => o.type !== 'pool' && o.label !== 'SWIMMING POOL').forEach(drawObstacle);
@@ -9043,6 +10280,9 @@ function draw() {
         } else {
             isVisibleToPlayer = inSight || isAttackingOrAlert || isInBlindTarget;
         }
+        if (e.podBreakout) {
+            isVisibleToPlayer = (e.podBreakout.age >= e.podBreakout.breakAt);
+        }
         // 2026-11-01：给光照 pass 用，玩家看不见敌人时不画敌人视锥辉光
         e.__visibleToPlayer = isVisibleToPlayer;
         // 2026-11-02：给光照 pass 用，盲区内敌人不画视锥辉光（视野大幅缩小，再画光影显得乱）
@@ -9084,19 +10324,20 @@ function draw() {
 
                 // 2026-11-07：普通敌人在盲区内视锥直接消失（不是缩小）；Observer/Jammer/恶魔/三头犬画缩小版
                 const isNormalInBlind = isInBlindTarget && !e.isObserver && !e.isJammer && !e.isDemon && !e.isCerberus;
-                if (!isNormalInBlind) {
+                if (!isNormalInBlind && !(e.podBreakout && e.podBreakout.age < e.podBreakout.landAt)) {
                     // 2026-11-07：视锥顶点移到眼睛处（恶魔眼在前方约 4px，其余约 10px）；真实锥角/锥距存给光照 pass 用
                     e.__fovAngle = fovAngle;
                     e.__fovRange = fovRange;
-                    const eyeOff = e.isDemon ? 4 : 10;
+                    const eyeOff = (e.isDemon ? 4 : 10) * (e.podScale || 1);
                     const eEye = fovEyePoint(e.x, e.y, e.angle, eyeOff);
                     drawTacticalFOV(eEye.x, eEye.y, e.angle, fovAngle, fovRange, fovFill, fovStroke);
                 }
             }
+            const bScale = (e.podBreakout && typeof e.podBreakout.scalePulse === 'number') ? e.podBreakout.scalePulse : 1;
             if (e.isCerberus) {
                 drawCerberus(e);
             } else {
-                drawAgent(e.x, e.y, e.angle, false, e.walkCycle, e.hitTimer > 0, e.hp, e.maxHp, e.pendingDamage, e.deathAlpha, e.isObserver, e.shield, e.maxShield, e.alert, e.flashTimer || 0, e.isDemon || false, e.isJammer || false, e.isSuited || false, e.isSpecial || false, e.isWhite || false, e.hasGasMask || false, e.maskStyle || '');
+                drawAgent(e.x, e.y, e.angle, false, e.walkCycle, e.hitTimer > 0, e.hp, e.maxHp, e.pendingDamage, e.deathAlpha, e.isObserver, e.shield, e.maxShield, e.alert, e.flashTimer || 0, e.isDemon || false, e.isJammer || false, e.isSuited || false, e.isSpecial || false, e.isWhite || false, e.hasGasMask || false, e.maskStyle || '', e.podScale || 1, bScale);
             }
         }
     });
@@ -9346,12 +10587,49 @@ function draw() {
             ctx.arc(p.x, p.y, p.size || 3, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
+        } else if (p.isGlassShard) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot || 0);
+            const s = p.size || 3;
+            if (p.shardType === 0) {
+                ctx.fillStyle = p.color || '#e0f2fe';
+                ctx.beginPath();
+                ctx.moveTo(-s, -s * 0.45);
+                ctx.lineTo(s, 0.1 * s);
+                ctx.lineTo(-s * 0.2, s * 0.65);
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 0.55;
+                ctx.stroke();
+            } else {
+                ctx.strokeStyle = p.color || '#cffafe';
+                ctx.lineWidth = 1.25;
+                ctx.beginPath();
+                ctx.moveTo(-s * 1.1, -s * 0.25);
+                ctx.lineTo(s * 0.1, s * 0.2);
+                ctx.lineTo(s * 1.05, -s * 0.15);
+                ctx.stroke();
+            }
+            ctx.restore();
+        } else if (p.isFluidDrop) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(Math.atan2(p.vy, p.vx));
+            const r = p.size || 2.2;
+            ctx.fillStyle = p.color || '#10b981';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * 1.4, r * 0.82, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
         } else {
             ctx.fillStyle = p.color;
             ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
         }
     });
     ctx.globalAlpha = 1.0;
+    drawPodEffects();
 
     grenades.forEach(g => {
         ctx.save();

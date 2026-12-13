@@ -4091,6 +4091,9 @@ function drawCerberus(e) {
     const alpha = (typeof e.deathAlpha === 'number' && !isNaN(e.deathAlpha)) ? Math.max(0, e.deathAlpha) : 1.0;
     const isPouncing = !!e.isPouncing;
     const tailLash = (typeof e.tailLashAnim === 'number' && !isNaN(e.tailLashAnim)) ? e.tailLashAnim : 0;
+    const podScale = (typeof e.podScale === 'number' && e.podScale > 0) ? e.podScale : 1;
+    const pulseScale = (e.podBreakout && typeof e.podBreakout.scalePulse === 'number') ? e.podBreakout.scalePulse : 1;
+    const bodyScale = podScale * pulseScale;
 
     ctx.save();
     try {
@@ -4106,14 +4109,14 @@ function drawCerberus(e) {
         ctx.shadowBlur = 18;
         ctx.lineWidth = 3.2;
         ctx.beginPath();
-        ctx.ellipse(x, y, 38, 28, angle, 0, Math.PI * 2);
+        ctx.ellipse(x, y, 38 * podScale, 28 * podScale, angle, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.strokeStyle = '#fca5a5';
         ctx.setLineDash([5, 4]);
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.ellipse(x, y, 46, 34, angle, 0, Math.PI * 2);
+        ctx.ellipse(x, y, 46 * podScale, 34 * podScale, angle, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.restore();
@@ -4125,7 +4128,7 @@ function drawCerberus(e) {
         ctx.translate(x, y);
         const barW = 58;
         const barX = -barW / 2;
-        const barY = -52;
+        const barY = Math.round(-52 * podScale);
 
         // Header Title
         ctx.font = 'bold 9px monospace';
@@ -4168,6 +4171,7 @@ function drawCerberus(e) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
+    if (bodyScale !== 1) ctx.scale(bodyScale, bodyScale);
 
     // 3.1 双层护甲外层魔力法阵与力场护罩 (Demonic Shield Barrier)
     if (shield > 0) {
@@ -4626,7 +4630,11 @@ function drawRecord017GasMask(isWhiteMask = false) {
     ctx.beginPath(); ctx.moveTo(1, 5.5); ctx.lineTo(-6, 7.5); ctx.stroke();
 }
 
-function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendingDamage, alpha = 1.0, isObserver = false, enemyShield = 0, maxShield = 80, alert = false, flashTimer = 0, isDemon = false, isJammer = false, isSuited = false, isSpecial = false, isWhite = false, hasGasMask = false, maskStyle = '') {
+function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendingDamage, alpha = 1.0, isObserver = false, enemyShield = 0, maxShield = 80, alert = false, flashTimer = 0, isDemon = false, isJammer = false, isSuited = false, isSpecial = false, isWhite = false, hasGasMask = false, maskStyle = '', scale = 1, pulseScale = 1) {
+    const podScale = (typeof scale === 'number' && scale > 0) ? scale : 1;
+    const pScale = (typeof pulseScale === 'number' && pulseScale > 0) ? pulseScale : 1;
+    const bodyScale = podScale * pScale;
+
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(x, y);
@@ -4645,7 +4653,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.lineWidth = 3.5;
         ctx.beginPath();
         if (isDemon) {
-            ctx.ellipse(0, 0, 28, 22, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, 0, 28 * podScale, 22 * podScale, 0, 0, Math.PI * 2);
         } else {
             ctx.arc(0, 0, 20, 0, Math.PI * 2);
         }
@@ -4656,7 +4664,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         if (isDemon) {
-            ctx.ellipse(0, 0, 35, 28, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, 0, 35 * podScale, 28 * podScale, 0, 0, Math.PI * 2);
         } else {
             ctx.arc(0, 0, 26, 0, Math.PI * 2);
         }
@@ -4668,33 +4676,35 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     // ------------------- 1. 头顶血条与护盾 -------------------
     // 2026-12-09：删玩家头顶浮动血条——玩家血量/护盾已有左上 HUD 状态框，头顶血条多余；
     // 且在敌方盲区内它盖在 PENDING 累积伤害数字上（PENDING 在 y-30，血条 y-36、护盾条 y-42，drawAgent 在 PENDING 之后画，直接盖住）。敌人血条保留。
+    const demonBarYOff = isDemon ? Math.round(44 * (1 - podScale)) : 0;
     if (!isPlayer && hp > 0) {
         if (isDemon) {
             // 恶魔统一双层血条 (Dual-Layer Demonic Health & Pact Bar)
             const barW = 44;
             const barX = -barW / 2;
+            const barTopY = -44 + demonBarYOff;
             
             // Background Frame
             ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-            ctx.fillRect(barX - 1, -44, barW + 2, 11);
+            ctx.fillRect(barX - 1, barTopY, barW + 2, 11);
             
             // Upper Bar: Pact Shield / Armor (Amber Gold / Flame Orange)
             const shieldVal = (enemyShield !== undefined && enemyShield > 0) ? enemyShield : 0;
             const shieldMax = (maxShield || 100);
             const shieldPct = Math.max(0, Math.min(1, shieldVal / shieldMax));
             ctx.fillStyle = '#f97316';
-            ctx.fillRect(barX, -43, barW * shieldPct, 4);
+            ctx.fillRect(barX, barTopY + 1, barW * shieldPct, 4);
 
             // Lower Bar: Demonic HP (Crimson)
             const hpPct = Math.max(0, Math.min(1, hp / maxHp));
             ctx.fillStyle = '#f43f5e';
-            ctx.fillRect(barX, -38, barW * hpPct, 4);
+            ctx.fillRect(barX, barTopY + 6, barW * hpPct, 4);
 
             // Label
             ctx.font = 'bold 8px monospace';
             ctx.fillStyle = '#ff2200';
             ctx.textAlign = 'center';
-            ctx.fillText("🔥 DEMON 🔥", 0, -47);
+            ctx.fillText("🔥 DEMON 🔥", 0, barTopY - 3);
         } else {
             ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'; ctx.fillRect(-20, -36, 40, 5);
             ctx.fillStyle = isPlayer ? ((getCurrentLevelId() === 'level0_test') ? '#FF3344' : '#00FF66') : (isInBlind ? (isL78Level ? '#38bdf8' : '#FFFF00') : '#FF3344');
@@ -4712,7 +4722,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
             ctx.shadowColor = '#a855f7';
             ctx.shadowBlur = 0; // 优化：敌人存伤文字去光晕（文字本身不变）
             ctx.textAlign = 'center';
-            ctx.fillText(`⚡ 盲区存伤: +${pendingDamage}`, 0, isDemon ? -58 : -48);
+            ctx.fillText(`⚡ 盲区存伤: +${pendingDamage}`, 0, isDemon ? (-58 + demonBarYOff) : -48);
             ctx.shadowBlur = 0;
         }
     }
@@ -4720,6 +4730,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     ctx.rotate(angle);
 
     if (isDemon) {
+        if (bodyScale !== 1) ctx.scale(bodyScale, bodyScale);
         // ------------------- 纯魔物/恶魔生物渲染 (Pure Demonic Fiend Renderer) -------------------
         ctx.shadowColor = '#ff2200';
         ctx.shadowBlur = 0; // 优化：恶魔全身去光晕（翅膀/躯干/头颅形状颜色不变）

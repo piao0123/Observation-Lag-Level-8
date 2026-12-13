@@ -11,19 +11,19 @@ function traceStadiumPath(ctx, cx, ycTop, ycBot, r) {
     ctx.closePath();
 }
 
-function drawQuadPodDemonFull(ctx, time, seed) {
+function drawQuadPodDemonFull(ctx, time, seed, isBroken = false) {
     // 复用恶魔结构，按 ~68px 等比体量（对齐 Cerberus 68px，翼收拢漂浮于 34x80 胶囊液中）
-    const floatY = Math.sin(time * 1.15 + seed) * 1.2;
-    const swayA = Math.sin(time * 0.75 + seed) * 0.03;
-    const wingPulse = Math.sin(time * 1.3 + seed) * 0.9;
+    const floatY = isBroken ? 3.8 : Math.sin(time * 1.15 + seed) * 1.2;
+    const swayA = isBroken ? ((seed % 2 > 1 ? 1 : -1) * 0.09) : (Math.sin(time * 0.75 + seed) * 0.03);
+    const wingPulse = isBroken ? -1.4 : (Math.sin(time * 1.3 + seed) * 0.9);
 
     ctx.save();
     ctx.translate(0, 2.5 + floatY);
     ctx.rotate(swayA);
     ctx.scale(0.69, 0.71); // ~68px 高, ~30px 宽
 
-    // 1) 生物周围渗色微光晕
-    const auraAlpha = 0.20 + 0.08 * Math.sin(time * 2.0 + seed);
+    // 1) 生物周围渗色微光晕（破舱静止态大幅减弱）
+    const auraAlpha = isBroken ? 0.04 : (0.20 + 0.08 * Math.sin(time * 2.0 + seed));
     const auraGrad = ctx.createRadialGradient(0, 4, 2, 0, 4, 24);
     auraGrad.addColorStop(0, `rgba(249, 115, 22, ${auraAlpha.toFixed(2)})`);
     auraGrad.addColorStop(0.6, `rgba(220, 38, 38, ${(auraAlpha * 0.45).toFixed(2)})`);
@@ -129,19 +129,19 @@ function drawQuadPodDemonFull(ctx, time, seed) {
         ctx.stroke();
     });
 
-    const coreGlow = 0.55 + 0.35 * Math.sin(time * 2.4 + seed);
+    const coreGlow = isBroken ? 0.16 : (0.55 + 0.35 * Math.sin(time * 2.4 + seed));
     ctx.fillStyle = `rgba(249, 115, 22, ${coreGlow.toFixed(2)})`;
     ctx.beginPath();
     ctx.ellipse(0, 3, 6.2, 9.0, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#fde68a';
+    ctx.fillStyle = isBroken ? '#9a3412' : '#fde68a';
     ctx.beginPath();
     ctx.arc(0, 3, 2.5, 0, Math.PI * 2);
     ctx.fill();
 
     // 5) 头颅、双角、炽红双目、獠牙血口
     ctx.fillStyle = '#080101';
-    ctx.strokeStyle = '#ff2200';
+    ctx.strokeStyle = isBroken ? '#7f1d1d' : '#ff2200';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(0, 23.5, 10.8, 0, Math.PI * 2);
@@ -149,24 +149,26 @@ function drawQuadPodDemonFull(ctx, time, seed) {
     ctx.stroke();
 
     [-1, 1].forEach(side => {
-        ctx.strokeStyle = '#f97316';
+        ctx.strokeStyle = isBroken ? '#9a3412' : '#f97316';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(side * 5.8, 19.5);
         ctx.quadraticCurveTo(side * 20, 12, side * 17.5, -2);
         ctx.stroke();
-        ctx.fillStyle = '#ff2200';
+        ctx.fillStyle = isBroken ? '#7f1d1d' : '#ff2200';
         ctx.beginPath();
         ctx.arc(side * 17.5, -2, 1.8, 0, Math.PI * 2);
         ctx.fill();
     });
 
-    ctx.fillStyle = '#ff0000';
+    ctx.fillStyle = isBroken ? '#450a0a' : '#ff0000';
     ctx.fillRect(-5.2, 24.5, 3.4, 2.3);
     ctx.fillRect(1.8, 24.5, 3.4, 2.3);
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(-4.1, 25.0, 1.2, 1.2);
-    ctx.fillRect(2.9, 25.0, 1.2, 1.2);
+    if (!isBroken) {
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-4.1, 25.0, 1.2, 1.2);
+        ctx.fillRect(2.9, 25.0, 1.2, 1.2);
+    }
 
     ctx.fillStyle = '#991b1b';
     ctx.beginPath();
@@ -182,10 +184,10 @@ function drawQuadPodDemonFull(ctx, time, seed) {
     ctx.restore();
 }
 
-function drawQuadPodCerberusFull(ctx, time, seed) {
+function drawQuadPodCerberusFull(ctx, time, seed, isBroken = false) {
     // 复用 engine.js Cerberus 模型，严格 68px 长漂浮舒展姿态，结构齐全
-    const floatY = Math.sin(time * 1.05 + seed) * 1.2;
-    const swayA = Math.sin(time * 0.72 + seed) * 0.025;
+    const floatY = isBroken ? 3.8 : (Math.sin(time * 1.05 + seed) * 1.2);
+    const swayA = isBroken ? ((seed % 2 > 1 ? -1 : 1) * 0.085) : (Math.sin(time * 0.72 + seed) * 0.025);
 
     ctx.save();
     ctx.translate(0, 3 + floatY);
@@ -193,7 +195,7 @@ function drawQuadPodCerberusFull(ctx, time, seed) {
     ctx.scale(0.695, 0.64); // 长 98 * 0.695 ≈ 68.1px，宽 46 * 0.64 ≈ 29.4px (稳在 34px 液宽内)
 
     // 1) 生物周围熔岩渗光微晕
-    const auraAlpha = 0.22 + 0.08 * Math.sin(time * 1.8 + seed);
+    const auraAlpha = isBroken ? 0.04 : (0.22 + 0.08 * Math.sin(time * 1.8 + seed));
     const auraGrad = ctx.createRadialGradient(8, 0, 2, 8, 0, 26);
     auraGrad.addColorStop(0, `rgba(249, 115, 22, ${auraAlpha.toFixed(2)})`);
     auraGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
@@ -389,12 +391,14 @@ function drawQuadPodCerberusFull(ctx, time, seed) {
         ctx.moveTo(8.2, 2.3); ctx.lineTo(10.0, 2.3); ctx.lineTo(9.1, 0.5); ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = '#f97316';
+        ctx.fillStyle = isBroken ? '#7c2d12' : '#f97316';
         ctx.beginPath();
         ctx.arc(3.8, -2.8, h.isAlpha ? 1.5 : 1.2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(3.5, -3.5, 0.5, 1.5);
+        if (!isBroken) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(3.5, -3.5, 0.5, 1.5);
+        }
         ctx.restore();
     });
 
@@ -525,13 +529,433 @@ function drawQuadPodReleaseGate(ctx, bx, gy, flipped = false) {
     ctx.fillText('PULL', bx - 11.4, gy - 0.1);
 }
 
+const WEST_PENTA_POD_MAX_HP = 160;
 const WEST_PENTA_POD_BAYS = [
     { idx: 1, bx: -92, creature: null, spec: 'SPEC-01', name: '样本-01 · 空舱', hr: 0, o2: 0, seed: 0.0, fillPct: 0.0, empty: true },
     { idx: 2, bx: -46, creature: 'demon', spec: 'SPEC-02', name: '样本-02 · 恶魔', hr: 62, o2: 98, seed: 0.0, fillPct: 0.84, empty: false },
     { idx: 3, bx: 0, creature: 'cerberus', spec: 'SPEC-03', name: '样本-03 · 地狱三头犬', hr: 74, o2: 96, seed: 1.6, fillPct: 0.90, empty: false },
-    { idx: 4, bx: 46, creature: 'demon', spec: 'SPEC-04', name: '样本-04 · 恶魔', hr: 58, o2: 99, seed: 3.1, fillPct: 0.78, empty: false },
-    { idx: 5, bx: 92, creature: 'cerberus', spec: 'SPEC-05', name: '样本-05 · 地狱三头犬', hr: 81, o2: 95, seed: 4.7, fillPct: 0.88, empty: false }
+    { idx: 4, bx: 46, creature: 'demon', spec: 'SPEC-04', name: '样本-04 · 恶魔', hr: 58, o2: 99, seed: 3.1, fillPct: 0.78, empty: false, breakable: true, maxHp: WEST_PENTA_POD_MAX_HP, hp: WEST_PENTA_POD_MAX_HP, broken: false, breaching: false, breachT: 0, creatureSpawned: false, hitSide: 0, hitLocalX: 46, hitLocalY: -2.5, cracks: [] },
+    { idx: 5, bx: 92, creature: 'cerberus', spec: 'SPEC-05', name: '样本-05 · 地狱三头犬', hr: 81, o2: 95, seed: 4.7, fillPct: 0.88, empty: false, breakable: true, maxHp: WEST_PENTA_POD_MAX_HP, hp: WEST_PENTA_POD_MAX_HP, broken: false, breaching: false, breachT: 0, creatureSpawned: false, hitSide: 0, hitLocalX: 92, hitLocalY: -2.5, cracks: [] }
 ];
+
+function getWestPentaBayTier(bay) {
+    if (!bay || bay.empty) return 0;
+    if (bay.broken || (bay.breakable && bay.hp <= 0)) return 2;
+    const warnHp = (bay.maxHp || WEST_PENTA_POD_MAX_HP) * 0.5;
+    if (bay.breakable && bay.hp <= warnHp) return 1;
+    return 0;
+}
+
+function getWestPentaBrokenCount() {
+    let n = 0;
+    for (let i = 0; i < WEST_PENTA_POD_BAYS.length; i++) {
+        const b = WEST_PENTA_POD_BAYS[i];
+        if (b && !b.empty && b.broken) n++;
+    }
+    return n;
+}
+
+function isPointInWestPentaBayGlass(lx, ly, bx) {
+    const dx = lx - bx;
+    if (Math.abs(dx) > 14) return false;
+    if (ly >= -27.5 && ly <= 22.0) return true;
+    if (ly < -27.5) return (dx * dx + (ly + 27.5) * (ly + 27.5)) <= 225;
+    return (dx * dx + (ly - 22.0) * (ly - 22.0)) <= 225;
+}
+
+function resetWestPentaPods() {
+    for (let i = 0; i < WEST_PENTA_POD_BAYS.length; i++) {
+        const bay = WEST_PENTA_POD_BAYS[i];
+        if (!bay || !bay.breakable) continue;
+        bay.maxHp = WEST_PENTA_POD_MAX_HP;
+        bay.hp = WEST_PENTA_POD_MAX_HP;
+        bay.broken = false;
+        bay.brokenAt = 0;
+        bay.breaching = false;
+        bay.breachT = 0;
+        bay.creatureSpawned = false;
+        bay.hitSide = 0;
+        bay.hitLocalX = bay.bx;
+        bay.hitLocalY = -2.5;
+        bay.cracks = [];
+    }
+    if (typeof window !== 'undefined') {
+        const keys = Object.keys(window);
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (k.startsWith('__westPentaIncubationUnitV2_') || k.startsWith('__dyn_drawWestPentaIncubationUnitDynamic')) {
+                delete window[k];
+            }
+        }
+    }
+}
+
+function damageWestPentaPod(bayIdx, damage, hitLocalX, hitLocalY, cx = 1018.93, cy = 712.87) {
+    const bay = WEST_PENTA_POD_BAYS.find(b => b.idx === bayIdx);
+    if (!bay || !bay.breakable || bay.broken || bay.breaching) return { hit: false };
+
+    const prevTier = getWestPentaBayTier(bay);
+    const dmg = Math.max(0, Number(damage) || 0);
+    bay.hp = Math.max(0, bay.hp - dmg);
+
+    const lx = Math.max(bay.bx - 12, Math.min(bay.bx + 12, typeof hitLocalX === 'number' ? hitLocalX : bay.bx));
+    const ly = Math.max(-34, Math.min(30, typeof hitLocalY === 'number' ? hitLocalY : -2.5));
+    if (!Array.isArray(bay.cracks)) bay.cracks = [];
+    if (bay.cracks.length === 0) {
+        // 首次命中锁定舱体中央偏击点，后续裂纹与逐级裂纹共用同一中心，避免跳点或偏到底部
+        bay.hitLocalX = lx;
+        bay.hitLocalY = ly;
+        bay.hitSide = lx >= bay.bx ? 1 : -1;
+    }
+    if (bay.cracks.length < 12) {
+        bay.cracks.push({ x: lx, y: ly, seed: (bay.cracks.length + 1) * 1.73 + bay.seed });
+    }
+
+    let justBroke = false;
+    if (bay.hp <= 0) {
+        bay.hp = 0;
+        // 进入 ~0.15s 舱内顶压阶段：玻璃暂未贯通破洞，待突破瞬间同帧设为 broken
+        bay.breaching = true;
+        bay.breachT = 0;
+        justBroke = true;
+    }
+    const newTier = getWestPentaBayTier(bay);
+
+    if (typeof window !== 'undefined') {
+        const dynObj = window['__dyn_drawWestPentaIncubationUnitDynamic_' + cx + '_' + cy];
+        if (dynObj) dynObj.lastT = -1;
+    }
+
+    return { hit: true, justBroke, bay, prevTier, newTier, hp: bay.hp, maxHp: bay.maxHp };
+}
+
+function getWestPentaPodCrackCenter(bay, bx) {
+    const hitBias = bay.hitSide ? bay.hitSide * 2.2 : 2.2;
+    const hx = Math.max(bx - 3.5, Math.min(bx + 3.5, typeof bay.hitLocalX === 'number' ? (bx + (bay.hitLocalX - bx) * 0.25) : (bx + hitBias)));
+    const hy = Math.max(-6.5, Math.min(2.5, -2.5 + (typeof bay.hitLocalY === 'number' ? (bay.hitLocalY + 2.5) * 0.18 : 0)));
+    return { hx, hy };
+}
+
+function drawWestPentaPartialCrackCluster(ctx, bay, bx, hx, hy, hpPct) {
+    // 按血量百分比分三档面积递进（均严格低于逐级裂纹 100% 上限）：
+    // 刚受损(>50%): 31%~40% | 受损过半(22%~50%): 60%~70% | 接近破裂(<=22%): 80%~90%
+    let areaRatio;
+    let mainCount;
+    let webCount;
+    let ringCount;
+    let hasSubBranches = false;
+    let isWarnTier = hpPct <= 0.50;
+    let isCriticalTier = hpPct <= 0.22;
+
+    if (!isWarnTier) {
+        const p = Math.max(0, Math.min(1, (1 - hpPct) / 0.50));
+        areaRatio = 0.31 + 0.09 * p;
+        mainCount = p >= 0.55 ? 7 : 6;
+        webCount = 6;
+        ringCount = 0;
+    } else if (!isCriticalTier) {
+        const p = Math.max(0, Math.min(1, (0.50 - hpPct) / 0.28));
+        areaRatio = 0.60 + 0.10 * p;
+        mainCount = p >= 0.50 ? 10 : 9;
+        webCount = 10;
+        ringCount = 1;
+        hasSubBranches = true;
+    } else {
+        const p = Math.max(0, Math.min(1, (0.22 - hpPct) / 0.22));
+        areaRatio = 0.80 + 0.10 * p;
+        mainCount = 11;
+        webCount = 14;
+        ringCount = 2;
+        hasSubBranches = true;
+    }
+
+    const rScale = Math.sqrt(areaRatio);
+    const darkLW = isCriticalTier ? 1.05 : (isWarnTier ? 0.95 : 0.72);
+    const lightLW = isCriticalTier ? 0.62 : (isWarnTier ? 0.55 : 0.44);
+    const lightCol = isCriticalTier ? 'rgba(224, 242, 254, 0.88)' : (isWarnTier ? 'rgba(224, 242, 254, 0.82)' : 'rgba(224, 242, 254, 0.70)');
+
+    // 1) 中心放射细纹网（密度与长度随面积同步递增）
+    for (let fIdx = 0; fIdx < webCount; fIdx++) {
+        const ang = (fIdx / webCount) * Math.PI * 2 + Math.cos(bay.seed + fIdx) * 0.12;
+        const flen = (7 + (fIdx % 3) * 3.5) * rScale;
+        ctx.strokeStyle = isWarnTier ? 'rgba(224, 242, 254, 0.54)' : 'rgba(224, 242, 254, 0.42)';
+        ctx.lineWidth = isWarnTier ? 0.48 : 0.38;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(hx + Math.cos(ang) * flen, hy + Math.sin(ang) * (flen * 1.25));
+        ctx.stroke();
+    }
+
+    // 2) 放射主裂纹（与逐级裂纹同中心、同竖向拉伸比例，沿用原深底+浅青描边画风）
+    for (let rIdx = 0; rIdx < mainCount; rIdx++) {
+        const baseAng = (rIdx / mainCount) * Math.PI * 2 + Math.sin(bay.seed + rIdx) * 0.16;
+        const len = (18 + (rIdx % 3) * 6.5) * rScale;
+        const xm = hx + Math.cos(baseAng + 0.13) * (len * 0.50);
+        const ym = hy + Math.sin(baseAng + 0.13) * (len * 0.65);
+        const x2 = hx + Math.cos(baseAng - 0.09) * len;
+        const y2 = hy + Math.sin(baseAng - 0.09) * (len * 1.22);
+
+        ctx.strokeStyle = isCriticalTier ? 'rgba(2, 6, 23, 0.54)' : 'rgba(2, 6, 23, 0.45)';
+        ctx.lineWidth = darkLW;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy); ctx.lineTo(xm, ym); ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = lightCol;
+        ctx.lineWidth = lightLW;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy); ctx.lineTo(xm, ym); ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        if (hasSubBranches && rIdx % 2 === 0) {
+            const subAng = baseAng + (rIdx % 4 === 0 ? 0.48 : -0.46);
+            const subLen = 8.4 * rScale;
+            ctx.strokeStyle = lightCol;
+            ctx.lineWidth = Math.max(0.40, lightLW * 0.85);
+            ctx.beginPath();
+            ctx.moveTo(xm, ym);
+            ctx.lineTo(xm + Math.cos(subAng) * subLen, ym + Math.sin(subAng) * (subLen * 1.15));
+            ctx.stroke();
+        }
+    }
+
+    // 3) 过半受损后附加同心应力弧 + 微弱翡翠渗液线（严格少于逐级裂纹 3 环上限）
+    [5.5, 10.5].forEach((rad, ringIdx) => {
+        if (ringIdx >= ringCount) return;
+        ctx.strokeStyle = 'rgba(207, 250, 254, 0.54)';
+        ctx.lineWidth = isCriticalTier ? 0.58 : 0.46;
+        ctx.beginPath();
+        ctx.ellipse(hx, hy, rad * 0.80 * rScale, rad * 1.28 * rScale, 0, ringIdx * 0.55, Math.PI * 1.45 + ringIdx * 0.55);
+        ctx.stroke();
+    });
+
+    if (isWarnTier) {
+        ctx.strokeStyle = isCriticalTier ? 'rgba(16, 185, 129, 0.64)' : 'rgba(16, 185, 129, 0.52)';
+        ctx.lineWidth = isCriticalTier ? 0.82 : 0.72;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy + 1.5);
+        ctx.lineTo(hx + (hx >= bx ? 1.4 : -1.4), hy + (isCriticalTier ? 12.5 : 8.5));
+        ctx.stroke();
+    }
+}
+
+function drawWestPentaGlassDamage(ctx, bay, bx, ycTop, ycBotGlass) {
+    if (!bay || !bay.breakable) return;
+    const maxHp = bay.maxHp || WEST_PENTA_POD_MAX_HP;
+    if (!bay.broken && !bay.breaching && bay.hp >= maxHp) return;
+
+    const { hx, hy } = getWestPentaPodCrackCenter(bay, bx);
+
+    ctx.save();
+    traceStadiumPath(ctx, bx, ycTop, ycBotGlass, 15);
+    ctx.clip();
+
+    if (bay.broken) {
+        // 破损后外观：裂口与中央撞击点对齐，宽约占胶囊宽 60–70%、纵向占玻璃高度约一半
+        const holeVerts = [];
+        const numVerts = 14;
+        for (let k = 0; k < numVerts; k++) {
+            const ang = (k / numVerts) * Math.PI * 2;
+            const jag = 0.88 + ((Math.sin(k * 3.1 + bay.seed * 1.7) * 0.5 + 0.5) * 0.24);
+            const rx = Math.cos(ang) * 9.8 * jag;   // 横向宽约 19–21px（约占 30px 玻璃宽 65%）
+            const ry = Math.sin(ang) * 18.6 * jag;  // 纵向高约 36–40px（约占 79.5px 玻璃高 48%）
+            holeVerts.push({ x: hx + rx, y: hy + ry, ang });
+        }
+
+        // 破口暗空洞（透出内部空腔深暗阴影）
+        ctx.fillStyle = 'rgba(1, 4, 6, 0.84)';
+        ctx.beginPath();
+        holeVerts.forEach((v, idx) => idx === 0 ? ctx.moveTo(v.x, v.y) : ctx.lineTo(v.x, v.y));
+        ctx.closePath();
+        ctx.fill();
+
+        // 破口边缘锯齿玻璃锐边与小碎牙
+        ctx.strokeStyle = 'rgba(240, 249, 255, 0.95)';
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        holeVerts.forEach((v, idx) => idx === 0 ? ctx.moveTo(v.x, v.y) : ctx.lineTo(v.x, v.y));
+        ctx.closePath();
+        ctx.stroke();
+
+        for (let k = 0; k < numVerts; k++) {
+            const v1 = holeVerts[k];
+            const v2 = holeVerts[(k + 1) % numVerts];
+            const mx = (v1.x + v2.x) * 0.5;
+            const my = (v1.y + v2.y) * 0.5;
+            const inX = hx + (mx - hx) * 0.68;
+            const inY = hy + (my - hy) * 0.68;
+            ctx.fillStyle = (k % 2 === 0) ? 'rgba(240, 249, 255, 0.86)' : 'rgba(186, 230, 253, 0.68)';
+            ctx.beginPath();
+            ctx.moveTo(v1.x, v1.y);
+            ctx.lineTo(inX, inY);
+            ctx.lineTo(v2.x, v2.y);
+            ctx.closePath();
+            ctx.fill();
+
+            // 破口残玻璃锯齿锐边高光
+            ctx.strokeStyle = (k % 2 === 0) ? 'rgba(255, 255, 255, 0.98)' : 'rgba(224, 242, 254, 0.90)';
+            ctx.lineWidth = (k % 2 === 0) ? 1.05 : 0.75;
+            ctx.beginPath();
+            ctx.moveTo(v1.x, v1.y);
+            ctx.lineTo(inX, inY);
+            ctx.lineTo(v2.x, v2.y);
+            ctx.stroke();
+        }
+
+        // 放射状长裂纹（从大破口边缘向胶囊钢框延伸，带折线与分叉）
+        for (let rIdx = 0; rIdx < 12; rIdx++) {
+            const baseAng = (rIdx / 12) * Math.PI * 2 + Math.sin(bay.seed + rIdx) * 0.16;
+            const edgeR = 9.0 + Math.abs(Math.sin(baseAng)) * 7.5;
+            const len = edgeR + 8 + (rIdx % 3) * 4;
+            const x1 = hx + Math.cos(baseAng) * edgeR;
+            const y1 = hy + Math.sin(baseAng) * (edgeR * 1.15);
+            const xm = hx + Math.cos(baseAng + 0.12) * ((edgeR + len) * 0.52);
+            const ym = hy + Math.sin(baseAng + 0.12) * ((edgeR + len) * 0.58);
+            const x2 = hx + Math.cos(baseAng - 0.08) * len;
+            const y2 = hy + Math.sin(baseAng - 0.08) * (len * 1.15);
+
+            ctx.strokeStyle = 'rgba(2, 6, 23, 0.70)';
+            ctx.lineWidth = 1.35;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1); ctx.lineTo(xm, ym); ctx.lineTo(x2, y2);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
+            ctx.lineWidth = 0.80;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1); ctx.lineTo(xm, ym); ctx.lineTo(x2, y2);
+            ctx.stroke();
+
+            if (rIdx % 2 === 0) {
+                const subAng = baseAng + (rIdx % 4 === 0 ? 0.45 : -0.44);
+                ctx.beginPath();
+                ctx.moveTo(xm, ym);
+                ctx.lineTo(xm + Math.cos(subAng) * 6.5, ym + Math.sin(subAng) * 6.5);
+                ctx.stroke();
+            }
+        }
+
+        // 同心应力碎裂弧（贴着破口外围环绕）
+        [13.5, 17.5].forEach((rad, ringIdx) => {
+            ctx.strokeStyle = 'rgba(224, 242, 254, 0.68)';
+            ctx.lineWidth = 0.72;
+            ctx.beginPath();
+            ctx.ellipse(hx, hy, rad * 0.85, rad * 1.25, 0, ringIdx * 0.7, Math.PI * 1.35 + ringIdx * 0.7);
+            ctx.stroke();
+        });
+    } else if (bay.breaching) {
+        // 顶压段（~0.15s）：逐级崩裂三层递进（1.亮白浅青细纹网 -> 2.加粗锐利放射主裂 -> 3.整片预碎裂高光板）
+        const bt = Math.max(0, Math.min(1, bay.breachT || 0));
+        const jx = Math.sin(bt * 46 + bay.seed) * (0.45 + bt * 0.95);
+        const jy = Math.cos(bt * 58 + bay.seed) * (0.30 + bt * 0.65);
+        ctx.translate(jx, jy);
+
+        // 保留既有中央高损裂纹底架（同中心、无缝衔接到 100% 逐级裂纹，不缩水不跳位置）
+        drawWestPentaPartialCrackCluster(ctx, bay, bx, hx, hy, 0.05);
+
+        // 第1层（0.0+）：高频细碎蜘蛛网细纹迅速张开（提亮加粗）
+        const webProg = Math.min(1, bt / 0.45);
+        for (let fIdx = 0; fIdx < 16; fIdx++) {
+            const ang = (fIdx / 16) * Math.PI * 2 + Math.cos(bay.seed + fIdx) * 0.12;
+            const flen = (7 + (fIdx % 3) * 3.5) * (0.38 + 0.62 * webProg);
+            ctx.strokeStyle = `rgba(224, 242, 254, ${(0.70 + 0.28 * webProg).toFixed(2)})`;
+            ctx.lineWidth = 0.72;
+            ctx.beginPath();
+            ctx.moveTo(hx, hy);
+            ctx.lineTo(hx + Math.cos(ang) * flen, hy + Math.sin(ang) * (flen * 1.25));
+            ctx.stroke();
+        }
+
+        // 第2层（0.16+）：加粗亮白/浅青放射主裂纹与二次分叉高速刺出
+        if (bt > 0.16) {
+            const mainProg = Math.min(1, (bt - 0.16) / 0.56);
+            const spread = Math.pow(mainProg, 0.65);
+            for (let rIdx = 0; rIdx < 12; rIdx++) {
+                const baseAng = (rIdx / 12) * Math.PI * 2 + Math.sin(bay.seed + rIdx) * 0.16;
+                const len = (18 + (rIdx % 3) * 6.5) * spread;
+                const xm = hx + Math.cos(baseAng + 0.13) * (len * 0.50);
+                const ym = hy + Math.sin(baseAng + 0.13) * (len * 0.65);
+                const x2 = hx + Math.cos(baseAng - 0.09) * len;
+                const y2 = hy + Math.sin(baseAng - 0.09) * (len * 1.22);
+
+                ctx.strokeStyle = `rgba(2, 6, 23, ${(0.62 + 0.28 * mainProg).toFixed(2)})`;
+                ctx.lineWidth = 1.65 + 0.90 * mainProg;
+                ctx.beginPath();
+                ctx.moveTo(hx, hy); ctx.lineTo(xm, ym); ctx.lineTo(x2, y2);
+                ctx.stroke();
+
+                ctx.strokeStyle = (rIdx % 2 === 0)
+                    ? `rgba(255, 255, 255, ${(0.90 + 0.10 * mainProg).toFixed(2)})`
+                    : `rgba(186, 230, 253, ${(0.88 + 0.12 * mainProg).toFixed(2)})`;
+                ctx.lineWidth = 1.05 + 0.55 * mainProg;
+                ctx.beginPath();
+                ctx.moveTo(hx, hy); ctx.lineTo(xm, ym); ctx.lineTo(x2, y2);
+                ctx.stroke();
+
+                if (mainProg > 0.30 && rIdx % 2 === 0) {
+                    const subAng = baseAng + (rIdx % 4 === 0 ? 0.48 : -0.46);
+                    const subLen = 8.4 * ((mainProg - 0.30) / 0.70);
+                    ctx.lineWidth = 0.85;
+                    ctx.beginPath();
+                    ctx.moveTo(xm, ym);
+                    ctx.lineTo(xm + Math.cos(subAng) * subLen, ym + Math.sin(subAng) * subLen);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // 第3层（0.25+）：加粗同心环形应力裂纹 + 即将整片崩开的白亮锯齿轮廓
+        [5.5, 10.5, 15.5].forEach((rad, ringIdx) => {
+            if (bt < 0.25 + ringIdx * 0.16) return;
+            const rProg = Math.min(1, (bt - (0.25 + ringIdx * 0.16)) / 0.45);
+            ctx.strokeStyle = `rgba(240, 249, 255, ${(0.68 + 0.30 * bt).toFixed(2)})`;
+            ctx.lineWidth = 0.95 + 0.55 * bt;
+            ctx.beginPath();
+            ctx.ellipse(hx, hy, rad * 0.80 * (0.72 + 0.28 * rProg), rad * 1.28 * (0.72 + 0.28 * rProg), 0, ringIdx * 0.55, Math.PI * (1.05 + 0.80 * rProg) + ringIdx * 0.55);
+            ctx.stroke();
+        });
+
+        if (bt > 0.58) {
+            const snapP = (bt - 0.58) / 0.42;
+            ctx.strokeStyle = `rgba(255, 255, 255, ${(0.58 + 0.42 * snapP).toFixed(2)})`;
+            ctx.lineWidth = 1.40;
+            ctx.beginPath();
+            for (let k = 0; k <= 10; k++) {
+                const ang = (k / 10) * Math.PI * 2;
+                const jag = 0.86 + (Math.sin(k * 3.1 + bay.seed) * 0.5 + 0.5) * 0.28;
+                const px = hx + Math.cos(ang) * 9.5 * jag * (0.8 + 0.2 * snapP);
+                const py = hy + Math.sin(ang) * 17.0 * jag * (0.8 + 0.2 * snapP);
+                if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        }
+
+        // 顶点受力白青应力焦点
+        const stressGlow = ctx.createRadialGradient(hx, hy, 0.5, hx, hy, 13.5 + 6 * bt);
+        stressGlow.addColorStop(0, `rgba(255, 255, 255, ${(0.45 + 0.55 * bt).toFixed(2)})`);
+        stressGlow.addColorStop(0.50, `rgba(207, 250, 254, ${(0.25 + 0.45 * bt).toFixed(2)})`);
+        stressGlow.addColorStop(1, 'rgba(207, 250, 254, 0)');
+        ctx.fillStyle = stressGlow;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 14 + 6 * bt, 0, Math.PI * 2);
+        ctx.fill();
+    } else {
+        // 未破受击裂纹：中心与逐级裂纹对齐到舱体中央 (hx, hy)，面积按血量百分比逐档增至 80%~90%
+        const hpPct = Math.max(0, Math.min(1, bay.hp / maxHp));
+        drawWestPentaPartialCrackCluster(ctx, bay, bx, hx, hy, hpPct);
+    }
+
+    ctx.restore();
+}
+
+if (typeof window !== 'undefined') {
+    window.WEST_PENTA_POD_BAYS = WEST_PENTA_POD_BAYS;
+    window.getWestPentaBayTier = getWestPentaBayTier;
+    window.getWestPentaBrokenCount = getWestPentaBrokenCount;
+    window.isPointInWestPentaBayGlass = isPointInWestPentaBayGlass;
+    window.resetWestPentaPods = resetWestPentaPods;
+    window.damageWestPentaPod = damageWestPentaPod;
+}
 
 function drawWestPentaIncubationUnitStatic(ctx, cx, cy, unitAngle) {
     // 0.7x 五联胶囊连体单元 228x114 @ (1024.06, 743.44)，x ∈ [-114, +114], y ∈ [-57, +57]
@@ -869,15 +1293,17 @@ function drawWestPentaIncubationUnitStatic(ctx, cx, cy, unitAngle) {
         ctx.stroke();
 
         // 6B) 第 2 层：玻璃胶囊 (r=15)
-        ctx.fillStyle = bay.empty ? '#04080a' : '#031712';
+        const isBreached = !!bay.broken;
+        const bayTier = getWestPentaBayTier(bay);
+        ctx.fillStyle = (bay.empty || isBreached) ? '#04080a' : '#031712';
         traceStadiumPath(ctx, bx, ycTop, ycBotGlass, 15);
         ctx.fill();
-        ctx.strokeStyle = bay.empty ? '#64748b' : '#6ee7b7';
+        ctx.strokeStyle = (bay.empty || isBreached) ? '#64748b' : '#6ee7b7';
         ctx.lineWidth = 0.75;
         ctx.stroke();
 
-        // 6C) 第 3 层：空舱无液体（暗色干燥内腔）；其余舱保持翡翠营养液底衬 (r=14)
-        if (bay.empty) {
+        // 6C) 第 3 层：空舱与破舱共用干燥暗色内腔 (#020608 → #0b1215)；破舱仅在最底圆尖留极薄残液；未破舱保持翡翠营养液底衬 (r=14)
+        if (bay.empty || isBreached) {
             const dryGrad = ctx.createLinearGradient(bx - 14, 0, bx + 14, 0);
             dryGrad.addColorStop(0, '#020608');
             dryGrad.addColorStop(0.5, '#0b1215');
@@ -885,6 +1311,16 @@ function drawWestPentaIncubationUnitStatic(ctx, cx, cy, unitAngle) {
             ctx.fillStyle = dryGrad;
             traceStadiumPath(ctx, bx, ycTop, ycBotGlass, 14);
             ctx.fill();
+
+            if (isBreached) {
+                // 破舱后仅底部圆弧尖留一小滩极浅残液，整舱内腔保持干燥暗色
+                ctx.save();
+                traceStadiumPath(ctx, bx, ycTop, ycBotGlass, 14);
+                ctx.clip();
+                ctx.fillStyle = 'rgba(6, 78, 59, 0.45)';
+                ctx.fillRect(bx - 15, 32.0, 30, 5.5);
+                ctx.restore();
+            }
 
             ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
             ctx.lineWidth = 0.5;
@@ -930,7 +1366,7 @@ function drawWestPentaIncubationUnitStatic(ctx, cx, cy, unitAngle) {
         ctx.fill();
         ctx.stroke();
 
-        // 6D) 内置底部小屏 20x8（空舱显示红警框 + SPEC-01 + EMPTY；其余显示蓝框 + STABLE）
+        // 6D) 内置底部小屏 20x8（空舱红警 EMPTY；破裂红警 BREACH；半血橙警 WARNING；完好蓝框 STABLE）
         const sx = bx - 10.0, sy = 38.0;
         ctx.fillStyle = '#0f172a';
         ctx.strokeStyle = '#64748b';
@@ -938,27 +1374,31 @@ function drawWestPentaIncubationUnitStatic(ctx, cx, cy, unitAngle) {
         ctx.fillRect(sx - 0.8, sy - 0.6, 21.6, 9.2);
         ctx.strokeRect(sx - 0.8, sy - 0.6, 21.6, 9.2);
 
-        ctx.fillStyle = bay.empty ? '#26080a' : '#06263d';
+        const isRedScreen = bay.empty || bayTier === 2;
+        const isOrangeScreen = !bay.empty && bayTier === 1;
+        ctx.fillStyle = isRedScreen ? '#26080a' : (isOrangeScreen ? '#1f1203' : '#06263d');
         ctx.fillRect(sx, sy, 20, 8);
-        ctx.strokeStyle = bay.empty ? '#ef4444' : '#38bdf8';
+        ctx.strokeStyle = isRedScreen ? '#ef4444' : (isOrangeScreen ? '#f59e0b' : '#38bdf8');
         ctx.lineWidth = 0.7;
         ctx.strokeRect(sx, sy, 20, 8);
 
         ctx.font = 'bold 2.4px monospace';
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'left';
-        ctx.fillStyle = bay.empty ? '#fecaca' : '#bae6fd';
+        ctx.fillStyle = isRedScreen ? '#fecaca' : (isOrangeScreen ? '#fed7aa' : '#bae6fd');
         ctx.fillText(bay.spec, sx + 0.9, sy + 1.85);
 
         ctx.textAlign = 'center';
-        ctx.fillStyle = bay.empty ? '#f87171' : '#34d399';
-        ctx.fillText(bay.empty ? 'EMPTY' : 'STABLE', bx, sy + 6.55);
+        ctx.fillStyle = isRedScreen ? '#f87171' : (isOrangeScreen ? '#fbbf24' : '#34d399');
+        const bayStatusText = bay.empty ? 'EMPTY' : (bayTier === 2 ? 'BREACH' : (bayTier === 1 ? 'WARNING' : 'STABLE'));
+        ctx.fillText(bayStatusText, bx, sy + 6.55);
 
         // 6E) 胶囊颈部倒 C 手动释放闸（1 号空舱上下颠倒，弧顶朝向舱体侧）
         drawQuadPodReleaseGate(ctx, bx, -51.6, !!bay.empty);
     });
 
-    // 7. UNIT-05 框架小标牌 + 中央共用主控屏 (40x12，橙色告警状态：代表一个舱清空、其他正常)
+    // 7. UNIT-05 框架小标牌 + 中央共用主控屏 (40x12，完好为橙色；任一舱破裂后整体转红色紧急状态)
+    const hasBreach = getWestPentaBrokenCount() > 0;
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(-11.5, 48.2, 23, 3.8);
     ctx.font = 'bold 2.4px monospace';
@@ -973,13 +1413,13 @@ function drawWestPentaIncubationUnitStatic(ctx, cx, cy, unitAngle) {
     ctx.lineWidth = 0.8;
     ctx.strokeRect(-21.5, 52.4, 43, 14.0);
 
-    ctx.fillStyle = '#1f1203';
+    ctx.fillStyle = hasBreach ? '#26080a' : '#1f1203';
     ctx.fillRect(-20, 53.6, 40, 11.6);
-    ctx.strokeStyle = '#f59e0b';
+    ctx.strokeStyle = hasBreach ? '#ef4444' : '#f59e0b';
     ctx.lineWidth = 0.75;
     ctx.strokeRect(-20, 53.6, 40, 11.6);
 
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.25)';
+    ctx.strokeStyle = hasBreach ? 'rgba(239, 68, 68, 0.30)' : 'rgba(245, 158, 11, 0.25)';
     ctx.lineWidth = 0.45;
     ctx.beginPath();
     ctx.moveTo(-19.5, 56.6); ctx.lineTo(19.5, 56.6);
@@ -987,7 +1427,7 @@ function drawWestPentaIncubationUnitStatic(ctx, cx, cy, unitAngle) {
     ctx.stroke();
 
     const bhX = 15.2, bhY = 59.3;
-    ctx.strokeStyle = '#fb923c';
+    ctx.strokeStyle = hasBreach ? '#f87171' : '#fb923c';
     ctx.lineWidth = 0.65;
     [0, 1, 2].forEach(k => {
         const a = -Math.PI / 2 + k * (Math.PI * 2 / 3);
@@ -995,7 +1435,7 @@ function drawWestPentaIncubationUnitStatic(ctx, cx, cy, unitAngle) {
         ctx.arc(bhX + Math.cos(a) * 1.35, bhY + Math.sin(a) * 1.35, 1.45, 0, Math.PI * 2);
         ctx.stroke();
     });
-    ctx.fillStyle = '#1f1203';
+    ctx.fillStyle = hasBreach ? '#26080a' : '#1f1203';
     ctx.beginPath();
     ctx.arc(bhX, bhY, 0.85, 0, Math.PI * 2);
     ctx.fill();
@@ -1003,7 +1443,7 @@ function drawWestPentaIncubationUnitStatic(ctx, cx, cy, unitAngle) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = 'bold 2.4px monospace';
-    ctx.fillStyle = '#fb923c';
+    ctx.fillStyle = hasBreach ? '#f87171' : '#fb923c';
     ctx.fillText('BIO-5', 15.2, 63.7);
 
     ctx.restore();
@@ -1060,9 +1500,13 @@ function drawWestPentaIncubationUnitDynamicImpl(ctx, cx, cy, unitAngle, time) {
         ctx.fill();
     });
 
-    // 2. 五舱胶囊玻璃液体动态层（1 号空舱无液体、无生物；顶灯红警闪烁、单舱屏平直线）
+    // 2. 五舱胶囊玻璃液体动态层（1 号空舱无液体、无生物；破舱排空液面、气泡停止、生物瘫软静止；未破损保持正常动态）
     WEST_PENTA_POD_BAYS.forEach((bay, bIdx) => {
         const bx = bay.bx;
+        const isBroken = !!bay.broken;
+        const isBreaching = !!bay.breaching && !isBroken;
+        const bt = isBreaching ? Math.max(0, Math.min(1, bay.breachT || 0)) : 0;
+        const bayTier = getWestPentaBayTier(bay);
 
         if (!bay.empty) {
             ctx.save();
@@ -1072,13 +1516,13 @@ function drawWestPentaIncubationUnitDynamicImpl(ctx, cx, cy, unitAngle, time) {
             ctx.save();
             ctx.translate(bx, 0);
 
-            ctx.fillStyle = 'rgba(2, 24, 18, 0.72)';
+            ctx.fillStyle = isBroken ? 'rgba(2, 8, 10, 0.72)' : 'rgba(2, 24, 18, 0.72)';
             ctx.beginPath();
             ctx.arc(0, ycBotGlass, 14, 0.15, Math.PI - 0.15);
             ctx.closePath();
             ctx.fill();
             [-7, -2.5, 2, 6, 9].forEach((gx, k) => {
-                ctx.fillStyle = (k % 2 === 0) ? '#064e3b' : '#115e59';
+                ctx.fillStyle = isBroken ? ((k % 2 === 0) ? '#1e293b' : '#334155') : ((k % 2 === 0) ? '#064e3b' : '#115e59');
                 ctx.beginPath();
                 ctx.arc(gx, 31.2 + (k % 3) * 0.7, 0.8, 0, Math.PI * 2);
                 ctx.fill();
@@ -1086,7 +1530,7 @@ function drawWestPentaIncubationUnitDynamicImpl(ctx, cx, cy, unitAngle, time) {
 
             ctx.save();
             ctx.translate(0, 31.5);
-            ctx.rotate(time * 1.2 + bay.seed);
+            ctx.rotate(isBroken ? bay.seed : (time * (isBreaching ? 4.2 : 1.2) + bay.seed));
             ctx.fillStyle = '#e2e8f0';
             ctx.strokeStyle = '#0f172a';
             ctx.lineWidth = 0.45;
@@ -1096,114 +1540,175 @@ function drawWestPentaIncubationUnitDynamicImpl(ctx, cx, cy, unitAngle, time) {
             ctx.stroke();
             ctx.restore();
 
-            ctx.save();
-            ctx.translate(0, -1.5);
-            if (bay.creature === 'demon') {
-                drawQuadPodDemonFull(ctx, time, bay.seed);
+            if (!(isBroken && bay.breakable)) {
+                ctx.save();
+                if (isBreaching) {
+                    const hitBias = bay.hitSide ? bay.hitSide * 2.2 : 2.2;
+                    const pressX = (typeof bay.hitLocalX === 'number' ? (bay.hitLocalX - bx) * 0.35 : hitBias * 0.5) * bt + Math.sin(bt * 46 + bay.seed) * (0.45 + bt * 0.9);
+                    const pressY = -1.5 + bt * 6.8 + Math.cos(bt * 54 + bay.seed) * (0.3 + bt * 0.55);
+                    const pressScale = 1 + bt * 0.08;
+                    ctx.translate(pressX, pressY);
+                    ctx.scale(pressScale, pressScale);
+                } else {
+                    ctx.translate(0, -1.5);
+                }
+                if (bay.creature === 'demon') {
+                    drawQuadPodDemonFull(ctx, isBreaching ? (time + bt * 1.8) : time, bay.seed, isBroken);
+                } else {
+                    drawQuadPodCerberusFull(ctx, isBreaching ? (time + bt * 1.8) : time, bay.seed, isBroken);
+                }
+                ctx.restore();
+            }
+
+            if (isBroken) {
+                // 破舱排液动画（~0.45s 液面下降排空）；流干后仅留舱底圆尖极薄残液，内腔完全呈现干燥暗色底
+                const drainP = bay.brokenAt ? Math.max(0, Math.min(1, (time - bay.brokenAt) / 0.45)) : 1;
+                if (drainP < 1) {
+                    const topY = -34 + drainP * 65.8;
+                    const h = 36.5 - topY;
+                    if (h > 0.5) {
+                        const drainGrad = ctx.createLinearGradient(0, topY, 0, 36.5);
+                        drainGrad.addColorStop(0, `rgba(52, 211, 153, ${(0.28 * (1 - drainP * 0.45)).toFixed(3)})`);
+                        drainGrad.addColorStop(1, 'rgba(6, 78, 59, 0.45)');
+                        ctx.fillStyle = drainGrad;
+                        ctx.fillRect(-15, topY, 30, h);
+
+                        ctx.strokeStyle = 'rgba(167, 243, 208, 0.72)';
+                        ctx.lineWidth = 0.85;
+                        ctx.beginPath();
+                        ctx.moveTo(-13.5, topY);
+                        ctx.quadraticCurveTo(0, topY + 1.4, 13.5, topY);
+                        ctx.stroke();
+                    }
+                } else {
+                    const resGrad = ctx.createLinearGradient(0, 32.0, 0, 37);
+                    resGrad.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
+                    resGrad.addColorStop(1, 'rgba(4, 47, 46, 0.36)');
+                    ctx.fillStyle = resGrad;
+                    ctx.fillRect(-15, 32.0, 30, 5.2);
+
+                    ctx.strokeStyle = 'rgba(110, 231, 183, 0.34)';
+                    ctx.lineWidth = 0.6;
+                    ctx.beginPath();
+                    ctx.moveTo(-9.5, 32.0);
+                    ctx.quadraticCurveTo(0, 32.6, 9.5, 32.0);
+                    ctx.stroke();
+                }
             } else {
-                drawQuadPodCerberusFull(ctx, time, bay.seed);
-            }
-            ctx.restore();
+                const fluidAlpha = 0.17 + 0.03 * Math.sin(time * 1.4 + bay.seed) + (isBreaching ? 0.05 * bt : 0);
+                const fGrad = ctx.createLinearGradient(0, -34, 0, 36);
+                fGrad.addColorStop(0, `rgba(52, 211, 153, ${(fluidAlpha * 0.8).toFixed(3)})`);
+                fGrad.addColorStop(0.55, `rgba(16, 185, 129, ${(fluidAlpha * 1.1).toFixed(3)})`);
+                fGrad.addColorStop(1, `rgba(4, 47, 46, ${(fluidAlpha * 1.65).toFixed(3)})`);
+                ctx.fillStyle = fGrad;
+                ctx.fillRect(-15, -34, 30, 72);
 
-            const fluidAlpha = 0.17 + 0.03 * Math.sin(time * 1.4 + bay.seed);
-            const fGrad = ctx.createLinearGradient(0, -34, 0, 36);
-            fGrad.addColorStop(0, `rgba(52, 211, 153, ${(fluidAlpha * 0.8).toFixed(3)})`);
-            fGrad.addColorStop(0.55, `rgba(16, 185, 129, ${(fluidAlpha * 1.1).toFixed(3)})`);
-            fGrad.addColorStop(1, `rgba(4, 47, 46, ${(fluidAlpha * 1.65).toFixed(3)})`);
-            ctx.fillStyle = fGrad;
-            ctx.fillRect(-15, -34, 30, 72);
-
-            const menY = -33.0 + Math.sin(time * 1.5 + bay.seed) * 0.6;
-            ctx.fillStyle = 'rgba(209, 250, 229, 0.22)';
-            ctx.fillRect(-15, -43, 30, menY + 43);
-            ctx.strokeStyle = 'rgba(167, 243, 208, 0.72)';
-            ctx.lineWidth = 0.85;
-            ctx.beginPath();
-            ctx.moveTo(-13.5, menY - 0.9);
-            ctx.quadraticCurveTo(0, menY + 1.6, 13.5, menY - 0.9);
-            ctx.stroke();
-
-            ctx.strokeStyle = 'rgba(110, 231, 183, 0.24)';
-            ctx.lineWidth = 0.65;
-            [0, 1, 2].forEach(sIdx => {
-                const flowY = ((time * 5.5 + sIdx * 22 + bay.seed * 7) % 60) - 28;
+                const sloshTilt = isBreaching ? Math.sin(bt * 28 + bay.seed) * (1.8 + bt * 2.8) : 0;
+                const menY = -33.0 + Math.sin(time * 1.5 + bay.seed) * 0.6 + (isBreaching ? Math.cos(bt * 21) * 1.4 : 0);
+                ctx.fillStyle = 'rgba(209, 250, 229, 0.22)';
+                ctx.fillRect(-15, -43, 30, menY + 43);
+                ctx.strokeStyle = 'rgba(167, 243, 208, 0.72)';
+                ctx.lineWidth = isBreaching ? 1.15 : 0.85;
                 ctx.beginPath();
-                ctx.moveTo(-9 + sIdx * 4.5, flowY + 8);
-                ctx.quadraticCurveTo(-5.5 + sIdx * 5.0, flowY, -8.5 + sIdx * 4.5, flowY - 8);
+                ctx.moveTo(-13.5, menY - 0.9 - sloshTilt);
+                ctx.quadraticCurveTo(0, menY + 1.6 + sloshTilt * 0.45, 13.5, menY - 0.9 + sloshTilt);
                 ctx.stroke();
-            });
 
-            ctx.strokeStyle = `rgba(167, 243, 208, ${(0.22 + 0.12 * Math.sin(time * 1.7 + bay.seed)).toFixed(2)})`;
-            ctx.lineWidth = 0.75;
-            ctx.beginPath();
-            ctx.arc(Math.sin(time * 1.1 + bay.seed) * 2.0, 25, 8.2, 0.35, Math.PI - 0.35);
-            ctx.stroke();
+                ctx.strokeStyle = isBreaching ? 'rgba(110, 231, 183, 0.42)' : 'rgba(110, 231, 183, 0.24)';
+                ctx.lineWidth = isBreaching ? 0.9 : 0.65;
+                [0, 1, 2].forEach(sIdx => {
+                    const flowSpeed = isBreaching ? 16.5 : 5.5;
+                    const flowY = ((time * flowSpeed + sIdx * 22 + bay.seed * 7) % 60) - 28;
+                    ctx.beginPath();
+                    ctx.moveTo(-9 + sIdx * 4.5, flowY + 8);
+                    ctx.quadraticCurveTo(-5.5 + sIdx * 5.0 + sloshTilt * 0.6, flowY, -8.5 + sIdx * 4.5, flowY - 8);
+                    ctx.stroke();
+                });
 
-            [[-12.6, -12], [-12.8, 6], [12.6, -4], [12.7, 14], [-9, 27], [8.5, 28]].forEach(([wx, wy]) => {
-                ctx.fillStyle = 'rgba(209, 250, 229, 0.45)';
+                ctx.strokeStyle = `rgba(167, 243, 208, ${(0.22 + 0.12 * Math.sin(time * 1.7 + bay.seed)).toFixed(2)})`;
+                ctx.lineWidth = 0.75;
                 ctx.beginPath();
-                ctx.arc(wx, wy, 0.6, 0, Math.PI * 2);
-                ctx.fill();
-            });
-
-            for (let p = 0; p < 6; p++) {
-                const px = Math.sin(time * 0.45 + p * 1.7 + bay.seed) * 10;
-                const py = -25 + ((time * 3.2 + p * 11 + bay.seed * 5) % 56);
-                ctx.fillStyle = 'rgba(167, 243, 208, 0.42)';
-                ctx.fillRect(px, py, 1.0, 1.0);
-            }
-
-            [
-                { ox: -9.0, r: 1.8, off: 0.05 },
-                { ox: 9.5, r: 1.3, off: 0.22 },
-                { ox: -4.0, r: 2.1, off: 0.41 },
-                { ox: 6.5, r: 1.1, off: 0.58 },
-                { ox: -10.5, r: 1.25, off: 0.74 },
-                { ox: 3.5, r: 1.5, off: 0.89 }
-            ].forEach((b, idx) => {
-                const prog = ((time / 6.0) + b.off + bay.seed * 0.1) % 1;
-                const by = 32 - prog * 63;
-                const bxWob = b.ox + Math.sin(time * 1.8 + idx * 1.3) * 1.1;
-                ctx.fillStyle = 'rgba(167, 243, 208, 0.48)';
-                ctx.strokeStyle = 'rgba(236, 253, 245, 0.78)';
-                ctx.lineWidth = 0.5;
-                ctx.beginPath();
-                ctx.arc(bxWob, by, b.r * 0.62, 0, Math.PI * 2);
-                ctx.fill();
+                ctx.arc(Math.sin(time * 1.1 + bay.seed) * 2.0, 25, 8.2, 0.35, Math.PI - 0.35);
                 ctx.stroke();
-            });
-            for (let eb = 0; eb < 2; eb++) {
-                const eProg = ((time / 4.8) + eb * 0.5 + bay.seed * 0.2) % 1;
-                const ey = 21 - eProg * 52;
-                const ex = Math.sin(time * 2.1 + eb * 2.0) * 1.4;
-                ctx.fillStyle = 'rgba(254, 240, 138, 0.52)';
-                ctx.beginPath();
-                ctx.arc(ex, ey, 1.0 - eProg * 0.35, 0, Math.PI * 2);
-                ctx.fill();
+
+                [[-12.6, -12], [-12.8, 6], [12.6, -4], [12.7, 14], [-9, 27], [8.5, 28]].forEach(([wx, wy]) => {
+                    ctx.fillStyle = 'rgba(209, 250, 229, 0.45)';
+                    ctx.beginPath();
+                    ctx.arc(wx, wy, 0.6, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                for (let p = 0; p < 6; p++) {
+                    const px = Math.sin(time * 0.45 + p * 1.7 + bay.seed) * 10;
+                    const py = -25 + ((time * 3.2 + p * 11 + bay.seed * 5) % 56);
+                    ctx.fillStyle = 'rgba(167, 243, 208, 0.42)';
+                    ctx.fillRect(px, py, 1.0, 1.0);
+                }
+
+                [
+                    { ox: -9.0, r: 1.8, off: 0.05 },
+                    { ox: 9.5, r: 1.3, off: 0.22 },
+                    { ox: -4.0, r: 2.1, off: 0.41 },
+                    { ox: 6.5, r: 1.1, off: 0.58 },
+                    { ox: -10.5, r: 1.25, off: 0.74 },
+                    { ox: 3.5, r: 1.5, off: 0.89 }
+                ].forEach((b, idx) => {
+                    const prog = ((time / 6.0) + b.off + bay.seed * 0.1) % 1;
+                    const by = 32 - prog * 63;
+                    const bxWob = b.ox + Math.sin(time * 1.8 + idx * 1.3) * 1.1;
+                    ctx.fillStyle = 'rgba(167, 243, 208, 0.48)';
+                    ctx.strokeStyle = 'rgba(236, 253, 245, 0.78)';
+                    ctx.lineWidth = 0.5;
+                    ctx.beginPath();
+                    ctx.arc(bxWob, by, b.r * 0.62, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                });
+                for (let eb = 0; eb < 2; eb++) {
+                    const eProg = ((time / 4.8) + eb * 0.5 + bay.seed * 0.2) % 1;
+                    const ey = 21 - eProg * 52;
+                    const ex = Math.sin(time * 2.1 + eb * 2.0) * 1.4;
+                    ctx.fillStyle = 'rgba(254, 240, 138, 0.52)';
+                    ctx.beginPath();
+                    ctx.arc(ex, ey, 1.0 - eProg * 0.35, 0, Math.PI * 2);
+                    ctx.fill();
+                }
             }
 
             ctx.restore();
             ctx.restore();
         }
 
-        // 2K) 玻璃高光带 + 玻璃胶囊描边
-        ctx.strokeStyle = bay.empty ? 'rgba(224, 242, 254, 0.22)' : 'rgba(224, 242, 254, 0.38)';
-        ctx.lineWidth = 1.3;
+        // 2K) 玻璃高光带 + 破损裂纹/破口 + 玻璃胶囊描边（破舱反光大幅减弱）
+        ctx.strokeStyle = bay.empty
+            ? 'rgba(224, 242, 254, 0.22)'
+            : (isBroken ? 'rgba(224, 242, 254, 0.08)' : 'rgba(224, 242, 254, 0.38)');
+        ctx.lineWidth = isBroken ? 0.85 : 1.3;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.arc(bx, ycTop, 12.4, Math.PI * 1.20, Math.PI, true);
-        ctx.lineTo(bx - 12.4, ycBotGlass);
+        if (isBroken) {
+            ctx.moveTo(bx - 12.4, ycTop);
+            ctx.lineTo(bx - 12.4, ycTop + 5);
+            ctx.moveTo(bx - 12.4, ycBotGlass - 4);
+            ctx.lineTo(bx - 12.4, ycBotGlass);
+        } else {
+            ctx.lineTo(bx - 12.4, ycBotGlass);
+        }
         ctx.arc(bx, ycBotGlass, 12.4, Math.PI, Math.PI * 0.78, true);
         ctx.stroke();
 
-        ctx.strokeStyle = bay.empty ? 'rgba(148, 163, 184, 0.45)' : 'rgba(167, 243, 208, 0.62)';
+        // 玻璃裂纹/破口叠加在生物与液体前方
+        drawWestPentaGlassDamage(ctx, bay, bx, ycTop, ycBotGlass);
+
+        ctx.strokeStyle = (bay.empty || isBroken) ? 'rgba(148, 163, 184, 0.36)' : 'rgba(167, 243, 208, 0.62)';
         ctx.lineWidth = 0.75;
         traceStadiumPath(ctx, bx, ycTop, ycBotGlass, 15);
         ctx.stroke();
 
-        // 2L) 顶板状态主灯 + 副遥测小灯（空舱为主灯红闪告警 + 副灯离线暗红）
+        // 2L) 顶板状态主灯 + 副遥测小灯（空舱/破舱为主灯红闪告警 + 副灯离线暗红；半血为橙灯）
         const sx = bx - 10.0, sy = 38.0;
-        if (bay.empty) {
+        if (bay.empty || isBroken) {
             const alertBlink = 0.5 + 0.5 * Math.sin(time * 4.5);
             ctx.fillStyle = `rgba(239, 68, 68, ${(0.18 + 0.32 * alertBlink).toFixed(2)})`;
             ctx.beginPath();
@@ -1225,7 +1730,7 @@ function drawWestPentaIncubationUnitDynamicImpl(ctx, cx, cy, unitAngle, time) {
             ctx.arc(bx + 5.2, -45.5, 0.72, 0, Math.PI * 2);
             ctx.fill();
 
-            // 2M) 空舱 20x8 小屏：红色闪烁灯 + 平直生命线
+            // 2M) 空舱/破舱 20x8 小屏：红色闪烁灯 + 平直生命线
             ctx.fillStyle = alertBlink > 0.45 ? '#ef4444' : '#7f1d1d';
             ctx.beginPath();
             ctx.arc(sx + 18.2, sy + 1.85, 0.75, 0, Math.PI * 2);
@@ -1243,6 +1748,45 @@ function drawWestPentaIncubationUnitDynamicImpl(ctx, cx, cy, unitAngle, time) {
             ctx.beginPath();
             ctx.arc(flatDotX, sy + 4.35, 0.6, 0, Math.PI * 2);
             ctx.fill();
+        } else if (bayTier === 1) {
+            const warnPulse = 0.5 + 0.5 * Math.sin(time * 5.2 + bay.seed);
+            ctx.fillStyle = `rgba(245, 158, 11, ${(0.24 + 0.25 * warnPulse).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(bx, -45.5, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = warnPulse > 0.45 ? '#fbbf24' : '#d97706';
+            ctx.beginPath();
+            ctx.arc(bx, -45.5, 1.15, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.beginPath();
+            ctx.arc(bx - 0.35, -45.85, 0.35, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = warnPulse > 0.4 ? '#f59e0b' : '#78350f';
+            ctx.beginPath();
+            ctx.arc(bx + 5.2, -45.5, 0.72, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 2M) 低血量橙警 20x8 小屏：橙灯闪烁 + 急促波形
+            ctx.fillStyle = warnPulse > 0.4 ? '#fbbf24' : '#92400e';
+            ctx.beginPath();
+            ctx.arc(sx + 18.2, sy + 1.85, 0.75, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            for (let wx = 1.2; wx <= 18.8; wx += 1.0) {
+                const phase = (wx * 0.72 - time * 5.0 + bay.seed) % (Math.PI * 2);
+                const spike = Math.exp(-Math.pow(Math.sin(phase), 2) * 8) * 1.45 * Math.cos(phase);
+                const wy = sy + 4.35 - spike;
+                if (wx === 1.2) ctx.moveTo(sx + wx, wy);
+                else ctx.lineTo(sx + wx, wy);
+            }
+            ctx.stroke();
         } else {
             const ledPulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(time * 2.1 + bay.seed));
             ctx.fillStyle = `rgba(16, 185, 129, ${(0.26 * ledPulse).toFixed(2)})`;
@@ -1287,87 +1831,185 @@ function drawWestPentaIncubationUnitDynamicImpl(ctx, cx, cy, unitAngle, time) {
         }
     });
 
-    // 3. 中央共用主控屏：橙色部分清空状态（代表 1 个舱清空，其余 4 个舱正常）
-    const pressKpa = Math.round(104 + 2 * Math.sin(time * 0.9));
-    const avgHr = Math.round(69 + 2.2 * Math.sin(time * 0.85));
-    const avgO2 = Math.round(97 + 0.8 * Math.sin(time * 0.45));
-    const tempC = (3.8 + 0.14 * Math.sin(time * 0.55)).toFixed(1);
+    // 3. 中央共用主控屏：完好为橙色部分清空状态 (4/5)；任一舱破裂后全换红色紧急状态 + ~2Hz 闪烁 + 读数异常
+    const brokenCount = getWestPentaBrokenCount();
+    const hasBreach = brokenCount > 0;
+    const flash2Hz = 0.5 + 0.5 * Math.sin(time * Math.PI * 4);
 
-    const mainBeacon = 0.5 + 0.5 * Math.sin(time * 2.3);
-    ctx.fillStyle = `rgba(245, 158, 11, ${(0.25 + 0.35 * mainBeacon).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.arc(-18.2, 55.2, 1.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = mainBeacon > 0.4 ? '#fbbf24' : '#d97706';
-    ctx.beginPath();
-    ctx.arc(-18.2, 55.2, 0.75, 0, Math.PI * 2);
-    ctx.fill();
+    if (hasBreach) {
+        // 红色紧急底闪光 + 边框 2Hz 闪烁（保持文字高对比可读）
+        ctx.fillStyle = `rgba(239, 68, 68, ${(0.07 + 0.16 * flash2Hz).toFixed(2)})`;
+        ctx.fillRect(-19.5, 54.0, 39.0, 10.8);
+        ctx.strokeStyle = flash2Hz > 0.5 ? '#ff5555' : '#991b1b';
+        ctx.lineWidth = 0.9;
+        ctx.strokeRect(-20, 53.6, 40, 11.6);
 
-    ctx.font = 'bold 2.4px monospace';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#fed7aa';
-    ctx.fillText('ABYSS-05 4/5', -16.6, 55.25);
+        const pressKpa = Math.round((brokenCount === 1 ? 82 : 66) + 5 * Math.sin(time * 9.5) + 2 * Math.cos(time * 15.1));
+        const avgHr = Math.round((brokenCount === 1 ? 128 : 146) + 8 * Math.sin(time * 7.8) + 4 * Math.cos(time * 13.3));
+        const avgO2 = Math.round((brokenCount === 1 ? 74 : 61) + 3 * Math.sin(time * 5.2));
+        const tempC = ((brokenCount === 1 ? 9.4 : 12.8) + 0.45 * Math.sin(time * 3.7)).toFixed(1);
 
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#fb923c';
-    ctx.fillText(`${pressKpa}kPa`, 9.8, 55.25);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#fdba74';
-    ctx.fillText(`HR:${avgHr} O2:${avgO2}%`, -18.8, 58.15);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#fde68a';
-    ctx.fillText(`${tempC}C`, 9.8, 58.15);
-
-    ctx.strokeStyle = '#f59e0b';
-    ctx.lineWidth = 0.65;
-    ctx.beginPath();
-    for (let lx = -18.6; lx <= 9.2; lx += 1.0) {
-        const ph = (lx * 0.45 - time * 3.0) % (Math.PI * 2);
-        const amp = Math.exp(-Math.pow(Math.sin(ph), 2) * 10) * 1.15 * Math.cos(ph);
-        const ly = 60.85 - amp;
-        if (lx === -18.6) ctx.moveTo(lx, ly);
-        else ctx.lineTo(lx, ly);
-    }
-    ctx.stroke();
-
-    const scanProg = (time * 0.42) % 1;
-    const scanX = -18.6 + scanProg * 27.8;
-    ctx.fillStyle = 'rgba(253, 186, 116, 0.90)';
-    ctx.beginPath();
-    ctx.arc(scanX, 60.85, 0.7, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#fb923c';
-    ctx.fillText('1-BAY CLR', -18.8, 63.65);
-
-    WEST_PENTA_POD_BAYS.forEach((bay, bIdx) => {
-        const lx = -2.0 + bIdx * 2.4;
-        if (bay.empty) {
-            ctx.fillStyle = Math.sin(time * 4.5) > 0 ? '#ef4444' : '#7f1d1d';
-        } else {
-            const p = 0.5 + 0.5 * Math.sin(time * 2.5 + bay.seed);
-            ctx.fillStyle = p > 0.45 ? '#34d399' : '#047857';
-        }
+        ctx.fillStyle = `rgba(239, 68, 68, ${(0.30 + 0.45 * flash2Hz).toFixed(2)})`;
         ctx.beginPath();
-        ctx.arc(lx, 63.55, 0.74, 0, Math.PI * 2);
+        ctx.arc(-18.2, 55.2, 1.5, 0, Math.PI * 2);
         ctx.fill();
-    });
+        ctx.fillStyle = flash2Hz > 0.45 ? '#f87171' : '#991b1b';
+        ctx.beginPath();
+        ctx.arc(-18.2, 55.2, 0.75, 0, Math.PI * 2);
+        ctx.fill();
 
-    const bioAlpha = 0.24 + 0.24 * Math.sin(time * 2.2);
-    ctx.strokeStyle = `rgba(245, 158, 11, ${bioAlpha.toFixed(2)})`;
-    ctx.lineWidth = 0.6;
-    ctx.beginPath();
-    ctx.arc(15.2, 59.3, 3.6, 0, Math.PI * 2);
-    ctx.stroke();
+        ctx.font = 'bold 2.4px monospace';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = flash2Hz > 0.5 ? '#fee2e2' : '#fecaca';
+        ctx.fillText(`ABYSS-05 ${4 - brokenCount}/5`, -16.6, 55.25);
 
-    ctx.fillStyle = Math.sin(time * 2.6) > 0 ? '#fb923c' : '#7c2d12';
-    ctx.beginPath();
-    ctx.arc(18.5, 55.2, 0.65, 0, Math.PI * 2);
-    ctx.fill();
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#f87171';
+        ctx.fillText(`${pressKpa}kPa`, 9.8, 55.25);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillText(`HR:${avgHr} O2:${avgO2}%`, -18.8, 58.15);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#fecaca';
+        ctx.fillText(`${tempC}C`, 9.8, 58.15);
+
+        ctx.strokeStyle = flash2Hz > 0.5 ? '#ff5555' : '#ef4444';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        for (let lx = -18.6; lx <= 9.2; lx += 0.9) {
+            const ph = (lx * 0.65 - time * 5.8) % (Math.PI * 2);
+            const jitter = Math.sin(lx * 2.1 + time * 11.0) * 0.55;
+            const amp = Math.exp(-Math.pow(Math.sin(ph), 2) * 7) * 1.75 * Math.cos(ph) + jitter;
+            const ly = 60.85 - amp;
+            if (lx === -18.6) ctx.moveTo(lx, ly);
+            else ctx.lineTo(lx, ly);
+        }
+        ctx.stroke();
+
+        const scanProg = (time * 0.75) % 1;
+        const scanX = -18.6 + scanProg * 27.8;
+        ctx.fillStyle = 'rgba(254, 202, 202, 0.92)';
+        ctx.beginPath();
+        ctx.arc(scanX, 60.85, 0.72, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = flash2Hz > 0.35 ? '#f87171' : '#991b1b';
+        ctx.fillText('BREACH', -18.8, 63.65);
+
+        WEST_PENTA_POD_BAYS.forEach((bay, bIdx) => {
+            const lx = -2.0 + bIdx * 2.4;
+            if (bay.empty || bay.broken) {
+                ctx.fillStyle = Math.sin(time * Math.PI * 4) > 0 ? '#ef4444' : '#7f1d1d';
+            } else if (getWestPentaBayTier(bay) === 1) {
+                ctx.fillStyle = Math.sin(time * 4.5 + bay.seed) > 0 ? '#fbbf24' : '#92400e';
+            } else {
+                const p = 0.5 + 0.5 * Math.sin(time * 2.5 + bay.seed);
+                ctx.fillStyle = p > 0.45 ? '#34d399' : '#047857';
+            }
+            ctx.beginPath();
+            ctx.arc(lx, 63.55, 0.74, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        const bioAlpha = 0.30 + 0.50 * flash2Hz;
+        ctx.strokeStyle = `rgba(239, 68, 68, ${bioAlpha.toFixed(2)})`;
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.arc(15.2, 59.3, 3.6, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = flash2Hz > 0.45 ? '#ef4444' : '#7f1d1d';
+        ctx.beginPath();
+        ctx.arc(18.5, 55.2, 0.65, 0, Math.PI * 2);
+        ctx.fill();
+    } else {
+        const pressKpa = Math.round(104 + 2 * Math.sin(time * 0.9));
+        const avgHr = Math.round(69 + 2.2 * Math.sin(time * 0.85));
+        const avgO2 = Math.round(97 + 0.8 * Math.sin(time * 0.45));
+        const tempC = (3.8 + 0.14 * Math.sin(time * 0.55)).toFixed(1);
+
+        const mainBeacon = 0.5 + 0.5 * Math.sin(time * 2.3);
+        ctx.fillStyle = `rgba(245, 158, 11, ${(0.25 + 0.35 * mainBeacon).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(-18.2, 55.2, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = mainBeacon > 0.4 ? '#fbbf24' : '#d97706';
+        ctx.beginPath();
+        ctx.arc(-18.2, 55.2, 0.75, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = 'bold 2.4px monospace';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fed7aa';
+        ctx.fillText('ABYSS-05 4/5', -16.6, 55.25);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#fb923c';
+        ctx.fillText(`${pressKpa}kPa`, 9.8, 55.25);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fdba74';
+        ctx.fillText(`HR:${avgHr} O2:${avgO2}%`, -18.8, 58.15);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(`${tempC}C`, 9.8, 58.15);
+
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        for (let lx = -18.6; lx <= 9.2; lx += 1.0) {
+            const ph = (lx * 0.45 - time * 3.0) % (Math.PI * 2);
+            const amp = Math.exp(-Math.pow(Math.sin(ph), 2) * 10) * 1.15 * Math.cos(ph);
+            const ly = 60.85 - amp;
+            if (lx === -18.6) ctx.moveTo(lx, ly);
+            else ctx.lineTo(lx, ly);
+        }
+        ctx.stroke();
+
+        const scanProg = (time * 0.42) % 1;
+        const scanX = -18.6 + scanProg * 27.8;
+        ctx.fillStyle = 'rgba(253, 186, 116, 0.90)';
+        ctx.beginPath();
+        ctx.arc(scanX, 60.85, 0.7, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fb923c';
+        ctx.fillText('1-BAY CLR', -18.8, 63.65);
+
+        WEST_PENTA_POD_BAYS.forEach((bay, bIdx) => {
+            const lx = -2.0 + bIdx * 2.4;
+            if (bay.empty) {
+                ctx.fillStyle = Math.sin(time * 4.5) > 0 ? '#ef4444' : '#7f1d1d';
+            } else if (getWestPentaBayTier(bay) === 1) {
+                ctx.fillStyle = Math.sin(time * 4.5 + bay.seed) > 0 ? '#fbbf24' : '#92400e';
+            } else {
+                const p = 0.5 + 0.5 * Math.sin(time * 2.5 + bay.seed);
+                ctx.fillStyle = p > 0.45 ? '#34d399' : '#047857';
+            }
+            ctx.beginPath();
+            ctx.arc(lx, 63.55, 0.74, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        const bioAlpha = 0.24 + 0.24 * Math.sin(time * 2.2);
+        ctx.strokeStyle = `rgba(245, 158, 11, ${bioAlpha.toFixed(2)})`;
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.arc(15.2, 59.3, 3.6, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = Math.sin(time * 2.6) > 0 ? '#fb923c' : '#7c2d12';
+        ctx.beginPath();
+        ctx.arc(18.5, 55.2, 0.65, 0, Math.PI * 2);
+        ctx.fill();
+    }
 
     ctx.restore();
 }
@@ -1399,6 +2041,7 @@ function getWestPentaIncubationUnitObstacle() {
         type: 'solid',
         cx: cx,
         cy: cy,
+        unitAngle: unitAngle,
         points: worldPts,
         label: 'WEST PENTA INCUBATION UNIT',
         displayName: 'ABYSS SPECIMEN PENTA-INCUBATOR',
@@ -1410,8 +2053,21 @@ function getWestPentaIncubationUnitObstacle() {
             const vh = window.innerHeight || 1080;
             if (cx + 220 < camX || cx - 220 > camX + vw || cy + 220 < camY || cy - 220 > camY + vh) return;
 
-            const cacheKey = '__westPentaIncubationUnitV2_' + cx + '_' + cy;
+            const b4Obj = WEST_PENTA_POD_BAYS[3];
+            const b5Obj = WEST_PENTA_POD_BAYS[4];
+            const t4 = getWestPentaBayTier(b4Obj);
+            const t5 = getWestPentaBayTier(b5Obj);
+            const b4 = (b4Obj && b4Obj.broken) ? 1 : 0;
+            const b5 = (b5Obj && b5Obj.broken) ? 1 : 0;
+            const cachePrefix = '__westPentaIncubationUnitV2_' + cx + '_' + cy;
+            const cacheKey = cachePrefix + '_t' + t4 + '_' + t5 + '_b' + b4 + '_' + b5;
             if (!window[cacheKey]) {
+                const keys = Object.keys(window);
+                for (let i = 0; i < keys.length; i++) {
+                    if (keys[i].startsWith(cachePrefix + '_') && keys[i] !== cacheKey) {
+                        delete window[keys[i]];
+                    }
+                }
                 const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
                 const cw = 360, ch = 360;
                 const off = document.createElement('canvas');
@@ -2368,6 +3024,7 @@ function getWestHeptaIncubationUnitObstacle() {
 export {
   WEST_HEPTA_POD_BAYS,
   WEST_PENTA_POD_BAYS,
+  damageWestPentaPod,
   drawQuadPodCerberusFull,
   drawQuadPodDemonFull,
   drawQuadPodReleaseGate,
@@ -2376,11 +3033,16 @@ export {
   drawWestHeptaIncubationUnitDynamic,
   drawWestHeptaIncubationUnitDynamicImpl,
   drawWestHeptaIncubationUnitStatic,
+  drawWestPentaGlassDamage,
   drawWestPentaIncubationUnit,
   drawWestPentaIncubationUnitDynamic,
   drawWestPentaIncubationUnitDynamicImpl,
   drawWestPentaIncubationUnitStatic,
   getWestHeptaIncubationUnitObstacle,
+  getWestPentaBayTier,
+  getWestPentaBrokenCount,
   getWestPentaIncubationUnitObstacle,
+  isPointInWestPentaBayGlass,
+  resetWestPentaPods,
   traceStadiumPath,
 };

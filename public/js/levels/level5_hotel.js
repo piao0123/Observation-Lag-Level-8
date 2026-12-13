@@ -4,8 +4,8 @@
 
 const LEVEL_HOTEL = {
     id: "level5_hotel",
-    name: "第 5 关 · 酒店大堂",
-    nameEn: "Level 05 · Hotel Lobby",
+    name: "第 4 关 · 酒店大堂",
+    nameEn: "Level 04 · Hotel Lobby",
     themeColor: "#5C060B",
     gridColor: "rgba(234, 88, 12, 0.25)",
     accentColor: "#ea580c",
@@ -154,14 +154,14 @@ const LEVEL_HOTEL = {
                 { type: 'stair', x: margin + w - 54, y: margin + 12, w: 42, h: h * 0.45, label: '2ND FLOOR STAIRS', displayName: 'STAIRS' }
             ],
             zones: [
-                { name: "GUEST ROOM 1", x: margin + 10, y: margin + 10, w: w * 0.26, h: h * 0.36, labelX: margin + 20, labelY: margin + 25, align: 'left' },
+                { name: "GUEST ROOM 1", x: margin + 10, y: margin + 10, w: w * 0.26, h: h * 0.36, labelX: margin + 20, labelY: margin + h * 0.28, align: 'left' }, // 2026-12-05：label 下移避开左上角 HUD（原 margin+25 在相机移到左上角时被遮挡）；仍在同一房间内、床与沙发之间的空地板带
                 { name: "GUEST ROOM 2", x: margin + 10, y: margin + h * 0.63, w: w * 0.26, h: h * 0.36, labelX: margin + 20, labelY: margin + h - 25, align: 'left' },
                 { name: "GUEST ROOMS", x: margin + 10, y: margin + h * 0.39, w: w * 0.26, h: h * 0.22, labelX: margin + w * 0.13, labelY: margin + h * 0.50, align: 'center' },
                 { name: "NORTH GATE", x: margin + w * 0.44, y: margin + 15, w: w * 0.12, h: h * 0.10, labelX: margin + w * 0.50, labelY: margin + 35, align: 'center' },
                 { name: "SOUTH GATE", x: margin + w * 0.44, y: height - margin - 50, w: w * 0.12, h: h * 0.10, labelX: margin + w * 0.50, labelY: height - margin - 25, align: 'center' },
                 { name: "LUGGAGE STORAGE", x: margin + w * 0.29, y: margin + 15, w: w * 0.14, h: h * 0.20, labelX: margin + w * 0.30, labelY: margin + 25, align: 'left' },
                 { name: "FRONT DESK", x: margin + w * 0.59, y: margin + 15, w: w * 0.24, h: h * 0.22, labelX: margin + w * 0.74, labelY: margin + h * 0.08, align: 'center' },
-                { name: "STAIRS", x: margin + w - 60, y: margin + 12, w: 48, h: h * 0.45, labelX: margin + w - 36, labelY: margin + 25, align: 'center' },
+                { name: "STAIRS", x: margin + w - 60, y: margin + 12, w: 48, h: h * 0.45, labelX: margin + w - 36, labelY: margin + h * 0.20, align: 'center' }, // 2026-12-05：label 下移避开右上角 HUD（原 margin+25 在相机移到右上角时被遮挡）；仍在同一楼梯条带内（条带 margin+12 至 margin+12+0.45h）
                 { name: "LOUNGE", x: margin + w * 0.36, y: margin + h * 0.42, w: w * 0.24, h: h * 0.22, labelX: margin + w * 0.50, labelY: margin + h * 0.40, align: 'center' },
                 { name: "VIP SALON", x: margin + w * 0.70, y: margin + h * 0.32, w: w * 0.17, h: h * 0.42, labelX: margin + w * 0.785, labelY: margin + h * 0.305, align: 'center' },
                 { name: "ELEVATOR", x: margin + w * 0.60, y: margin + h * 0.78, w: w * 0.14, h: h * 0.22, labelX: margin + w * 0.67, labelY: margin + h * 0.85, align: 'center' },

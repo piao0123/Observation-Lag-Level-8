@@ -52,6 +52,10 @@ const htmlContent = `<!DOCTYPE html>
 </html>`;
 
 fs.writeFileSync(path.join(__dirname, '视界滞后·L7正式版V1.html'), htmlContent, 'utf-8');
+const l8File = path.join(__dirname, '视界滞后-L8-正式版V1.html');
+if (fs.existsSync(l8File)) {
+  fs.writeFileSync(l8File, htmlContent, 'utf-8');
+}
 fs.writeFileSync(path.join(distDir, 'standalone.html'), htmlContent, 'utf-8');
 
 console.log('Single-file standalone HTML created successfully with all styles included!');

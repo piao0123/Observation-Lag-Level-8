@@ -5,19 +5,19 @@ class LevelManager {
         this.currentIndex = 0;
     }
 
-    // 包含第0关（测试关卡地狱深渊）、第1关（机场）、第2关（地铁）、第3关（银行）、第4关（游艇）、第5关（酒店）、第6关（列车）、第7关（科研）
+    // 包含第0关（地狱深渊）、第1关（机场）、第2关（银行）、第3关（游艇）、第4关（酒店）、第5关（车站）、第6关（列车）、第7关（指挥中心）、第8关（测试）
     getLevels() {
         if (!this.levels || this.levels.length === 0) {
             this.levels = [
                 (typeof LEVEL_TEST !== 'undefined' ? LEVEL_TEST : window.LEVEL_TEST),
                 (typeof LEVEL_AIRPORT !== 'undefined' ? LEVEL_AIRPORT : window.LEVEL_AIRPORT),
-                (typeof LEVEL_SUBWAY !== 'undefined' ? LEVEL_SUBWAY : window.LEVEL_SUBWAY),
                 (typeof LEVEL_BANK !== 'undefined' ? LEVEL_BANK : window.LEVEL_BANK),
                 (typeof LEVEL_YACHT !== 'undefined' ? LEVEL_YACHT : window.LEVEL_YACHT),
                 (typeof LEVEL_HOTEL !== 'undefined' ? LEVEL_HOTEL : window.LEVEL_HOTEL),
+                (typeof LEVEL_SUBWAY !== 'undefined' ? LEVEL_SUBWAY : window.LEVEL_SUBWAY),
                 (typeof LEVEL_TRAIN !== 'undefined' ? LEVEL_TRAIN : window.LEVEL_TRAIN),
                 (typeof LEVEL_LAB !== 'undefined' ? LEVEL_LAB : window.LEVEL_LAB),
-                (typeof LEVEL_8_TEST !== 'undefined' ? LEVEL_8_TEST : window.LEVEL_8_TEST)
+                (typeof LEVEL_7_TEST !== 'undefined' ? LEVEL_7_TEST : window.LEVEL_7_TEST)
             ].filter(Boolean);
         }
         return this.levels;
@@ -48,8 +48,13 @@ class LevelManager {
             document.body.setAttribute('data-level', level.id);
         }
 
-        const w = (typeof width !== 'undefined' && width) ? width : (window.width || window.innerWidth || 1200);
-        const h = (typeof height !== 'undefined' && height) ? height : (window.height || window.innerHeight || 800);
+        let w = 1280;
+        let h = 720;
+        if (level.id === 'level0_test') { w = window.level0MapWidth || 3200; h = window.level0MapHeight || 1000; }
+        else if (level.id === 'level6_train') { w = window.level6MapWidth || 7200; h = window.level6MapHeight || 240; }
+        else if (level.id === 'level4_yacht') { w = window.level4MapWidth || 2400; h = 720; }
+        else if (level.id === 'level7_lab') { w = window.level7MapWidth || 3200; h = window.level7MapHeight || 2400; }
+        else if (level.id === 'level7_test') { w = window.level7TestMapWidth || 3200; h = window.level7TestMapHeight || 2400; }
 
         const layout = level.getMapLayout(w, h);
 
@@ -59,6 +64,17 @@ class LevelManager {
         const zns = layout.zones || [];
         const way = layout.waypoints || [];
         const cam = layout.cameras || [];
+        if (Array.isArray(cam)) {
+            cam.forEach(c => {
+                if (c.currentAngle === undefined || isNaN(c.currentAngle)) {
+                    c.currentAngle = c.baseAngle || 0;
+                }
+                if (c.sweepTimer === undefined || isNaN(c.sweepTimer)) {
+                    c.sweepTimer = 0;
+                }
+                c.detecting = false;
+            });
+        }
         const lsr = layout.lasers || [];
 
         if (typeof setMapData === 'function') {
@@ -82,6 +98,10 @@ class LevelManager {
             } else {
                 p.viewDistance = 500;
             }
+        }
+
+        if (typeof window.snapCameraToPlayer === 'function') {
+            window.snapCameraToPlayer();
         }
 
         if (typeof addLog === 'function') {

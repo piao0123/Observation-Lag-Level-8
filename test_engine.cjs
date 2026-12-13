@@ -11,9 +11,9 @@ global.document = {
                     moveTo: () => {}, lineTo: () => {}, fill: () => {}, stroke: () => {},
                     fillRect: () => {}, strokeRect: () => {}, clearRect: () => {},
                     arc: () => {}, translate: () => {}, rotate: () => {}, scale: () => {},
-                    transform: () => {}, clip: () => {}, fillStyle: '', strokeStyle: '',
+                    transform: () => {}, setTransform: () => {}, resetTransform: () => {}, clip: () => {}, fillStyle: '', strokeStyle: '',
                     lineWidth: 1, setLineDash: () => {}, createLinearGradient: () => ({ addColorStop: () => {} }),
-                    createRadialGradient: () => ({ addColorStop: () => {} })
+                    createRadialGradient: () => ({ addColorStop: () => {} }), measureText: () => ({ width: 10 }), drawImage: () => {}
                 }),
                 width: 1280, height: 720, addEventListener: () => {}
             };
