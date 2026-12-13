@@ -550,6 +550,16 @@ function pushPodParticle(pt) {
     podParticles.push(pt);
 }
 
+const AUTOPSY_PARTICLE_CAP = 80;
+const autopsyParticles = [];
+
+function pushAutopsyParticle(pt) {
+    if (autopsyParticles.length >= AUTOPSY_PARTICLE_CAP) {
+        autopsyParticles.shift();
+    }
+    autopsyParticles.push(pt);
+}
+
 function getLinePolygonEntryPoint(x1, y1, x2, y2, polygon) {
     if (!polygon || polygon.length < 3) return { x: x2, y: y2 };
     if (typeof isPointInPolygon === 'function' && isPointInPolygon(x1, y1, polygon)) {
@@ -713,6 +723,30 @@ function triggerPodBreakoutBurst(b) {
     // 突破瞬间同帧触发裂口白闪（回到原版强度）
     spawnPodImpactFlash(breachX + outX * 2, breachY + outY * 2, outX, outY);
 
+    // 突破瞬间同帧触发震屏（复用 juice.js 创伤值系统，最高 0.3 同爆炸档位）与爆炸音效（复用 playExplosion），按玩家距离统一衰减
+    let podImpactAtt = 1.0;
+    if (typeof player !== 'undefined' && player && typeof player.x === 'number' && typeof player.y === 'number') {
+        const distToPod = Math.hypot(player.x - breachX, player.y - breachY);
+        const nearDist = 160;
+        const farDist = 900;
+        if (distToPod <= nearDist) {
+            podImpactAtt = 1.0;
+        } else if (distToPod >= farDist) {
+            podImpactAtt = 0;
+        } else {
+            const tDist = (distToPod - nearDist) / (farDist - nearDist);
+            podImpactAtt = Math.pow(1 - tDist, 1.35);
+        }
+    }
+    if (podImpactAtt > 0.02) {
+        if (typeof window.__juiceAddTrauma === 'function') {
+            window.__juiceAddTrauma(0.3 * podImpactAtt);
+        }
+        if (typeof soundManager !== 'undefined' && typeof soundManager.playExplosion === 'function') {
+            soundManager.playExplosion(podImpactAtt, 0.55);
+        }
+    }
+
     // 回归原版半透明玻璃碎渣质感与短寿命坠落重量感；仅数量加五成 (21→32)、初速扩两成半 (×1.25 范围)
     for (let k = 0; k < 32; k++) {
         const ang = baseOutAng + (Math.random() - 0.5) * Math.PI * 1.25;
@@ -800,6 +834,13 @@ function findPodBreakoutLanding(cx, cy, unitAngle, bx, bodyRadius = 12) {
     };
 }
 
+// 临时观察开关：为 true 时，僵尸恶魔/僵尸地狱三头犬/暴怒恶魔/暴怒地狱三头犬冲出或挣脱后不攻击玩家，仅在地图内巡逻；
+// 改回 false 即可完整恢复全部既有锁敌、追击、扑击、前冲、近战与远程攻击逻辑。
+const LAB_CREATURE_PASSIVE_PATROL_MODE = true;
+function isLabCreaturePassivePatrol(e) {
+    return LAB_CREATURE_PASSIVE_PATROL_MODE && !!(e && (e.isZombie || e.isEnragedPod));
+}
+
 function spawnWestPentaPodBreakoutCreature(hit, dmgResult) {
     if (!hit || !hit.bay || !dmgResult || !dmgResult.justBroke) return null;
     if (hit.bay.creatureSpawned) return null;
@@ -811,7 +852,7 @@ function spawnWestPentaPodBreakoutCreature(hit, dmgResult) {
     const outY = cosA;
     const frontAngle = Math.atan2(outY, outX);
     const bx = hit.bay.bx;
-    const podScale = 0.70;
+    const podScale = 0.88;
 
     const startX = hit.cx + bx * cosA - 4 * sinA;
     const startY = hit.cy + bx * sinA + 4 * cosA;
@@ -820,8 +861,9 @@ function spawnWestPentaPodBreakoutCreature(hit, dmgResult) {
     const landPt = findPodBreakoutLanding(hit.cx, hit.cy, hit.unitAngle, bx, Math.round(16 * podScale));
 
     const isCerb = hit.bay.creature === 'cerberus';
-    const hp = isCerb ? 400 : 180;
-    const shield = isCerb ? 220 : 100;
+    // 培养舱暴怒变体：保留护盾、总量略降（恶魔 160+80 / 三头犬 340+160），移速 1.15 倍，挂液 7.5 秒渐干
+    const hp = isCerb ? 340 : 160;
+    const shield = isCerb ? 160 : 80;
 
     const creature = {
         id: podCreatureNextId++,
@@ -831,6 +873,15 @@ function spawnWestPentaPodBreakoutCreature(hit, dmgResult) {
         hp,
         maxHp: hp,
         podScale,
+        speedMult: 1.15,
+        isEnragedPod: true,
+        podWetness: 1.0,
+        podWetAge: 0,
+        podWetDur: 7.5,
+        podDripAccum: 0,
+        podSnortAccum: 0,
+        clawLungeTimer: 0,
+        clawLungeAngle: frontAngle,
         isDemon: true,
         isCerberus: isCerb,
         isObserver: false,
@@ -857,8 +908,8 @@ function spawnWestPentaPodBreakoutCreature(hit, dmgResult) {
         jammerEvadeAngle: 0,
         jammerEvadeTimer: 0,
         jammerEvadeBurst: 0,
-        alert: true,
-        alertCooldown: 400,
+        alert: !LAB_CREATURE_PASSIVE_PATROL_MODE,
+        alertCooldown: LAB_CREATURE_PASSIVE_PATROL_MODE ? 0 : 400,
         pendingDamage: 0,
         pendingDamageInAltar: false,
         targetWaypoint: (typeof randomL8RoomWaypoint === 'function') ? randomL8RoomWaypoint('west') : 0,
@@ -866,7 +917,7 @@ function spawnWestPentaPodBreakoutCreature(hit, dmgResult) {
         spawnGraceTimer: 0,
         confusedTimer: 0,
         confusedAngle: 0,
-        patrolSpeed: isCerb ? 1.8 : 1.3,
+        patrolSpeed: isCerb ? 2.07 : 1.50,
         walkCycle: 0,
         hitTimer: 0,
         flashTimer: 0,
@@ -895,7 +946,7 @@ function spawnWestPentaPodBreakoutCreature(hit, dmgResult) {
             breakAt: 0.15,
             landAt: 0.42,
             totalDur: 0.56,
-            scalePulse: 1.0,
+            scalePulse: isCerb ? 0.88 : 0.92,
             burstTriggered: false
         }
     };
@@ -911,6 +962,91 @@ function spawnWestPentaPodBreakoutCreature(hit, dmgResult) {
         enemies.push(creature);
     }
     return creature;
+}
+
+function updateEnragedPodEffects(e, ff, dtSec) {
+    if (!e || !e.isEnragedPod || e.hp <= 0) return;
+    const eScale = e.podScale || 1;
+    const wetDur = e.podWetDur || 7.5;
+    if (e.podWetness > 0) {
+        e.podWetAge = (e.podWetAge || 0) + dtSec;
+        e.podWetness = Math.max(0, 1 - e.podWetAge / wetDur);
+        const wet = e.podWetness;
+        if (wet > 0.04) {
+            const dripRate = (e.isCerberus ? 14.5 : 13.5) * wet * wet + 2.4 * wet;
+            e.podDripAccum = (e.podDripAccum || 0) + dripRate * dtSec;
+            const cosA = Math.cos(e.angle || 0);
+            const sinA = Math.sin(e.angle || 0);
+            while (e.podDripAccum >= 1) {
+                e.podDripAccum -= 1;
+                const along = (Math.random() - 0.5) * (e.isCerberus ? 34 : 20) * eScale;
+                const side = (Math.random() - 0.5) * (e.isCerberus ? 24 : 38) * eScale;
+                const dx = e.x + cosA * along - sinA * side;
+                const dy = e.y + sinA * along + cosA * side;
+                const flingAng = Math.atan2(sinA * along + cosA * side, cosA * along - sinA * side) + (Math.random() - 0.5) * 0.9;
+                const tier = (Math.random() < 0.35 * wet) ? 1 : 0;
+                pushPodParticle(createPodFluidDrop(
+                    dx,
+                    dy,
+                    flingAng,
+                    0.8,
+                    0.35,
+                    1.35 * (0.4 + 0.6 * wet),
+                    tier,
+                    16,
+                    28,
+                    0.935
+                ));
+            }
+        }
+    }
+
+    // 暴怒地狱三头犬口鼻喷气 + 湿润期甩液（严格走 POD_PARTICLE_CAP 上限）
+    if (e.isCerberus) {
+        const wet = e.podWetness || 0;
+        const snortRate = e.isPouncing ? 11.5 : (3.4 + 5.2 * wet);
+        e.podSnortAccum = (e.podSnortAccum || 0) + snortRate * dtSec;
+        const cosA = Math.cos(e.angle || 0);
+        const sinA = Math.sin(e.angle || 0);
+        while (e.podSnortAccum >= 1) {
+            e.podSnortAccum -= 1;
+            const headPick = Math.floor(Math.random() * 3);
+            const localX = (headPick === 0 ? 35 : 28) * eScale;
+            const localY = (headPick === 0 ? 0 : (headPick === 1 ? -14 : 14)) * eScale;
+            const headAng = (e.angle || 0) + (headPick === 0 ? 0 : (headPick === 1 ? -0.42 : 0.42)) + (Math.random() - 0.5) * 0.28;
+            const sx = e.x + cosA * localX - sinA * localY;
+            const sy = e.y + sinA * localX + cosA * localY;
+            const spd = 1.4 + Math.random() * 1.5;
+            const maxLife = 13 + Math.random() * 9;
+            pushPodParticle({
+                x: sx,
+                y: sy,
+                vx: Math.cos(headAng) * spd,
+                vy: Math.sin(headAng) * spd,
+                gravity: -0.015,
+                drag: 0.90,
+                life: maxLife,
+                maxLife,
+                size: 2.0 + Math.random() * 1.6,
+                color: wet > 0.25 ? '#a7f3d0' : '#fed7aa',
+                isSnortMist: true
+            });
+            if (wet > 0.08 && Math.random() < 0.58) {
+                pushPodParticle(createPodFluidDrop(
+                    sx,
+                    sy,
+                    headAng,
+                    0.55,
+                    1.5,
+                    3.2,
+                    0,
+                    15,
+                    24,
+                    0.94
+                ));
+            }
+        }
+    }
 }
 
 function updatePodBreakoutEnemy(e, ff, dtSec) {
@@ -940,6 +1076,7 @@ function updatePodBreakoutEnemy(e, ff, dtSec) {
         return;
     }
 
+    const startPulse = e.isCerberus ? 0.88 : 0.92;
     if (!b.burstTriggered) {
         // 突破瞬间（0.15s 同帧）：舱室切空洞 + 活体穿过裂口 + 碎片/喷涌/冲击闪光/液洼同步触发
         b.burstTriggered = true;
@@ -953,36 +1090,48 @@ function updatePodBreakoutEnemy(e, ff, dtSec) {
         e.x = b.midX;
         e.y = b.midY;
         e.angle = b.frontAngle;
-        b.scalePulse = 0.94;
+        b.scalePulse = startPulse;
         triggerPodBreakoutBurst(b);
+        if (typeof addLog === 'function') {
+            addLog(e.isCerberus ? "⚠️ 培养舱破损！暴怒地狱三头犬冲出束缚！" : "⚠️ 培养舱破损！暴怒恶魔冲出束缚！");
+        }
     }
 
+    updateEnragedPodEffects(e, ff, dtSec);
+
     if (b.age < b.landAt) {
-        // 0.15 ~ 0.42s 冲出落地段（0.27s）：高初速冲出、落地前急减速（3.6 次方 ease-out）
+        // 0.15 ~ 0.42s 冲出落地段（0.27s）：高初速冲出、落地前急减速（3.6 次方 ease-out），体型从舱内蜷缩平滑舒展至统一 0.88x
         const t = Math.max(0, Math.min(1, (b.age - b.breakAt) / (b.landAt - b.breakAt)));
         const ease = 1 - Math.pow(1 - t, 3.6);
         e.x = b.midX + (b.landX - b.midX) * ease;
         e.y = b.midY + (b.landY - b.midY) * ease;
         e.angle = b.frontAngle;
         e.walkCycle += (0.38 * (1 - 0.65 * t)) * ff;
-        b.scalePulse = 0.94 + 0.06 * ease;
+        b.scalePulse = startPulse + (1.0 - startPulse) * ease;
     } else if (b.age < b.totalDur) {
-        // 0.42 ~ 0.56s 落地短暂停顿（0.14s）：站稳/咆哮脉冲后转正常追击
+        // 0.42 ~ 0.56s 落地短暂停顿（0.14s）：站稳/咆哮脉冲后转正常追击（或临时巡逻观察模式）
         const t = Math.max(0, Math.min(1, (b.age - b.landAt) / (b.totalDur - b.landAt)));
         e.x = b.landX;
         e.y = b.landY;
-        if (typeof player !== 'undefined' && player) {
+        if (!isLabCreaturePassivePatrol(e) && typeof player !== 'undefined' && player) {
             const toPlayerAngle = Math.atan2(player.y - e.y, player.x - e.x);
             e.angle = turnAngleTowards(e.angle, toPlayerAngle, 0.28 * ff);
         }
         b.scalePulse = 1.0 + 0.08 * Math.sin(t * Math.PI);
     } else {
-        // 0.56s 结束：恢复正常碰撞并直接 alert 追击玩家
+        // 0.56s 结束：恢复正常碰撞并直接 alert 锁定追击玩家（临时巡逻模式下改走地图巡逻）
         e.x = b.landX;
         e.y = b.landY;
         e.podBreakout = null;
-        e.alert = true;
-        e.alertCooldown = 400;
+        if (isLabCreaturePassivePatrol(e)) {
+            e.alert = false;
+            e.alertCooldown = 0;
+            e.waypointPauseTimer = 0;
+            if (typeof selectNextWaypoint === 'function') selectNextWaypoint(e);
+        } else {
+            e.alert = true;
+            e.alertCooldown = 400;
+        }
         e.spawnGraceTimer = 0;
         if (!e.isCerberus) e.shootCooldown = 14;
     }
@@ -1276,6 +1425,15 @@ function drawPodEffects() {
                 ctx.fill();
             }
             ctx.restore();
+        } else if (p.isSnortMist) {
+            ctx.save();
+            const r = (p.size || 2.4) * (1 + (1 - alpha) * 1.4);
+            ctx.globalAlpha = alpha * 0.42;
+            ctx.fillStyle = p.color || '#a7f3d0';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
         }
     }
 
@@ -1308,6 +1466,466 @@ function drawPodEffects() {
             ctx.stroke();
         }
         ctx.restore();
+    }
+    ctx.globalAlpha = 1.0;
+}
+
+function findWestAutopsyTableBulletHit(b, nextBX, nextBY, hitObs, segX1, segY1) {
+    if (!hitObs || hitObs.label !== 'WEST AUTOPSY TABLE' || !hitObs.autopsyTableId) return null;
+    if (typeof window === 'undefined') return null;
+    const getState = (typeof window.getWestAutopsyTableState === 'function') ? window.getWestAutopsyTableState : null;
+    const inSlot = (typeof window.isPointInWestAutopsyCorpseSlot === 'function') ? window.isPointInWestAutopsyCorpseSlot : null;
+    if (!getState || !inSlot) return null;
+
+    const st = getState(hitObs.autopsyTableId);
+    if (!st || st.freed || st.hp <= 0) return null;
+
+    const cx = (typeof hitObs.cx === 'number') ? hitObs.cx : st.cx;
+    const cy = (typeof hitObs.cy === 'number') ? hitObs.cy : st.cy;
+    const tableAngle = (typeof hitObs.tableAngle === 'number') ? hitObs.tableAngle : (st.angle || 0);
+    const cosA = Math.cos(tableAngle);
+    const sinA = Math.sin(tableAngle);
+
+    const startX = (typeof segX1 === 'number') ? segX1 : b.x;
+    const startY = (typeof segY1 === 'number') ? segY1 : b.y;
+    const entry = getLinePolygonEntryPoint(startX, startY, nextBX, nextBY, hitObs.points);
+    const dx0 = entry.x - cx;
+    const dy0 = entry.y - cy;
+    const lx0 = dx0 * cosA + dy0 * sinA;
+    const ly0 = -dx0 * sinA + dy0 * cosA;
+
+    const vMag = Math.hypot(b.vx, b.vy);
+    if (vMag < 1e-4) return null;
+    const uxWorld = b.vx / vMag;
+    const uyWorld = b.vy / vMag;
+    const ulx = uxWorld * cosA + uyWorld * sinA;
+    const uly = -uxWorld * sinA + uyWorld * cosA;
+
+    // 沿弹道局部射线向前探入最多 24px：覆盖北/南/西不锈钢边缘 (7~8.5px) 进入解剖槽，东侧水槽 (39.5px) 不会误触尸体
+    for (let s = 0; s <= 24; s += 2) {
+        const lx = lx0 + ulx * s;
+        const ly = ly0 + uly * s;
+        if (s > 2 && (lx < -71 || lx > 71 || ly < -23 || ly > 23)) break;
+        if (inSlot(lx, ly)) {
+            const hitWorldX = cx + lx * cosA - ly * sinA;
+            const hitWorldY = cy + lx * sinA + ly * cosA;
+            return {
+                tableId: hitObs.autopsyTableId,
+                corpseType: hitObs.corpseType || st.corpseType,
+                table: st,
+                lx,
+                ly,
+                hitWorldX,
+                hitWorldY,
+                cx,
+                cy,
+                angle: tableAngle
+            };
+        }
+    }
+    return null;
+}
+
+function spawnWestAutopsyHitParticles(hit, dmgRes) {
+    if (!hit || !dmgRes || !dmgRes.hit) return;
+    const cosA = Math.cos(hit.angle);
+    const sinA = Math.sin(hit.angle);
+    const perpX = -sinA;
+    const perpY = cosA;
+    const bloodColors = ['#450a0a', '#7f1d1d', '#991b1b', '#5c0c0c'];
+    const leatherColors = ['#451a03', '#572409', '#291002'];
+    const buckleColors = ['#cbd5e1', '#94a3b8', '#e2e8f0'];
+
+    // 普通受击：暗红血滴 + 少量皮革碎屑
+    for (let k = 0; k < 6; k++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 0.9 + Math.random() * 2.0;
+        pushAutopsyParticle({
+            type: 'blood',
+            x: hit.hitWorldX + (Math.random() - 0.5) * 4,
+            y: hit.hitWorldY + (Math.random() - 0.5) * 4,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            drag: 0.92,
+            life: 16 + Math.random() * 10,
+            maxLife: 26,
+            size: 1.4 + Math.random() * 1.4,
+            color: bloodColors[k % bloodColors.length]
+        });
+    }
+    for (let k = 0; k < 2; k++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 1.0 + Math.random() * 1.5;
+        pushAutopsyParticle({
+            type: 'leather',
+            x: hit.hitWorldX,
+            y: hit.hitWorldY,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            drag: 0.93,
+            life: 18 + Math.random() * 8,
+            maxLife: 26,
+            len: 3.0 + Math.random() * 2.0,
+            thick: 1.4,
+            rot: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() - 0.5) * 0.34,
+            color: leatherColors[k % leatherColors.length]
+        });
+    }
+
+    const spawnStrapSnapBurst = (bx, mult) => {
+        const sx = hit.cx + bx * cosA;
+        const sy = hit.cy + bx * sinA;
+        const outAng1 = Math.atan2(perpY, perpX);
+        const outAng2 = Math.atan2(-perpY, -perpX);
+
+        // 崩断皮带碎条向两侧弹射
+        for (let k = 0; k < 8; k++) {
+            const baseAng = (k % 2 === 0) ? outAng1 : outAng2;
+            const ang = baseAng + (Math.random() - 0.5) * 1.05;
+            const spd = (2.2 + Math.random() * 2.6) * mult;
+            const sideOff = (k % 2 === 0 ? 1 : -1) * (2 + Math.random() * 5);
+            pushAutopsyParticle({
+                type: 'leather',
+                x: sx + perpX * sideOff,
+                y: sy + perpY * sideOff,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                drag: 0.92,
+                life: 24 + Math.random() * 12,
+                maxLife: 36,
+                len: 4.4 + Math.random() * 3.4,
+                thick: 1.7 + Math.random() * 0.8,
+                rot: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 0.44,
+                color: leatherColors[k % leatherColors.length]
+            });
+        }
+        // 金属带扣/卡销弹飞粒子
+        for (let k = 0; k < 4; k++) {
+            const baseAng = (k % 2 === 0) ? outAng1 : outAng2;
+            const ang = baseAng + (Math.random() - 0.5) * 1.4;
+            const spd = (2.8 + Math.random() * 3.0) * mult;
+            pushAutopsyParticle({
+                type: 'buckle',
+                x: sx + (Math.random() - 0.5) * 3,
+                y: sy + (Math.random() - 0.5) * 3,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                drag: 0.935,
+                life: 26 + Math.random() * 12,
+                maxLife: 38,
+                size: 2.0 + Math.random() * 1.2,
+                rot: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 0.52,
+                color: buckleColors[k % buckleColors.length]
+            });
+        }
+        // 伴随血污飞溅
+        for (let k = 0; k < 6; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = (1.5 + Math.random() * 2.4) * mult;
+            pushAutopsyParticle({
+                type: 'blood',
+                x: sx + (Math.random() - 0.5) * 6,
+                y: sy + (Math.random() - 0.5) * 6,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                drag: 0.91,
+                life: 20 + Math.random() * 10,
+                maxLife: 30,
+                size: 1.6 + Math.random() * 1.6,
+                color: bloodColors[k % bloodColors.length]
+            });
+        }
+    };
+
+    if (dmgRes.justBrokeStrap1) {
+        spawnStrapSnapBurst(-22, 1.0);
+    }
+    if (dmgRes.justBrokeStrap2) {
+        spawnStrapSnapBurst(-6, 1.15);
+        // 挣脱瞬间额外沿躯干甩出少量干凝血块
+        for (let k = 0; k < 6; k++) {
+            const lx = -30 + k * 7;
+            const wx = hit.cx + lx * cosA;
+            const wy = hit.cy + lx * sinA;
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 1.4 + Math.random() * 2.0;
+            pushAutopsyParticle({
+                type: 'blood',
+                x: wx,
+                y: wy,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                drag: 0.92,
+                life: 20 + Math.random() * 10,
+                maxLife: 30,
+                size: 1.8 + Math.random() * 1.4,
+                color: bloodColors[k % bloodColors.length]
+            });
+        }
+    }
+}
+
+function findAutopsyBreakoutLanding(cx, cy, tableAngle, preferredSideSign, bodyRadius = 11) {
+    const cosA = Math.cos(tableAngle);
+    const sinA = Math.sin(tableAngle);
+    const sideOrder = [preferredSideSign, -preferredSideSign];
+    const lyOffsets = [54, 62, 70, 48];
+    const lxOffsets = [-4, 0, -10, 8, -18, 18];
+
+    for (let s = 0; s < sideOrder.length; s++) {
+        const sideSign = sideOrder[s];
+        for (let i = 0; i < lyOffsets.length; i++) {
+            for (let j = 0; j < lxOffsets.length; j++) {
+                const lx = lxOffsets[j];
+                const ly = sideSign * lyOffsets[i];
+                const wx = cx + lx * cosA - ly * sinA;
+                const wy = cy + lx * sinA + ly * cosA;
+                if (typeof checkEnemyWallCollision !== 'function' || !checkEnemyWallCollision(wx, wy, bodyRadius)) {
+                    return { x: wx, y: wy, sideSign };
+                }
+            }
+        }
+    }
+    const fallbackLy = preferredSideSign * 54;
+    return {
+        x: cx - 4 * cosA - fallbackLy * sinA,
+        y: cy - 4 * sinA + fallbackLy * cosA,
+        sideSign: preferredSideSign
+    };
+}
+
+function spawnWestAutopsyBreakoutZombie(hit, dmgRes) {
+    if (!hit || !hit.table || !dmgRes || !dmgRes.justFreed) return null;
+    if (hit.table.creatureSpawned) return null;
+    hit.table.creatureSpawned = true;
+
+    const isCerb = (hit.corpseType === 'cerberus');
+    const preferredSideSign = isCerb ? 1 : -1;
+    const podScale = 0.88;
+    const bodyRadius = Math.max(10, Math.round(16 * podScale));
+    const landPt = findAutopsyBreakoutLanding(hit.cx, hit.cy, hit.angle, preferredSideSign, bodyRadius);
+    const sideSign = landPt.sideSign;
+
+    const cosA = Math.cos(hit.angle);
+    const sinA = Math.sin(hit.angle);
+    const outX = -sinA * sideSign;
+    const outY = cosA * sideSign;
+    const frontAngle = Math.atan2(outY, outX);
+    const startAngle = hit.angle + Math.PI; // 平躺尸体头部朝局部 -x
+
+    const startX = hit.cx + (-12) * cosA;
+    const startY = hit.cy + (-12) * sinA;
+    const edgeX = hit.cx + (-8) * cosA - (sideSign * 24) * sinA;
+    const edgeY = hit.cy + (-8) * sinA + (sideSign * 24) * cosA;
+
+    // 僵尸变体数值：无护盾，血量约活体 1.3 倍（三头犬 520 / 恶魔 230），移速 0.75 倍，近战伤害同活体
+    const hp = isCerb ? 520 : 230;
+    const creature = {
+        id: podCreatureNextId++,
+        x: startX,
+        y: startY,
+        angle: startAngle,
+        hp,
+        maxHp: hp,
+        podScale,
+        speedMult: 0.75,
+        isZombie: true,
+        isDemon: true,
+        isCerberus: isCerb,
+        isObserver: false,
+        isJammer: false,
+        isSuited: false,
+        isSpecial: false,
+        isWhite: false,
+        hasGasMask: false,
+        maskStyle: '',
+        homeRoom: 'west',
+        currentRoom: 'west',
+        isCorridorPatroller: false,
+        assignedCorridorId: null,
+        corridorRun: null,
+        corridorRoomPatrolLeft: 0,
+        shield: 0,
+        maxShield: 0,
+        jammerBlindActive: false,
+        jammerZoneX: landPt.x,
+        jammerZoneY: landPt.y,
+        jammerBlindRadius: 130,
+        jammerBlindDuration: 0,
+        jammerBlindCooldown: 0,
+        jammerEvadeAngle: 0,
+        jammerEvadeTimer: 0,
+        jammerEvadeBurst: 0,
+        alert: !LAB_CREATURE_PASSIVE_PATROL_MODE,
+        alertCooldown: LAB_CREATURE_PASSIVE_PATROL_MODE ? 0 : 400,
+        pendingDamage: 0,
+        pendingDamageInAltar: false,
+        targetWaypoint: (typeof randomL8RoomWaypoint === 'function') ? randomL8RoomWaypoint('west') : 0,
+        stuckFrames: 0,
+        spawnGraceTimer: 0,
+        confusedTimer: 0,
+        confusedAngle: 0,
+        patrolSpeed: isCerb ? 1.35 : 0.98,
+        walkCycle: 0,
+        hitTimer: 0,
+        flashTimer: 0,
+        scanAngle: Math.random() * 6,
+        shootCooldown: isCerb ? 999999 : 0,
+        grenadeCooldown: 0,
+        meleeCooldown: 0,
+        deathAlpha: 1.0,
+        autopsyBreakout: {
+            tableId: hit.tableId,
+            cx: hit.cx,
+            cy: hit.cy,
+            tableAngle: hit.angle,
+            startX,
+            startY,
+            edgeX,
+            edgeY,
+            landX: landPt.x,
+            landY: landPt.y,
+            startAngle,
+            frontAngle,
+            outX,
+            outY,
+            age: 0,
+            riseAt: 0.20,
+            landAt: 0.55,
+            totalDur: 0.70,
+            scalePulse: 0.92
+        }
+    };
+    if (isCerb) {
+        creature.isPouncing = false;
+        creature.pounceTimer = 0;
+        creature.pounceCooldown = 0;
+        creature.tailCooldown = 0;
+        creature.tailLashAnim = 0;
+    }
+
+    if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+        enemies.push(creature);
+    }
+    return creature;
+}
+
+function updateAutopsyBreakoutEnemy(e, ff, dtSec) {
+    const b = e && e.autopsyBreakout;
+    if (!b) return;
+    b.age += dtSec;
+
+    const perpX = -b.outY;
+    const perpY = b.outX;
+
+    const riseStartScale = 0.92;
+    const riseEndScale = 0.97;
+
+    if (b.age < b.riseAt) {
+        // 0 ~ 0.20s：尸体从平躺坐起并翻身挪向台边，体型从台上比例平滑舒展
+        const t = Math.max(0, Math.min(1, b.age / b.riseAt));
+        const smooth = t * t * (3 - 2 * t);
+        const shudder = Math.sin(b.age * 46) * 0.08 * (1 - t * 0.4);
+        e.x = b.startX + (b.edgeX - b.startX) * smooth;
+        e.y = b.startY + (b.edgeY - b.startY) * smooth;
+        const angDiff = Math.atan2(Math.sin(b.frontAngle - b.startAngle), Math.cos(b.frontAngle - b.startAngle));
+        e.angle = b.startAngle + angDiff * smooth + shudder;
+        e.walkCycle += 0.14 * ff;
+        b.scalePulse = riseStartScale + (riseEndScale - riseStartScale) * smooth;
+    } else if (b.age < b.landAt) {
+        // 0.20 ~ 0.55s（0.35s）：僵硬爬下解剖台到达台侧安全落点并舒展至完整 1.0x
+        const t = Math.max(0, Math.min(1, (b.age - b.riseAt) / (b.landAt - b.riseAt)));
+        const ease = 1 - Math.pow(1 - t, 2.2);
+        const wobble = Math.sin(t * Math.PI * 2.5) * 3.2 * (1 - t);
+        e.x = b.edgeX + (b.landX - b.edgeX) * ease + perpX * wobble;
+        e.y = b.edgeY + (b.landY - b.edgeY) * ease + perpY * wobble;
+        e.angle = b.frontAngle + Math.sin(t * Math.PI * 3.0) * 0.16 * (1 - t * 0.4);
+        e.walkCycle += (0.26 * (1 - 0.4 * t)) * ff;
+        b.scalePulse = riseEndScale + (1.0 - riseEndScale) * ease;
+    } else if (b.age < b.totalDur) {
+        // 0.55 ~ 0.70s（0.15s）：落地僵尸式摇晃站稳并转向玩家（临时巡逻模式下保持落地朝向）
+        const t = Math.max(0, Math.min(1, (b.age - b.landAt) / (b.totalDur - b.landAt)));
+        const sway = Math.sin(t * Math.PI * 2.2) * 2.0 * (1 - t);
+        e.x = b.landX + perpX * sway;
+        e.y = b.landY + perpY * sway;
+        if (!isLabCreaturePassivePatrol(e) && typeof player !== 'undefined' && player) {
+            const toPlayerAngle = Math.atan2(player.y - e.y, player.x - e.x);
+            e.angle = turnAngleTowards(e.angle, toPlayerAngle, 0.22 * ff);
+        }
+        b.scalePulse = 1.0 + 0.04 * Math.sin(t * Math.PI);
+    } else {
+        // 0.70s 结束：进入正常 AI 追击玩家（临时巡逻模式下改走地图巡逻）
+        e.x = b.landX;
+        e.y = b.landY;
+        e.autopsyBreakout = null;
+        if (isLabCreaturePassivePatrol(e)) {
+            e.alert = false;
+            e.alertCooldown = 0;
+            e.waypointPauseTimer = 0;
+            if (typeof selectNextWaypoint === 'function') selectNextWaypoint(e);
+        } else {
+            e.alert = true;
+            e.alertCooldown = 400;
+        }
+        e.spawnGraceTimer = 0;
+        if (!e.isCerberus) e.shootCooldown = 16;
+    }
+}
+
+function updateAutopsyEffects(ff, dtSec) {
+    for (let i = autopsyParticles.length - 1; i >= 0; i--) {
+        const p = autopsyParticles[i];
+        p.x += p.vx * ff;
+        p.y += p.vy * ff;
+        const drag = Math.pow(p.drag || 0.92, ff);
+        p.vx *= drag;
+        p.vy *= drag;
+        if (p.rotSpeed) p.rot = (p.rot || 0) + p.rotSpeed * ff;
+        p.life -= ff;
+        if (p.life <= 0) {
+            autopsyParticles.splice(i, 1);
+        }
+    }
+}
+
+function drawAutopsyEffects() {
+    if (autopsyParticles.length === 0) return;
+    for (let i = 0; i < autopsyParticles.length; i++) {
+        const p = autopsyParticles[i];
+        const alpha = Math.max(0, Math.min(1, p.maxLife ? (p.life / p.maxLife) : 1));
+        ctx.globalAlpha = alpha;
+        if (p.type === 'leather') {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot || 0);
+            const len = p.len || 5;
+            const th = p.thick || 1.8;
+            ctx.fillStyle = p.color || '#451a03';
+            ctx.fillRect(-len * 0.5, -th * 0.5, len, th);
+            ctx.strokeStyle = '#1c0a00';
+            ctx.lineWidth = 0.5;
+            ctx.strokeRect(-len * 0.5, -th * 0.5, len, th);
+            ctx.restore();
+        } else if (p.type === 'buckle') {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot || 0);
+            const s = p.size || 2.4;
+            ctx.fillStyle = p.color || '#cbd5e1';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 0.6;
+            ctx.fillRect(-s * 0.7, -s * 0.5, s * 1.4, s);
+            ctx.strokeRect(-s * 0.7, -s * 0.5, s * 1.4, s);
+            ctx.restore();
+        } else {
+            ctx.fillStyle = p.color || '#7f1d1d';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size || 1.8, 0, Math.PI * 2);
+            ctx.fill();
+        }
     }
     ctx.globalAlpha = 1.0;
 }
@@ -1700,6 +2318,10 @@ function initMapLayout() {
         podRimShedders.length = 0;
         if (typeof window.resetWestPentaPods === 'function') {
             window.resetWestPentaPods();
+        }
+        autopsyParticles.length = 0;
+        if (typeof window.resetWestAutopsyTables === 'function') {
+            window.resetWestAutopsyTables();
         }
     }
     if (currentLevelId === 'level0_test') {
@@ -2498,7 +3120,7 @@ function clampEntitiesOnResize() {
     }
     if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
         enemies.forEach(e => {
-            if (!e.podBreakout) ensureEntityInBounds(e, Math.round(16 * (e.podScale || 1)));
+            if (!e.podBreakout && !e.autopsyBreakout) ensureEntityInBounds(e, Math.round(16 * (e.podScale || 1)));
             if (typeof waypoints !== 'undefined' && waypoints && waypoints.length > 0) {
                 if (e.targetWaypoint >= waypoints.length) {
                     e.targetWaypoint = (typeof getCurrentLevelId === 'function' && getCurrentLevelId() === 'level7_lab') ? randomL7MiddleRoomWaypoint() : Math.floor(Math.random() * waypoints.length);
@@ -4835,6 +5457,14 @@ const LOG_TRANSLATION_MAP = {
     "⚠️ 踏入地狱三头犬后方！遭受龙尾毒蛇骨刺反手暴抽，陷入熔火锁链定身 1 秒！": "⚠️ Behind the Cerberus! Tail serpent spines lash out, rooted by molten chains for 1s!",
     "🐺 遭到地狱三头犬的三首利齿暴烈撕咬！": "🐺 Mauled by Cerberus's three savage maws!",
     "🔥 遭到了恶魔的烈焰利爪撕咬！": "🔥 Clawed by Demon's blazing talons!",
+    "⚠️ 培养舱破损！暴怒恶魔冲出束缚！": "⚠️ Incubation pod breached! Enraged Demon breaks free!",
+    "⚠️ 培养舱破损！暴怒地狱三头犬冲出束缚！": "⚠️ Incubation pod breached! Enraged Cerberus breaks free!",
+    "⚠️ 踏入暴怒地狱三头犬后方！遭受龙尾毒蛇骨刺反手暴抽，陷入熔火锁链定身 1 秒！": "⚠️ Behind the Enraged Cerberus! Tail serpent spines lash out, rooted by molten chains for 1s!",
+    "🐺 遭到暴怒地狱三头犬的三首利齿暴烈撕咬！": "🐺 Mauled by Enraged Cerberus's three savage maws!",
+    "🔥 遭到了暴怒恶魔的烈焰利爪扑咬！": "🔥 Lunged and clawed by Enraged Demon's blazing talons!",
+    "🔥 遭到了暴怒恶魔地狱火球的重爆灼烧！": "🔥 Hit by Enraged Demon's hellfire blast!",
+    "💀 暴怒地狱三头犬轰然解体！三首湮灭为黑曜石碎屑与翡翠残液！": "💀 Enraged Cerberus collapses! Three heads dissolve into obsidian shards and emerald fluid!",
+    "💀 暴怒恶魔已被击毙！焦红翼膜化作余烬与翡翠残液！": "💀 Enraged Demon eliminated! Crimson wings dissolve into embers and emerald fluid!",
     "镰刀回收拾取: 医疗包 (+35 生命值)": "Scythe salvage: Medkit (+35 HP)",
     "镰刀回收拾取: 补给 (+50 防弹衣 / +40 能量)": "Scythe salvage: Supply (+50 Armor / +40 Energy)",
     "💾 镰刀回收获取绝密数据芯片！": "💾 Scythe salvage: Classified data chip acquired!",
@@ -5497,10 +6127,19 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
             }
         }
         if (enemy.isCerberus) {
-            if (typeof addLog === 'function') addLog("💀 狂暴的地狱三头犬轰然解体！三首湮灭为黑曜石碎屑与熄灭火星！");
+            if (typeof addLog === 'function') {
+                addLog(enemy.isEnragedPod
+                    ? "💀 暴怒地狱三头犬轰然解体！三首湮灭为黑曜石碎屑与翡翠残液！"
+                    : "💀 狂暴的地狱三头犬轰然解体！三首湮灭为黑曜石碎屑与熄灭火星！");
+            }
             createExplosion(enemy.x, enemy.y, 35, '#ff2200');
             createExplosion(enemy.x, enemy.y, 25, '#f97316');
             createExplosion(enemy.x, enemy.y, 18, '#10b981');
+        } else if (enemy.isEnragedPod && enemy.isDemon) {
+            if (typeof addLog === 'function') {
+                addLog("💀 暴怒恶魔已被击毙！焦红翼膜化作余烬与翡翠残液！");
+            }
+            createExplosion(enemy.x, enemy.y, 16, '#10b981');
         }
         const isDemonDeath = enemy.isDemon || (currentLevelId === 'level0_test');
         const killedBySoulSiphon = isUsingSoulSiphon && (isSoulSiphon || enemy.killedBySoulSiphon);
@@ -6462,6 +7101,10 @@ function resetGame() {
         podParticles.length = 0; podLiquidJets.length = 0; podImpactFlashes.length = 0; podRimShedders.length = 0;
         if (typeof window.resetWestPentaPods === 'function') {
             window.resetWestPentaPods();
+        }
+        autopsyParticles.length = 0;
+        if (typeof window.resetWestAutopsyTables === 'function') {
+            window.resetWestAutopsyTables();
         }
         const screen = document.getElementById('game-over-screen');
         if (screen) screen.style.display = 'none';
@@ -7479,6 +8122,7 @@ function update() {
         }
     }
     updatePodEffects(ff, dtSec);
+    updateAutopsyEffects(ff, dtSec);
 
     for (let i = grenades.length - 1; i >= 0; i--) {
         let g = grenades[i];
@@ -7651,10 +8295,13 @@ function update() {
             const tEntry = segLen > 1e-6 ? Math.max(0, tClosest - chordHalf / segLen) : 0;
 
             if (solidHit) {
-                if (tEntry > solidHit.t) continue;
-                // 防止敌人站在墙后、圆形受击圈伸出薄墙外侧被隔墙命中
-                if (tClosest > solidHit.t && getLineObstacleEntryParam(segX1, segY1, e.x, e.y, solidHit.obs) <= 1) {
-                    continue;
+                const bypassAutopsyTable = !!(e.autopsyBreakout && solidHit.obs && solidHit.obs.autopsyTableId === e.autopsyBreakout.tableId);
+                if (!bypassAutopsyTable) {
+                    if (tEntry > solidHit.t) continue;
+                    // 防止敌人站在墙后、圆形受击圈伸出薄墙外侧被隔墙命中
+                    if (tClosest > solidHit.t && getLineObstacleEntryParam(segX1, segY1, e.x, e.y, solidHit.obs) <= 1) {
+                        continue;
+                    }
                 }
             }
 
@@ -7759,6 +8406,17 @@ function update() {
                     playerBullets.splice(i, 1); continue;
                 }
             }
+            const autopsyHit = findWestAutopsyTableBulletHit(b, nextBX, nextBY, solidHit.obs, segX1, segY1);
+            if (autopsyHit && typeof window.damageWestAutopsyTable === 'function') {
+                const dmgRes = window.damageWestAutopsyTable(autopsyHit.tableId, b.damage, autopsyHit.lx, autopsyHit.ly);
+                if (dmgRes && dmgRes.hit) {
+                    spawnWestAutopsyHitParticles(autopsyHit, dmgRes);
+                    if (dmgRes.justFreed) {
+                        spawnWestAutopsyBreakoutZombie(autopsyHit, dmgRes);
+                    }
+                    playerBullets.splice(i, 1); continue;
+                }
+            }
             // 2026-11-09：子弹被掩体挡住时留一个小命中火花（此前非玻璃墙体没有任何击中效果，子弹直接消失）
             createExplosion(wallX, wallY, 4, '#FFCC66');
             playerBullets.splice(i, 1); continue;
@@ -7828,7 +8486,7 @@ function update() {
                 } else {
                     applyPlayerHpDamage((shieldDmg + 5) * dmgMult);
                 }
-                addLog("🔥 遭到了恶魔地狱火球的重爆灼烧！");
+                addLog(eb.isEnragedPod ? "🔥 遭到了暴怒恶魔地狱火球的重爆灼烧！" : "🔥 遭到了恶魔地狱火球的重爆灼烧！");
             } else if (player.shield > 0) {
                 const isPlayerInPool = cachedIsPlayerInPool;
                 const shieldLoss = (isPlayerInPool ? 15 * 1.5 : 15) * dmgMult;
@@ -7985,11 +8643,11 @@ function update() {
     const aliveEnemies = enemies.filter(e => e.hp > 0);
     for (let i = 0; i < aliveEnemies.length; i++) {
         const e1 = aliveEnemies[i];
-        if (e1.podBreakout) continue;
+        if (e1.podBreakout || e1.autopsyBreakout) continue;
         const s1 = e1.podScale || 1;
         for (let j = i + 1; j < aliveEnemies.length; j++) {
             const e2 = aliveEnemies[j];
-            if (e2.podBreakout) continue;
+            if (e2.podBreakout || e2.autopsyBreakout) continue;
             const s2 = e2.podScale || 1;
             const edx = e2.x - e1.x;
             const edy = e2.y - e1.y;
@@ -8041,13 +8699,14 @@ function update() {
                 }
                 triggerPodBreakoutBurst(e.podBreakout);
             }
+            if (e.autopsyBreakout) e.autopsyBreakout = null;
             if (typeof e.deathAlpha === 'number' && e.deathAlpha > 0) e.deathAlpha -= 0.08;
             return;
         }
         aliveCount++;
         const eScale = e.podScale || 1;
         const eRadius = Math.max(10, 16 * eScale);
-        if (!e.podBreakout) ensureEntityInBounds(e, eRadius);
+        if (!e.podBreakout && !e.autopsyBreakout) ensureEntityInBounds(e, eRadius);
         if (e.hitTimer > 0) e.hitTimer -= ff;
         if (e.flashTimer > 0) e.flashTimer -= ff;
         if (e.shootCooldown > 0) e.shootCooldown -= ff;
@@ -8077,6 +8736,13 @@ function update() {
         if (e.podBreakout) {
             updatePodBreakoutEnemy(e, ff, ff / 60);
             return;
+        }
+        if (e.autopsyBreakout) {
+            updateAutopsyBreakoutEnemy(e, ff, ff / 60);
+            return;
+        }
+        if (e.isEnragedPod) {
+            updateEnragedPodEffects(e, ff, ff / 60);
         }
 
         const enemyInPool = isEntityInPool(e.x, e.y);
@@ -8140,7 +8806,7 @@ function update() {
             // 身后接近反击机制：如果玩家从身后接近 (rear ~140度扇形，距离 < 88px * eScale)，先受其龙尾抽击并定身
             const angleToPlayer = Math.atan2(pdy, pdx);
             let rearDiff = Math.abs(Math.atan2(Math.sin(angleToPlayer - e.angle), Math.cos(angleToPlayer - e.angle)));
-            if (rearDiff > 1.85 && distToPlayer < 88 * eScale && (e.tailCooldown || 0) <= 0 && e.spawnGraceTimer <= 0) {
+            if (!isLabCreaturePassivePatrol(e) && rearDiff > 1.85 && distToPlayer < 88 * eScale && (e.tailCooldown || 0) <= 0 && e.spawnGraceTimer <= 0) {
                 e.tailCooldown = 130;
                 e.tailLashAnim = 25; // 触发尾部抽打甩击动画
                 const tailDmg = 16;  // 伤害稍低，保证容错
@@ -8157,15 +8823,19 @@ function update() {
                 if (typeof window.__juiceAddTrauma === 'function') window.__juiceAddTrauma(0.3);
                 createExplosion(player.x, player.y, 22, '#dc2626'); // 龙尾地狱血棘爆裂
                 createExplosion(player.x, player.y, 16, '#ea580c'); // 熔岩余烬锁链束缚
-                if (typeof addLog === 'function') addLog("⚠️ 踏入地狱三头犬后方！遭受龙尾毒蛇骨刺反手暴抽，陷入熔火锁链定身 1 秒！");
+                if (typeof addLog === 'function') {
+                    addLog(e.isEnragedPod
+                        ? "⚠️ 踏入暴怒地狱三头犬后方！遭受龙尾毒蛇骨刺反手暴抽，陷入熔火锁链定身 1 秒！"
+                        : "⚠️ 踏入地狱三头犬后方！遭受龙尾毒蛇骨刺反手暴抽，陷入熔火锁链定身 1 秒！");
+                }
 
                 // 受到尾部攻击后，三头犬立刻转身快速近身扑咬！
                 e.angle = angleToPlayer;
                 e.alert = true;
                 e.alertCooldown = 350;
                 e.isPouncing = true;
-                e.pounceTimer = 24;
-                e.pounceCooldown = 90;
+                e.pounceTimer = e.isEnragedPod ? 26 : 24;
+                e.pounceCooldown = e.isEnragedPod ? 60 : 90;
 
                 if (player.hp <= 0) {
                     if (isInspectMode()) {
@@ -8288,7 +8958,7 @@ function update() {
 
         // 敌人未戒备时，只有当玩家【进入视锥扇形】且【未隐藏】且【无障碍物阻挡】时，才会触发警报！
         const canDetectPlayer = inEnemyFOV;
-        if (e.spawnGraceTimer <= 0 && canDetectPlayer && !playerIsHidden && checkVisible()) {
+        if (!isLabCreaturePassivePatrol(e) && e.spawnGraceTimer <= 0 && canDetectPlayer && !playerIsHidden && checkVisible()) {
             if (!e.alert && typeof soundManager !== 'undefined') soundManager.playAlert();
             e.alert = true;
             e.alertCooldown = 400; 
@@ -8312,7 +8982,11 @@ function update() {
                 e.alertCooldown = 300;
             }
         } else if (e.alert) {
-            if (!checkVisible() || playerIsHidden) {
+            if (e.isEnragedPod) {
+                // 培养舱暴怒变体：落地持续锁定玩家、永不脱战
+                e.alert = true;
+                e.alertCooldown = 400;
+            } else if (!checkVisible() || playerIsHidden) {
                 e.alertCooldown--;
                 if (e.alertCooldown <= 0) {
                     e.alert = false;
@@ -8347,7 +9021,21 @@ function update() {
                 e.alert = false;
                 e.alertCooldown = 0;
                 e.isHoldingDistance = false;
+            } else if (e.isEnragedPod) {
+                // 玩家同在左房间时立刻保持锁定
+                e.alert = true;
+                e.alertCooldown = 400;
             }
+        }
+
+        // 临时巡逻观察模式：强制清除四种实验生物（僵尸/暴怒 × 恶魔/三头犬）的警戒与攻击状态，直接落入地图巡逻分支
+        if (isLabCreaturePassivePatrol(e)) {
+            e.alert = false;
+            e.alertCooldown = 0;
+            e.isHoldingDistance = false;
+            e.isPouncing = false;
+            e.pounceTimer = 0;
+            e.clawLungeTimer = 0;
         }
 
         let attractedToTrap = null;
@@ -8408,6 +9096,7 @@ function update() {
             if (e.isCerberus) {
                 moveSpeed = 2.95; // 三头犬猎杀追击移速
             }
+            if (e.speedMult && e.speedMult !== 1) moveSpeed *= e.speedMult;
             if (((e.isObserver || e.isJammer) && playerInBlind) || (e.isObserver && inJammerZone)) moveSpeed = 0.5;
             if (e.isCerberus && (playerInBlind || inZone || inJammerZone)) {
                 // 2026-11-01：减速 50%→70%，盲区内真正慢下来 (2.95→0.89)
@@ -8421,18 +9110,21 @@ function update() {
 
             // 地狱三头犬爆发扑咬与冲刺冲锋 (Cerberus Sudden Pounce Rush)
             if (e.isCerberus) {
-                // 离玩家近到一定地步 (60 ~ 230px) 会突然加速近身
-                if (distToPlayer < 230 && distToPlayer > 60 && (e.pounceCooldown || 0) <= 0 && checkVisible()) {
+                const pounceMaxDist = e.isEnragedPod ? 275 : 230;
+                const pounceMinDist = e.isEnragedPod ? 48 : 60;
+                // 离玩家近到一定地步会突然加速近身；暴怒三头犬扑击更积极、冷却更短
+                if (distToPlayer < pounceMaxDist && distToPlayer > pounceMinDist && (e.pounceCooldown || 0) <= 0 && checkVisible()) {
                     e.isPouncing = true;
-                    e.pounceTimer = 26;
-                    e.pounceCooldown = 130;
+                    e.pounceTimer = e.isEnragedPod ? 28 : 26;
+                    e.pounceCooldown = e.isEnragedPod ? 80 : 130;
                     if (typeof soundManager !== 'undefined') soundManager.playAlert();
-                    createExplosion(e.x, e.y, 14, '#f97316');
+                    createExplosion(e.x, e.y, 14, e.isEnragedPod ? '#ff2a1f' : '#f97316');
                 }
 
                 if (e.isPouncing && e.pounceTimer > 0) {
                     e.pounceTimer--;
                     moveSpeed = 5.8; // 瞬间爆发极速猛扑 (极速冲锋)
+                    if (e.speedMult && e.speedMult !== 1) moveSpeed *= e.speedMult;
                     if (e.isCerberus && (playerInBlind || inZone || inJammerZone)) {
                         // 2026-11-01：猛扑在盲区内也受70%减速 (5.8→1.74)
                         moveSpeed *= 0.30;
@@ -8444,11 +9136,38 @@ function update() {
                             vx: -Math.cos(e.angle) * 2 + (Math.random() - 0.5),
                             vy: -Math.sin(e.angle) * 2 + (Math.random() - 0.5),
                             life: 14, maxLife: 14,
-                            color: Math.random() < 0.5 ? '#ff3300' : '#f97316'
+                            color: Math.random() < 0.5 ? '#ff3300' : (e.isEnragedPod ? '#34d399' : '#f97316')
                         });
                     }
                     if (e.pounceTimer <= 0) {
                         e.isPouncing = false;
+                    }
+                }
+            }
+
+            // 暴怒恶魔贴身利爪前冲 (Enraged Demon Claw Lunge)
+            let demonLunging = false;
+            if (e.isEnragedPod && e.isDemon && !e.isCerberus) {
+                if (!(e.clawLungeTimer > 0) && (e.meleeCooldown || 0) <= 0 && distToPlayer < 64 * eScale && distToPlayer > 28 * eScale && checkVisible()) {
+                    e.clawLungeTimer = 10;
+                    e.clawLungeAngle = Math.atan2(pdy, pdx);
+                    e.angle = e.clawLungeAngle;
+                }
+                if (e.clawLungeTimer > 0) {
+                    e.clawLungeTimer = Math.max(0, e.clawLungeTimer - ff);
+                    demonLunging = true;
+                    moveSpeed = 4.9 * (e.speedMult || 1.15);
+                    if (inZone || inJammerZone) moveSpeed *= 0.30;
+                    if (enemyInPool) moveSpeed *= 0.5;
+                    if (Math.random() < 0.55 && particles.length < 130) {
+                        particles.push({
+                            x: e.x + (Math.random() - 0.5) * 12,
+                            y: e.y + (Math.random() - 0.5) * 12,
+                            vx: -Math.cos(e.angle) * 1.8 + (Math.random() - 0.5) * 0.8,
+                            vy: -Math.sin(e.angle) * 1.8 + (Math.random() - 0.5) * 0.8,
+                            life: 10, maxLife: 10,
+                            color: Math.random() < 0.65 ? '#ff2a1f' : '#34d399'
+                        });
                     }
                 }
             }
@@ -8566,8 +9285,10 @@ function update() {
                 e.isHoldingDistance = false;
             }
 
-            if (!e.isHoldingDistance || (e.isJammer && e.jammerBlindActive)) {
-                const moveAngle = getObstacleSteeredHeading(e, steerTargetX, steerTargetY, moveSpeed, eRadius);
+            if (!e.isHoldingDistance || (demonLunging && distToPlayer > 24 * eScale) || (e.isJammer && e.jammerBlindActive)) {
+                const moveAngle = demonLunging
+                    ? (typeof e.clawLungeAngle === 'number' ? e.clawLungeAngle : Math.atan2(pdy, pdx))
+                    : getObstacleSteeredHeading(e, steerTargetX, steerTargetY, moveSpeed, eRadius);
                 const mx = Math.cos(moveAngle) * moveSpeed * ff;
                 const my = Math.sin(moveAngle) * moveSpeed * ff;
                 const oldX = e.x, oldY = e.y;
@@ -8576,7 +9297,7 @@ function update() {
                 if (movedDist > 0.15) {
                     const actualMoveAngle = Math.atan2(e.y - oldY, e.x - oldX);
                     e.angle = turnAngleTowards(e.angle, actualMoveAngle, 0.16);
-                    e.walkCycle += 0.15;
+                    e.walkCycle += e.isEnragedPod ? 0.19 : (e.isZombie ? 0.11 : 0.15);
                     e.stuckFrames = 0;
                 } else {
                     e.stuckFrames = (e.stuckFrames || 0) + 1;
@@ -8596,7 +9317,7 @@ function update() {
 
             // 地狱三头犬近距三首撕咬 (Cerberus Triple-Head Ravage)
             if (e.isCerberus && distToPlayer < 65 * eScale && checkVisible() && (e.meleeCooldown || 0) <= 0) {
-                e.meleeCooldown = 38;
+                e.meleeCooldown = e.isEnragedPod ? 28 : 38;
                 if (typeof soundManager !== 'undefined') soundManager.playExplosion();
                 if (typeof window.__juiceAddTrauma === 'function') window.__juiceAddTrauma(0.3);
                 createExplosion(player.x, player.y, 28, '#ff2200');
@@ -8609,7 +9330,7 @@ function update() {
                     applyPlayerHpDamage(34);
                 }
                 player.lastHitTimer = 180;
-                addLog("🐺 遭到地狱三头犬的三首利齿暴烈撕咬！");
+                addLog(e.isEnragedPod ? "🐺 遭到暴怒地狱三头犬的三首利齿暴烈撕咬！" : "🐺 遭到地狱三头犬的三首利齿暴烈撕咬！");
                 if (player.hp <= 0) {
                     if (isInspectMode()) {
                         player.hp = player.maxHp;
@@ -8620,9 +9341,13 @@ function update() {
                         triggerGameOver(false); return;
                     }
                 }
-            } else if (e.isDemon && !e.isCerberus && distToPlayer < 40 * eScale && checkVisible() && (e.meleeCooldown || 0) <= 0) {
-                // 普通恶魔近战利爪（2026-11-02：65→40，必须贴身才触发）
-                e.meleeCooldown = 35;
+            } else if (e.isDemon && !e.isCerberus && distToPlayer < (e.isEnragedPod ? 44 : 40) * eScale && checkVisible() && (e.meleeCooldown || 0) <= 0) {
+                // 普通恶魔近战利爪（2026-11-02：65→40，必须贴身才触发）；暴怒恶魔间隔略短并带一小段前冲
+                e.meleeCooldown = e.isEnragedPod ? 26 : 35;
+                if (e.isEnragedPod && !(e.clawLungeTimer > 0)) {
+                    e.clawLungeTimer = 5;
+                    e.clawLungeAngle = Math.atan2(pdy, pdx);
+                }
                 if (typeof soundManager !== 'undefined') soundManager.playExplosion();
                 if (typeof window.__juiceAddTrauma === 'function') window.__juiceAddTrauma(0.3);
                 createExplosion(player.x, player.y, 25, '#ff2200');
@@ -8633,7 +9358,7 @@ function update() {
                     applyPlayerHpDamage(25);
                 }
                 player.lastHitTimer = 180;
-                addLog("🔥 遭到了恶魔的烈焰利爪撕咬！");
+                addLog(e.isEnragedPod ? "🔥 遭到了暴怒恶魔的烈焰利爪扑咬！" : "🔥 遭到了恶魔的烈焰利爪撕咬！");
                 if (player.hp <= 0) {
                     if (isInspectMode()) {
                         player.hp = player.maxHp;
@@ -8656,7 +9381,7 @@ function update() {
                 const isLvl0 = (__updLevelId === 'level0_test');
                 if (e.isDemon) {
                     // Level 0: 2026-11-01 下调——射速更慢 (42帧)，散布放宽，弹速降低；仍略强于普通关
-                    e.shootCooldown = isLvl0 ? 42 : 28;
+                    e.shootCooldown = isLvl0 ? 42 : (e.isEnragedPod ? 24 : 28);
                     e.flashTimer = 4;
                     if (typeof soundManager !== 'undefined') soundManager.playEnemyShoot();
                     const spreads = isLvl0 ? [-0.12, 0, 0.12] : [-0.22, 0, 0.22];
@@ -8669,7 +9394,8 @@ function update() {
                             vx: Math.cos(fireAng) * bulletSpeed,
                             vy: Math.sin(fireAng) * bulletSpeed,
                             penetrations: 1,
-                            isHellfire: true
+                            isHellfire: true,
+                            isEnragedPod: !!e.isEnragedPod
                         });
                     });
                 } else {
@@ -8743,6 +9469,16 @@ function update() {
                 e.angle = turnAngleTowards(e.angle, actualMoveAngle, 0.12);
                 e.walkCycle += 0.08;
             }
+        } else if (e.isEnragedPod && e.alert && playerIsHidden && e.spawnGraceTimer <= 0) {
+            // 暴怒变体在盲区内未进入缩小视锥时：不退回巡逻，保持警戒在盲区内低速搜寻扫视
+            const searchSpeed = 2.6 * (e.speedMult || 1.15) * 0.30;
+            const searchAngle = getObstacleSteeredHeading(e, player.x, player.y, searchSpeed, eRadius);
+            const oldX = e.x, oldY = e.y;
+            tryMoveEnemy(e, Math.cos(searchAngle) * searchSpeed * ff, Math.sin(searchAngle) * searchSpeed * ff, eRadius);
+            const movedDist = Math.hypot(e.x - oldX, e.y - oldY);
+            const sweepAng = searchAngle + Math.sin(Date.now() * 0.004 + (e.id || 0)) * 0.65;
+            e.angle = turnAngleTowards(e.angle, sweepAng, 0.10);
+            if (movedDist > 0.1) e.walkCycle += 0.10;
         } else if (typeof waypoints !== 'undefined' && waypoints && waypoints.length > 0) {
             if (e.targetWaypoint === undefined || e.targetWaypoint >= waypoints.length) {
                 e.targetWaypoint = 0;
@@ -8956,7 +9692,7 @@ function update() {
                         e.scanAngle = (e.scanAngle || 0) + 0.02;
                         const targetFacing = actualMoveAngle + Math.sin(e.scanAngle) * 0.14;
                         e.angle = turnAngleTowards(e.angle, targetFacing, 0.12);
-                        e.walkCycle += 0.1;
+                        e.walkCycle += e.isEnragedPod ? 0.15 : (e.isZombie ? 0.09 : 0.1);
                         e.stuckFrames = 0;
                     } else {
                         e.stuckFrames = (e.stuckFrames || 0) + 1;
@@ -10282,6 +11018,8 @@ function draw() {
         }
         if (e.podBreakout) {
             isVisibleToPlayer = (e.podBreakout.age >= e.podBreakout.breakAt);
+        } else if (e.autopsyBreakout) {
+            isVisibleToPlayer = true;
         }
         // 2026-11-01：给光照 pass 用，玩家看不见敌人时不画敌人视锥辉光
         e.__visibleToPlayer = isVisibleToPlayer;
@@ -10324,7 +11062,7 @@ function draw() {
 
                 // 2026-11-07：普通敌人在盲区内视锥直接消失（不是缩小）；Observer/Jammer/恶魔/三头犬画缩小版
                 const isNormalInBlind = isInBlindTarget && !e.isObserver && !e.isJammer && !e.isDemon && !e.isCerberus;
-                if (!isNormalInBlind && !(e.podBreakout && e.podBreakout.age < e.podBreakout.landAt)) {
+                if (!isNormalInBlind && !(e.podBreakout && e.podBreakout.age < e.podBreakout.landAt) && !(e.autopsyBreakout && e.autopsyBreakout.age < e.autopsyBreakout.landAt)) {
                     // 2026-11-07：视锥顶点移到眼睛处（恶魔眼在前方约 4px，其余约 10px）；真实锥角/锥距存给光照 pass 用
                     e.__fovAngle = fovAngle;
                     e.__fovRange = fovRange;
@@ -10333,11 +11071,13 @@ function draw() {
                     drawTacticalFOV(eEye.x, eEye.y, e.angle, fovAngle, fovRange, fovFill, fovStroke);
                 }
             }
-            const bScale = (e.podBreakout && typeof e.podBreakout.scalePulse === 'number') ? e.podBreakout.scalePulse : 1;
+            const bScale = (e.podBreakout && typeof e.podBreakout.scalePulse === 'number')
+                ? e.podBreakout.scalePulse
+                : ((e.autopsyBreakout && typeof e.autopsyBreakout.scalePulse === 'number') ? e.autopsyBreakout.scalePulse : 1);
             if (e.isCerberus) {
                 drawCerberus(e);
             } else {
-                drawAgent(e.x, e.y, e.angle, false, e.walkCycle, e.hitTimer > 0, e.hp, e.maxHp, e.pendingDamage, e.deathAlpha, e.isObserver, e.shield, e.maxShield, e.alert, e.flashTimer || 0, e.isDemon || false, e.isJammer || false, e.isSuited || false, e.isSpecial || false, e.isWhite || false, e.hasGasMask || false, e.maskStyle || '', e.podScale || 1, bScale);
+                drawAgent(e.x, e.y, e.angle, false, e.walkCycle, e.hitTimer > 0, e.hp, e.maxHp, e.pendingDamage, e.deathAlpha, e.isObserver, e.shield, e.maxShield, e.alert, e.flashTimer || 0, e.isDemon || false, e.isJammer || false, e.isSuited || false, e.isSpecial || false, e.isWhite || false, e.hasGasMask || false, e.maskStyle || '', e.podScale || 1, bScale, !!e.isZombie, !!e.isEnragedPod, typeof e.podWetness === 'number' ? e.podWetness : 0);
             }
         }
     });
@@ -10377,7 +11117,7 @@ function draw() {
             const isObs = e.isObserver;
             const isDem = e.isDemon;
             const isJam = e.isJammer;
-            let typeTag = isCerb ? 'CERBERUS' : (isDem ? 'DEMON' : (isJam ? 'JAMMER' : (isObs ? 'OBSERVER' : 'PATROL')));
+            let typeTag = isCerb ? (e.isEnragedPod ? 'ENRAGED CERBERUS' : 'CERBERUS') : (isDem ? (e.isEnragedPod ? 'ENRAGED DEMON' : 'DEMON') : (isJam ? 'JAMMER' : (isObs ? 'OBSERVER' : 'PATROL')));
             const boxColor = isCerb ? '#FF3300' : (isDem ? '#FF2200' : (isJam ? '#C084FC' : (isObs ? '#00E5FF' : '#00FF66')));
 
             ctx.strokeStyle = boxColor;
@@ -10630,6 +11370,7 @@ function draw() {
     });
     ctx.globalAlpha = 1.0;
     drawPodEffects();
+    drawAutopsyEffects();
 
     grenades.forEach(g => {
         ctx.save();

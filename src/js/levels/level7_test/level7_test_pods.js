@@ -18,9 +18,9 @@ function drawQuadPodDemonFull(ctx, time, seed, isBroken = false) {
     const wingPulse = isBroken ? -1.4 : (Math.sin(time * 1.3 + seed) * 0.9);
 
     ctx.save();
-    ctx.translate(0, 2.5 + floatY);
+    ctx.translate(0, 1.5 + floatY);
     ctx.rotate(swayA);
-    ctx.scale(0.69, 0.71); // ~68px 高, ~30px 宽
+    ctx.scale(0.78, 0.78); // 统一 L7/L8 比例（头径 ~16.8px、躯干 ~20.3x33.5px），稳在 28x77.5 胶囊液内
 
     // 1) 生物周围渗色微光晕（破舱静止态大幅减弱）
     const auraAlpha = isBroken ? 0.04 : (0.20 + 0.08 * Math.sin(time * 2.0 + seed));
@@ -33,9 +33,9 @@ function drawQuadPodDemonFull(ctx, time, seed, isBroken = false) {
     ctx.arc(0, 4, 24, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2) 收拢双翼
+    // 2) 收拢双翼（紧贴躯干适配 r=14 液柱）
     [-1, 1].forEach(side => {
-        const wGrad = ctx.createLinearGradient(side * 4, -38, side * 20, 34);
+        const wGrad = ctx.createLinearGradient(side * 4, -36, side * 17, 32);
         wGrad.addColorStop(0, '#450a0a');
         wGrad.addColorStop(0.55, '#2b0404');
         wGrad.addColorStop(1, '#180202');
@@ -44,9 +44,9 @@ function drawQuadPodDemonFull(ctx, time, seed, isBroken = false) {
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(side * 5, -18);
-        ctx.quadraticCurveTo(side * (21 + wingPulse), -40, side * (20 + wingPulse), -12);
-        ctx.quadraticCurveTo(side * (19 + wingPulse * 0.6), 14, side * 14, 34);
-        ctx.quadraticCurveTo(side * 9, 18, side * 5, 10);
+        ctx.quadraticCurveTo(side * (17.2 + wingPulse * 0.6), -36, side * (16.8 + wingPulse * 0.6), -11);
+        ctx.quadraticCurveTo(side * (16.2 + wingPulse * 0.4), 13, side * 13, 32);
+        ctx.quadraticCurveTo(side * 8.5, 17, side * 5, 10);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -54,14 +54,14 @@ function drawQuadPodDemonFull(ctx, time, seed, isBroken = false) {
         ctx.strokeStyle = '#f97316';
         ctx.lineWidth = 0.8;
         ctx.beginPath();
-        ctx.moveTo(side * 5, -16); ctx.lineTo(side * (19 + wingPulse), -34);
-        ctx.moveTo(side * 5, -10); ctx.lineTo(side * (19 + wingPulse), -8);
-        ctx.moveTo(side * 6, 0); ctx.lineTo(side * 15, 26);
+        ctx.moveTo(side * 5, -16); ctx.lineTo(side * (16.0 + wingPulse * 0.5), -31);
+        ctx.moveTo(side * 5, -10); ctx.lineTo(side * (16.0 + wingPulse * 0.5), -8);
+        ctx.moveTo(side * 6, 0); ctx.lineTo(side * 13.5, 24);
         ctx.stroke();
 
         ctx.fillStyle = '#fb923c';
         ctx.beginPath();
-        ctx.arc(side * (17 + wingPulse), -40, 1.3, 0, Math.PI * 2);
+        ctx.arc(side * (14.8 + wingPulse * 0.5), -36, 1.3, 0, Math.PI * 2);
         ctx.fill();
     });
 
@@ -70,11 +70,11 @@ function drawQuadPodDemonFull(ctx, time, seed, isBroken = false) {
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0, -18);
-    ctx.quadraticCurveTo(-5, -32, 2, -41);
+    ctx.quadraticCurveTo(-4.5, -29, 2, -37.5);
     ctx.stroke();
     ctx.fillStyle = '#ea580c';
     ctx.beginPath();
-    ctx.moveTo(2, -41); ctx.lineTo(-1.5, -46); ctx.lineTo(5.2, -44);
+    ctx.moveTo(2, -37.5); ctx.lineTo(-1.2, -41.8); ctx.lineTo(4.8, -40.0);
     ctx.closePath();
     ctx.fill();
 
@@ -153,11 +153,11 @@ function drawQuadPodDemonFull(ctx, time, seed, isBroken = false) {
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(side * 5.8, 19.5);
-        ctx.quadraticCurveTo(side * 20, 12, side * 17.5, -2);
+        ctx.quadraticCurveTo(side * 17.5, 12, side * 15.6, -1);
         ctx.stroke();
         ctx.fillStyle = isBroken ? '#7f1d1d' : '#ff2200';
         ctx.beginPath();
-        ctx.arc(side * 17.5, -2, 1.8, 0, Math.PI * 2);
+        ctx.arc(side * 15.6, -1, 1.7, 0, Math.PI * 2);
         ctx.fill();
     });
 
@@ -190,9 +190,9 @@ function drawQuadPodCerberusFull(ctx, time, seed, isBroken = false) {
     const swayA = isBroken ? ((seed % 2 > 1 ? -1 : 1) * 0.085) : (Math.sin(time * 0.72 + seed) * 0.025);
 
     ctx.save();
-    ctx.translate(0, 3 + floatY);
+    ctx.translate(0, 1.5 + floatY);
     ctx.rotate(Math.PI / 2 + swayA); // +x 指向南端观察面 (+y)
-    ctx.scale(0.695, 0.64); // 长 98 * 0.695 ≈ 68.1px，宽 46 * 0.64 ≈ 29.4px (稳在 34px 液宽内)
+    ctx.scale(0.80, 0.76); // 统一 L7/L8 比例（躯干 ~35.2x21.0px），收拢四爪与卷尾稳在 28x77.5 胶囊液内
 
     // 1) 生物周围熔岩渗光微晕
     const auraAlpha = isBroken ? 0.04 : (0.22 + 0.08 * Math.sin(time * 1.8 + seed));
@@ -204,55 +204,55 @@ function drawQuadPodCerberusFull(ctx, time, seed, isBroken = false) {
     ctx.arc(8, 0, 26, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2) 四肢与利爪
+    // 2) 四肢与利爪（悬浮微收紧适配 r=14 液柱）
     [-1, 1].forEach(side => {
         ctx.fillStyle = '#1c1917';
         ctx.strokeStyle = '#09090b';
         ctx.lineWidth = 0.7;
         ctx.beginPath();
-        ctx.ellipse(-15, side * 13.5, 7.6, 4.6, side * 0.25, 0, Math.PI * 2);
+        ctx.ellipse(-14.5, side * 11.8, 7.2, 4.3, side * 0.22, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         ctx.fillStyle = '#292524';
         ctx.beginPath();
-        ctx.arc(-19.5, side * 16.5, 4.0, 0, Math.PI * 2);
+        ctx.arc(-18.5, side * 14.2, 3.8, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.strokeStyle = '#f97316';
         ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.moveTo(-21, side * 16.0); ctx.lineTo(-25, side * 17.2);
-        ctx.moveTo(-20.5, side * 17.6); ctx.lineTo(-24, side * 18.8);
+        ctx.moveTo(-20.2, side * 13.8); ctx.lineTo(-24, side * 14.8);
+        ctx.moveTo(-19.6, side * 15.2); ctx.lineTo(-23, side * 16.2);
         ctx.stroke();
 
         ctx.fillStyle = '#1c1917';
         ctx.beginPath();
-        ctx.ellipse(11, side * 14.5, 8.2, 5.0, -side * 0.3, 0, Math.PI * 2);
+        ctx.ellipse(10.5, side * 12.6, 7.8, 4.7, -side * 0.25, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         ctx.fillStyle = '#292524';
         ctx.beginPath();
-        ctx.arc(17, side * 16.8, 4.3, 0, Math.PI * 2);
+        ctx.arc(16.2, side * 14.5, 4.0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.strokeStyle = '#ea580c';
         ctx.lineWidth = 1.25;
         ctx.beginPath();
-        ctx.moveTo(19, side * 16.0); ctx.lineTo(24, side * 16.8);
-        ctx.moveTo(18.5, side * 18.0); ctx.lineTo(23, side * 19.2);
+        ctx.moveTo(18.2, side * 13.8); ctx.lineTo(23, side * 14.6);
+        ctx.moveTo(17.8, side * 15.5); ctx.lineTo(22, side * 16.5);
         ctx.stroke();
     });
 
-    // 3) 分节龙尾与蛇首
+    // 3) 分节龙尾与蛇首（在液柱内轻蜷收拢）
     const tailPts = [
         { x: -19, y: 0, r: 3.1 },
-        { x: -25, y: 2.6, r: 2.6 },
-        { x: -31, y: 4.0, r: 2.2 },
-        { x: -37, y: 2.2, r: 1.8 },
-        { x: -42.5, y: -1.4, r: 1.5 },
-        { x: -46.5, y: -4.2, r: 1.2 }
+        { x: -24, y: 2.5, r: 2.6 },
+        { x: -29, y: 4.5, r: 2.2 },
+        { x: -34, y: 3.2, r: 1.8 },
+        { x: -37.8, y: -0.2, r: 1.5 },
+        { x: -40.2, y: -3.4, r: 1.2 }
     ];
     for (let i = 0; i < tailPts.length - 1; i++) {
         const p1 = tailPts[i], p2 = tailPts[i + 1];
@@ -260,7 +260,7 @@ function drawQuadPodCerberusFull(ctx, time, seed, isBroken = false) {
         ctx.strokeStyle = '#09090b';
         ctx.lineWidth = 0.65;
         ctx.beginPath();
-        ctx.ellipse((p1.x + p2.x) * 0.5, (p1.y + p2.y) * 0.5, 4.0, p1.r, Math.atan2(p2.y - p1.y, p2.x - p1.x), 0, Math.PI * 2);
+        ctx.ellipse((p1.x + p2.x) * 0.5, (p1.y + p2.y) * 0.5, 3.8, p1.r, Math.atan2(p2.y - p1.y, p2.x - p1.x), 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
@@ -273,16 +273,16 @@ function drawQuadPodCerberusFull(ctx, time, seed, isBroken = false) {
         ctx.fill();
     }
     ctx.save();
-    ctx.translate(-47.5, -5.0);
-    ctx.rotate(Math.PI + 0.6);
+    ctx.translate(-40.8, -4.4);
+    ctx.rotate(Math.PI + 0.72);
     ctx.fillStyle = '#450a0a';
     ctx.beginPath();
-    ctx.moveTo(0, -3.0); ctx.lineTo(7.2, 0); ctx.lineTo(0, 3.0);
+    ctx.moveTo(0, -2.8); ctx.lineTo(6.6, 0); ctx.lineTo(0, 2.8);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#f59e0b';
     ctx.beginPath();
-    ctx.arc(2.8, -1.2, 0.9, 0, Math.PI * 2);
+    ctx.arc(2.6, -1.1, 0.9, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 

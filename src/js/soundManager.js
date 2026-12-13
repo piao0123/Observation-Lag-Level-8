@@ -449,15 +449,28 @@ class SoundManager {
     // =======================================================
     // 3. 核心音效：爆炸音效 (音量明显调小，融入完美低噪平衡)
     // =======================================================
-    playExplosion() {
+    playExplosion(volumeScale = 1, tailScale = 1) {
         if (!this.enabled) return;
         this.initCtx();
-        this.playSynthesizedExplosion();
+        this.playSynthesizedExplosion(volumeScale, tailScale);
     }
 
-    playSynthesizedExplosion() {
+    playSynthesizedExplosion(volumeScale = 1, tailScale = 1) {
         if (!this.ctx) return;
+        const safeVol = (typeof volumeScale === 'number' && !isNaN(volumeScale))
+            ? Math.max(0, Math.min(1, volumeScale))
+            : 1;
+        if (safeVol <= 0.001) return;
+        const safeTail = (typeof tailScale === 'number' && !isNaN(tailScale))
+            ? Math.max(0.35, Math.min(1, tailScale))
+            : 1;
+
         const now = this.ctx.currentTime;
+        // 统一总增益节点，支持按距离平滑衰减音量（缺省 1.0 与原版完全一致）
+        const masterGain = this.ctx.createGain();
+        masterGain.gain.setValueAtTime(safeVol, now);
+        masterGain.connect(this.ctx.destination);
+
         // 实验优化：随机化（音调 ±5%、时长 ±10%）+ 低频下潜加深 (2026-11-06)
         const detune = 1 + (Math.random() - 0.5) * 0.1;
         const durScale = 1 + (Math.random() - 0.5) * 0.2;
@@ -478,7 +491,7 @@ class SoundManager {
 
         crackSource.connect(crackFilter);
         crackFilter.connect(crackGain);
-        crackGain.connect(this.ctx.destination);
+        crackGain.connect(masterGain);
         crackSource.start(now);
 
         // 【第 2 阶段】：重度膨胀热气流 (超重低音 - 调小)
@@ -488,16 +501,18 @@ class SoundManager {
         subOsc.frequency.setValueAtTime(300 * detune, now);
         subOsc.frequency.exponentialRampToValueAtTime(20, now + 0.18 * durScale);
         
+        const subDur = 0.7 * safeTail;
         subGain.gain.setValueAtTime(this.bgmVolume * 1.9, now); // 原 5.0 -> 现 1.9 (大幅度调小)
-        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + subDur);
         
         subOsc.connect(subGain);
-        subGain.connect(this.ctx.destination);
+        subGain.connect(masterGain);
         subOsc.start(now);
-        subOsc.stop(now + 0.72);
+        subOsc.stop(now + subDur + 0.02);
 
         // 【第 3 阶段】：废墟物理残响 (调小)
-        const bodyBufferSize = this.ctx.sampleRate * 2.0;
+        const bodyDur = 1.8 * safeTail;
+        const bodyBufferSize = Math.floor(this.ctx.sampleRate * Math.max(0.8, bodyDur + 0.2));
         const bodyBuffer = this.ctx.createBuffer(1, bodyBufferSize, this.ctx.sampleRate);
         const bodyData = bodyBuffer.getChannelData(0);
         for (let i = 0; i < bodyBufferSize; i++) {
@@ -509,18 +524,17 @@ class SoundManager {
         const bodyFilter = this.ctx.createBiquadFilter();
         bodyFilter.type = 'lowpass';
         bodyFilter.frequency.setValueAtTime(1400, now);
-        bodyFilter.frequency.exponentialRampToValueAtTime(32, now + 1.2);
+        bodyFilter.frequency.exponentialRampToValueAtTime(32, now + 1.2 * safeTail);
         
         const bodyGain = this.ctx.createGain();
         bodyGain.gain.setValueAtTime(this.bgmVolume * 1.1, now); // 原 2.6 -> 现 1.1 (大幅度调小)
-        bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
+        bodyGain.gain.exponentialRampToValueAtTime(0.001, now + bodyDur);
         
         bodySource.connect(bodyFilter);
         bodyFilter.connect(bodyGain);
-        gainNode => gainNode.connect(this.ctx.destination);
-        bodyGain.connect(this.ctx.destination);
+        bodyGain.connect(masterGain);
         bodySource.start(now);
-        bodySource.stop(now + 1.82);
+        bodySource.stop(now + bodyDur + 0.02);
 
         // 【第 4 阶段】：细碎弹片和混凝土碎屑落下 (调小)
         const debrisTimes = [0.14, 0.22, 0.31, 0.44];
@@ -546,7 +560,7 @@ class SoundManager {
             
             dSource.connect(dFilter);
             dFilter.connect(dGain);
-            dGain.connect(this.ctx.destination);
+            dGain.connect(masterGain);
             dSource.start(debrisTime);
         });
     }

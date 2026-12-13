@@ -4084,6 +4084,10 @@ function drawCerberus(e) {
     const hp = (typeof e.hp === 'number' && !isNaN(e.hp)) ? e.hp : 0;
     const maxHp = (typeof e.maxHp === 'number' && !isNaN(e.maxHp) && e.maxHp > 0) ? e.maxHp : 260;
     const shield = (typeof e.shield === 'number' && !isNaN(e.shield)) ? e.shield : 0;
+    const isZombie = !!e.isZombie;
+    const isEnragedPod = !!e.isEnragedPod;
+    const podWetness = (isEnragedPod && typeof e.podWetness === 'number') ? Math.max(0, Math.min(1, e.podWetness)) : 0;
+    const hasShieldBar = (typeof e.maxShield === 'number' && !isNaN(e.maxShield)) ? (e.maxShield > 0) : !isZombie;
     const maxShield = (typeof e.maxShield === 'number' && !isNaN(e.maxShield) && e.maxShield > 0) ? e.maxShield : 160;
     const walkCycle = (typeof e.walkCycle === 'number' && !isNaN(e.walkCycle)) ? e.walkCycle : 0;
     const isAlert = !!e.alert;
@@ -4092,7 +4096,9 @@ function drawCerberus(e) {
     const isPouncing = !!e.isPouncing;
     const tailLash = (typeof e.tailLashAnim === 'number' && !isNaN(e.tailLashAnim)) ? e.tailLashAnim : 0;
     const podScale = (typeof e.podScale === 'number' && e.podScale > 0) ? e.podScale : 1;
-    const pulseScale = (e.podBreakout && typeof e.podBreakout.scalePulse === 'number') ? e.podBreakout.scalePulse : 1;
+    const pulseScale = (e.podBreakout && typeof e.podBreakout.scalePulse === 'number')
+        ? e.podBreakout.scalePulse
+        : ((e.autopsyBreakout && typeof e.autopsyBreakout.scalePulse === 'number') ? e.autopsyBreakout.scalePulse : 1);
     const bodyScale = podScale * pulseScale;
 
     ctx.save();
@@ -4133,10 +4139,14 @@ function drawCerberus(e) {
         // Header Title
         ctx.font = 'bold 9px monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = isAlert ? '#ff3300' : '#f97316';
+        ctx.fillStyle = isZombie ? '#b91c1c' : (isEnragedPod ? '#ff3b1f' : (isAlert ? '#ff3300' : '#f97316'));
         ctx.shadowColor = '#000000';
         ctx.shadowBlur = 4;
-        ctx.fillText('🐺 CERBERUS · 地狱三头犬', 0, barY - 4);
+        const isEnLang = (typeof window !== 'undefined' && window.__gameLang === 'en');
+        const cerbTitle = isEnragedPod
+            ? (isEnLang ? '🐺 ENRAGED CERBERUS' : '🐺 暴怒地狱三头犬 · ENRAGED')
+            : '🐺 CERBERUS · 地狱三头犬';
+        ctx.fillText(cerbTitle, 0, barY - 4);
 
         if (e.pendingDamage && e.pendingDamage > 0 && (typeof getCurrentLevelId === 'function' && getCurrentLevelId() === 'level0_test')) {
             ctx.font = 'bold 10px monospace';
@@ -4147,30 +4157,42 @@ function drawCerberus(e) {
             ctx.shadowBlur = 0;
         }
 
-        // Frame
-        ctx.fillStyle = 'rgba(10, 10, 15, 0.88)';
-        ctx.fillRect(barX - 1.5, barY - 1, barW + 3, 11);
-
-        // Upper Bar: Demonic Crest Armor / Shield (Molten Ember)
-        const sPct = Math.max(0, Math.min(1, shield / maxShield));
-        ctx.fillStyle = '#ea580c';
-        ctx.fillRect(barX, barY, barW * sPct, 4);
-
-        // Lower Bar: Infernal Flesh HP (Deep Crimson)
         const hpPct = Math.max(0, Math.min(1, hp / maxHp));
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(barX, barY + 5, barW * hpPct, 4);
+        if (hasShieldBar) {
+            // Frame
+            ctx.fillStyle = 'rgba(10, 10, 15, 0.88)';
+            ctx.fillRect(barX - 1.5, barY - 1, barW + 3, 11);
 
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-        ctx.lineWidth = 0.8;
-        ctx.strokeRect(barX - 1.5, barY - 1, barW + 3, 11);
+            // Upper Bar: Demonic Crest Armor / Shield (Molten Ember)
+            const sPct = Math.max(0, Math.min(1, shield / maxShield));
+            ctx.fillStyle = '#ea580c';
+            ctx.fillRect(barX, barY, barW * sPct, 4);
+
+            // Lower Bar: Infernal Flesh HP (Deep Crimson)
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(barX, barY + 5, barW * hpPct, 4);
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.lineWidth = 0.8;
+            ctx.strokeRect(barX - 1.5, barY - 1, barW + 3, 11);
+        } else {
+            // 无护盾单血条（解剖台僵尸三头犬）
+            ctx.fillStyle = 'rgba(10, 10, 15, 0.88)';
+            ctx.fillRect(barX - 1.5, barY + 2, barW + 3, 7);
+            ctx.fillStyle = '#dc2626';
+            ctx.fillRect(barX, barY + 3, barW * hpPct, 5);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.lineWidth = 0.8;
+            ctx.strokeRect(barX - 1.5, barY + 2, barW + 3, 7);
+        }
         ctx.restore();
     }
 
     // 3. 实体局部变换 (Local transform: (0,0) is Cerberus center, +X is facing forward)
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(angle);
+    const zombieBodySway = isZombie ? (Math.sin(walkCycle * 1.2) * 0.055) : 0;
+    ctx.rotate(angle + zombieBodySway);
     if (bodyScale !== 1) ctx.scale(bodyScale, bodyScale);
 
     // 3.1 双层护甲外层魔力法阵与力场护罩 (Demonic Shield Barrier)
@@ -4180,13 +4202,14 @@ function drawCerberus(e) {
         ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
         ctx.lineWidth = 1.8;
         ctx.shadowColor = '#dc2626';
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = podScale < 1 ? 8 : 14;
         ctx.beginPath();
-        // Hexagonal runic shield boundary
-        const sr = 36 * pulse;
+        // Hexagonal runic shield boundary (tighter hug for lab podScale < 1 so live matches zombie footprint)
+        const baseSr = podScale < 1 ? 28 : 36;
+        const sr = baseSr * pulse;
         for (let i = 0; i < 6; i++) {
             const a = (i * Math.PI) / 3;
-            const px = Math.cos(a) * (sr + 4);
+            const px = Math.cos(a) * (sr + (podScale < 1 ? 3 : 4));
             const py = Math.sin(a) * sr;
             if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         }
@@ -4195,10 +4218,12 @@ function drawCerberus(e) {
 
         // 3 floating infernal ward runes
         ctx.fillStyle = 'rgba(249, 115, 22, 0.85)';
+        const runePad = podScale < 1 ? 3.5 : 6;
+        const runePadY = podScale < 1 ? 2.5 : 4;
         for (let i = 0; i < 3; i++) {
             const ra = (i * Math.PI * 2 / 3) + Date.now() * 0.002;
             ctx.beginPath();
-            ctx.arc(Math.cos(ra) * (sr + 6), Math.sin(ra) * (sr + 4), 2.2, 0, Math.PI * 2);
+            ctx.arc(Math.cos(ra) * (sr + runePad), Math.sin(ra) * (sr + runePadY), 2.2, 0, Math.PI * 2);
             ctx.fill();
         }
         ctx.restore();
@@ -4208,62 +4233,71 @@ function drawCerberus(e) {
     ctx.save();
     ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
     ctx.beginPath();
-    ctx.ellipse(2, 2, 34, 22, 0, 0, Math.PI * 2);
+    if (isZombie || isEnragedPod) {
+        // 僵尸/暴怒地狱犬：阴影严格居中于身体正下方（消除局部 y=+2 侧偏与过大后凸）
+        ctx.ellipse(3, 0, 26, 16.5, 0, 0, Math.PI * 2);
+    } else {
+        ctx.ellipse(2, 2, 34, 22, 0, 0, Math.PI * 2);
+    }
     ctx.fill();
     ctx.restore();
 
     // 3.3 四肢与巨爪 (Four Muscular Demonic Legs & Hell-Talons)
-    const legOffsetFront = isPouncing ? 12 : Math.sin(walkCycle) * 6;
-    const legOffsetBack = isPouncing ? -8 : Math.cos(walkCycle) * 6;
+    const legOffsetFront = isPouncing ? (isZombie ? 7 : 12) : Math.sin(walkCycle) * (isZombie ? 3.6 : 6);
+    const legOffsetBack = isPouncing ? (isZombie ? -4 : -8) : Math.cos(walkCycle) * (isZombie ? 3.6 : 6);
 
-    // Hind legs (Back Left & Back Right)
+    // Hind legs (Back Left & Back Right) - keep firmly rooted into torso ellipse (no outward detachment)
     [ -1, 1 ].forEach(side => {
         ctx.save();
-        const ly = side * 14;
-        const lx = -14 - side * legOffsetBack * 0.5;
+        const ly = isZombie ? (side * 12.6) : (side * 14);
+        const lx = (isZombie ? -13.5 : -14) - side * legOffsetBack * (isZombie ? 0.42 : 0.5);
         // Haunch muscle
-        ctx.fillStyle = '#1c1917';
+        ctx.fillStyle = isZombie ? '#18181b' : '#1c1917';
         ctx.beginPath();
         ctx.ellipse(lx, ly, 8, 5, side * 0.2, 0, Math.PI * 2);
         ctx.fill();
         // Lower paw
-        ctx.fillStyle = '#292524';
+        const pawDx = isZombie ? -3.5 : -4;
+        const pawDy = side * (isZombie ? 3.4 : 4);
+        ctx.fillStyle = isZombie ? '#27272a' : '#292524';
         ctx.beginPath();
-        ctx.arc(lx - 4, ly + side * 4, 4.5, 0, Math.PI * 2);
+        ctx.arc(lx + pawDx, ly + pawDy, 4.5, 0, Math.PI * 2);
         ctx.fill();
         // Claws
-        ctx.strokeStyle = '#f97316';
+        ctx.strokeStyle = isZombie ? '#78716c' : '#f97316';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.moveTo(lx - 6, ly + side * 4);
-        ctx.lineTo(lx - 10, ly + side * 5);
+        ctx.moveTo(lx + pawDx - 2, ly + pawDy);
+        ctx.lineTo(lx + pawDx - 6, ly + pawDy + side * 1);
         ctx.stroke();
         ctx.restore();
     });
 
-    // Fore legs (Front Left & Front Right)
+    // Fore legs (Front Left & Front Right) - keep firmly rooted into torso shoulders
     [ -1, 1 ].forEach(side => {
         ctx.save();
-        const ly = side * 15;
-        const lx = (isPouncing ? 18 : 12) + side * legOffsetFront * 0.6;
+        const ly = isZombie ? (side * 13.4) : (side * 15);
+        const lx = (isPouncing ? (isZombie ? 14 : 18) : (isZombie ? 11.5 : 12)) + side * legOffsetFront * (isZombie ? 0.48 : 0.6);
         // Shoulder & Bicep
-        ctx.fillStyle = '#1c1917';
+        ctx.fillStyle = isZombie ? '#18181b' : '#1c1917';
         ctx.beginPath();
         ctx.ellipse(lx - 2, ly, 9, 6, -side * 0.3, 0, Math.PI * 2);
         ctx.fill();
         // Talon Paw
-        ctx.fillStyle = '#292524';
+        const pawDx = isZombie ? 4.5 : 5;
+        const pawDy = side * (isZombie ? 2.6 : 3);
+        ctx.fillStyle = isZombie ? '#27272a' : '#292524';
         ctx.beginPath();
-        ctx.arc(lx + 5, ly + side * 3, 5, 0, Math.PI * 2);
+        ctx.arc(lx + pawDx, ly + pawDy, 5, 0, Math.PI * 2);
         ctx.fill();
-        // Razor claws with magma heat
-        ctx.strokeStyle = isPouncing ? '#ff2200' : '#ea580c';
+        // Razor claws with magma heat (or bone claws for zombie)
+        ctx.strokeStyle = isZombie ? '#78716c' : (isPouncing ? '#ff2200' : '#ea580c');
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(lx + 7, ly + side * 2);
-        ctx.lineTo(lx + 13, ly + side * 2);
-        ctx.moveTo(lx + 6, ly + side * 4);
-        ctx.lineTo(lx + 12, ly + side * 5);
+        ctx.moveTo(lx + pawDx + 2, ly + pawDy - side * 1);
+        ctx.lineTo(lx + pawDx + 8, ly + pawDy - side * 1);
+        ctx.moveTo(lx + pawDx + 1, ly + pawDy + side * 1);
+        ctx.lineTo(lx + pawDx + 7, ly + pawDy + side * 2);
         ctx.stroke();
         ctx.restore();
     });
@@ -4272,10 +4306,12 @@ function drawCerberus(e) {
     ctx.save();
     const tailBaseX = -20;
     const tailBaseY = 0;
-    let sway = Math.sin(walkCycle * 0.8) * 0.35;
+    let sway = isEnragedPod
+        ? Math.sin(walkCycle * 1.9 + Date.now() * 0.012) * 0.52
+        : Math.sin(walkCycle * 0.8) * 0.35;
     if (tailLash > 0) {
         const lashNorm = (25 - tailLash) / 25;
-        sway += Math.sin(lashNorm * Math.PI * 2) * 1.5;
+        sway += Math.sin(lashNorm * Math.PI * 2) * (isEnragedPod ? 1.85 : 1.5);
     }
 
     // Draw multi-segmented dragon tail joints
@@ -4309,7 +4345,7 @@ function drawCerberus(e) {
         const midX = (p1.x + p2.x) / 2;
         const midY = (p1.y + p2.y) / 2;
         const normA = p1.angle + Math.PI / 2;
-        ctx.fillStyle = '#b91c1c';
+        ctx.fillStyle = isZombie ? '#5c1919' : '#b91c1c';
         ctx.beginPath();
         ctx.moveTo(midX, midY);
         ctx.lineTo(midX + Math.cos(normA) * (p1.scaleW * 0.7), midY + Math.sin(normA) * (p1.scaleW * 0.7));
@@ -4324,7 +4360,7 @@ function drawCerberus(e) {
     ctx.rotate(tip.angle);
 
     // Viper skull
-    ctx.fillStyle = '#450a0a';
+    ctx.fillStyle = isZombie ? '#2c0a0a' : '#450a0a';
     ctx.beginPath();
     ctx.moveTo(0, -3.5);
     ctx.lineTo(7, -1);
@@ -4334,70 +4370,161 @@ function drawCerberus(e) {
     ctx.closePath();
     ctx.fill();
 
-    // Molten amber dragon-viper eye
-    ctx.fillStyle = '#f59e0b';
+    // Molten amber dragon-viper eye (or dead dull eye for zombie)
+    ctx.fillStyle = isZombie ? '#52525b' : '#f59e0b';
     ctx.beginPath();
     ctx.arc(3, -1.8, 1.2, 0, Math.PI * 2);
     ctx.fill();
 
     // Open jaw & dripping magma fangs
-    ctx.strokeStyle = '#f87171';
+    ctx.strokeStyle = isZombie ? '#78716c' : '#f87171';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(6, 1);
     ctx.lineTo(8, 3.5); // lower viper jaw
     ctx.stroke();
 
-    // Molten magma drip particle
-    ctx.fillStyle = '#ea580c';
-    ctx.beginPath();
-    ctx.arc(8, 4.2, 1.4, 0, Math.PI * 2);
-    ctx.fill();
+    if (!isZombie) {
+        // Molten magma drip particle
+        ctx.fillStyle = '#ea580c';
+        ctx.beginPath();
+        ctx.arc(8, 4.2, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+    }
     ctx.restore();
     ctx.restore();
 
     // 3.5 躯干与黑曜石肌肉熔岩肌理 (Muscular Torso & Volcanic Ash Flesh)
     ctx.save();
     // Torso Base
-    ctx.fillStyle = '#18181b';
+    ctx.fillStyle = isEnragedPod ? '#161b20' : '#18181b';
     ctx.beginPath();
     ctx.ellipse(2, 0, 24, 15, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Ribcage & back shading
     const grad = ctx.createLinearGradient(-16, 0, 18, 0);
-    grad.addColorStop(0, '#09090b');
-    grad.addColorStop(0.4, '#27272a');
-    grad.addColorStop(1, '#18181b');
+    if (isEnragedPod) {
+        grad.addColorStop(0, '#0f1419');
+        grad.addColorStop(0.45, '#35404a');
+        grad.addColorStop(1, '#1a2228');
+    } else {
+        grad.addColorStop(0, '#09090b');
+        grad.addColorStop(0.4, '#27272a');
+        grad.addColorStop(1, '#18181b');
+    }
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.ellipse(3, 0, 21, 13, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glowing molten lava veins etched across ribs
-    ctx.strokeStyle = isPouncing ? '#ff3300' : '#f97316';
-    ctx.lineWidth = 1.3;
-    ctx.shadowColor = '#ea580c';
-    ctx.shadowBlur = 6;
-    ctx.beginPath();
-    // Rib vein lines
-    [-8, -2, 4, 10].forEach(vx => {
-        ctx.moveTo(vx, -8);
-        ctx.lineTo(vx + 3, 0);
-        ctx.lineTo(vx, 8);
-    });
-    ctx.stroke();
-
-    // Demonic bone spine ridge along center
-    ctx.fillStyle = '#52525b';
-    for (let sx = -14; sx <= 12; sx += 6) {
+    if (isZombie) {
+        // 解剖台尸体配色：去熔岩发光，叠加法医纵切伤口、暴露肋骨、缝合线与暗红血污
+        ctx.fillStyle = 'rgba(69, 10, 10, 0.82)';
         ctx.beginPath();
-        ctx.moveTo(sx, -2.5);
-        ctx.lineTo(sx + 3.5, 0);
-        ctx.lineTo(sx, 2.5);
-        ctx.lineTo(sx - 1.5, 0);
-        ctx.closePath();
+        ctx.ellipse(-6, 7.2, 7.5, 4.2, 0.28, 0, Math.PI * 2);
+        ctx.ellipse(9, -6.5, 6.2, 3.4, -0.35, 0, Math.PI * 2);
         ctx.fill();
+
+        // 开胸/背剖切口腔
+        ctx.fillStyle = '#2c080b';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.ellipse(1, 0, 14.5, 5.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#450a0a';
+        ctx.beginPath();
+        ctx.ellipse(1, 0, 11.5, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 隐约暴露的暗骨肋条
+        ctx.strokeStyle = '#78716c';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        [-7, -2, 3, 8].forEach(rx => {
+            ctx.moveTo(rx, -6.5);
+            ctx.lineTo(rx + 1.2, -2.0);
+            ctx.moveTo(rx, 6.5);
+            ctx.lineTo(rx + 1.2, 2.0);
+        });
+        ctx.stroke();
+
+        // 纵贯解剖缝线 + 交叉外科针脚
+        ctx.strokeStyle = '#a8a29e';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(-12, 0);
+        ctx.lineTo(14, 0);
+        for (let sx = -10; sx <= 12; sx += 3.6) {
+            ctx.moveTo(sx - 0.8, -3.4);
+            ctx.lineTo(sx + 0.8, 3.4);
+        }
+        ctx.stroke();
+    } else {
+        // Glowing molten lava veins etched across ribs
+        ctx.strokeStyle = (isPouncing || isEnragedPod) ? '#ff3b1f' : '#f97316';
+        ctx.lineWidth = isEnragedPod ? 1.55 : 1.3;
+        ctx.shadowColor = isEnragedPod ? '#ff2200' : '#ea580c';
+        ctx.shadowBlur = isEnragedPod ? 8 : 6;
+        ctx.beginPath();
+        // Rib vein lines
+        [-8, -2, 4, 10].forEach(vx => {
+            ctx.moveTo(vx, -8);
+            ctx.lineTo(vx + 3, 0);
+            ctx.lineTo(vx, 8);
+        });
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Demonic bone spine ridge along center
+        ctx.fillStyle = isEnragedPod ? '#71717a' : '#52525b';
+        for (let sx = -14; sx <= 12; sx += 6) {
+            ctx.beginPath();
+            ctx.moveTo(sx, -2.5);
+            ctx.lineTo(sx + 3.5, 0);
+            ctx.lineTo(sx, 2.5);
+            ctx.lineTo(sx - 1.5, 0);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        if (isEnragedPod) {
+            // 培养舱暴怒三头犬：毛发湿亮带翡翠反光 + 湿润期挂液珠
+            const sheenA = 0.24 + 0.56 * podWetness;
+            ctx.strokeStyle = `rgba(52, 211, 153, ${sheenA.toFixed(2)})`;
+            ctx.lineWidth = 1.65;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-11, -10.5); ctx.quadraticCurveTo(3, -12.6, 15, -9.2);
+            ctx.moveTo(-11, 10.5); ctx.quadraticCurveTo(3, 12.6, 15, 9.2);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(209, 250, 229, ${(sheenA * 0.78).toFixed(2)})`;
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(-7, -9.8); ctx.quadraticCurveTo(3, -11.4, 12, -8.8);
+            ctx.moveTo(-5, 9.8); ctx.quadraticCurveTo(4, 11.2, 11, 8.8);
+            ctx.stroke();
+
+            if (podWetness > 0.05) {
+                const beadR = 1.15 + 0.95 * podWetness;
+                ctx.fillStyle = `rgba(52, 211, 153, ${(0.45 + 0.45 * podWetness).toFixed(2)})`;
+                [[-12, -8.5], [1, -11.8], [11, 10.2], [-6, 11.4]].forEach(([bx, by]) => {
+                    ctx.beginPath();
+                    ctx.arc(bx, by, beadR, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                ctx.fillStyle = `rgba(236, 253, 245, ${(0.55 * podWetness).toFixed(2)})`;
+                [[-12.3, -8.9], [0.7, -12.2], [10.7, 9.8]].forEach(([bx, by]) => {
+                    ctx.beginPath();
+                    ctx.arc(bx, by, beadR * 0.45, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+        }
     }
     ctx.restore();
 
@@ -4416,7 +4543,11 @@ function drawCerberus(e) {
     ];
 
     snakeOffsets.forEach((snk, idx) => {
-        const wave = Math.sin(walkCycle * 1.3 + snk.phase) * 0.4;
+        const wave = isZombie
+            ? Math.sin(walkCycle * 0.7 + snk.phase) * 0.16
+            : (isEnragedPod
+                ? Math.sin(walkCycle * 2.1 + Date.now() * 0.008 + snk.phase) * 0.52
+                : Math.sin(walkCycle * 1.3 + snk.phase) * 0.4);
         const totalAngle = snk.dir + wave;
         const midX = snk.bx + Math.cos(totalAngle - 0.2) * (snk.len * 0.55);
         const midY = snk.by + Math.sin(totalAngle - 0.2) * (snk.len * 0.55);
@@ -4424,7 +4555,11 @@ function drawCerberus(e) {
         const headY = snk.by + Math.sin(totalAngle) * snk.len;
 
         // Snake slender body (Scorched charcoal and deep crimson)
-        ctx.strokeStyle = (idx % 2 === 0) ? '#18181b' : '#450a0a';
+        ctx.strokeStyle = isZombie
+            ? ((idx % 2 === 0) ? '#18181b' : '#2c0a0a')
+            : (isEnragedPod
+                ? ((idx % 2 === 0) ? '#1e293b' : '#7f1d1d')
+                : ((idx % 2 === 0) ? '#18181b' : '#450a0a'));
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(snk.bx, snk.by);
@@ -4432,28 +4567,41 @@ function drawCerberus(e) {
         ctx.stroke();
 
         // Tiny diamond viper head (Deep volcanic red)
-        ctx.fillStyle = '#3b0f0f';
+        ctx.fillStyle = isZombie ? '#27272a' : (isEnragedPod ? '#7f1d1d' : '#3b0f0f');
         ctx.beginPath();
         ctx.arc(headX, headY, 2.2, 0, Math.PI * 2);
         ctx.fill();
 
-        // Molten ember glowing viper eye
-        ctx.fillStyle = '#f97316';
+        // Molten ember glowing viper eye (dim dead eye for zombie)
+        ctx.fillStyle = isZombie ? '#52525b' : (isEnragedPod ? '#ff5500' : '#f97316');
         ctx.beginPath();
-        ctx.arc(headX + Math.cos(totalAngle) * 1.2, headY + Math.sin(totalAngle) * 1.2, 0.8, 0, Math.PI * 2);
+        ctx.arc(headX + Math.cos(totalAngle) * 1.2, headY + Math.sin(totalAngle) * 1.2, 0.85, 0, Math.PI * 2);
         ctx.fill();
     });
     ctx.restore();
 
     // 3.7 三头 (Three Distinct Ferocious Hellhound Heads: Left, Center, Right)
-    // Left Hound Head (Angled ~ -26°)
-    drawHoundHead(ctx, 16, -11, -0.46, walkCycle, isPouncing, hitFlash, false);
+    if (isZombie) {
+        const headLol = Math.sin(walkCycle * 1.0) * 0.045;
+        drawHoundHead(ctx, 16, -11, -0.48 - headLol * 0.5, walkCycle, isPouncing, hitFlash, false, true, false, 0);
+        drawHoundHead(ctx, 16, 11, 0.48 + headLol * 0.5, walkCycle, isPouncing, hitFlash, false, true, false, 0);
+        drawHoundHead(ctx, 22, 0, 0.08 + headLol, walkCycle, isPouncing, hitFlash, true, true, false, 0);
+    } else if (isEnragedPod) {
+        // 暴怒变体：三头全抬起前探龇牙咆哮
+        const snarlBeat = Math.sin(Date.now() * 0.022) * 0.045;
+        drawHoundHead(ctx, 17.5, -11.5, -0.40 - snarlBeat, walkCycle, isPouncing, hitFlash, false, false, true, podWetness);
+        drawHoundHead(ctx, 17.5, 11.5, 0.40 + snarlBeat, walkCycle, isPouncing, hitFlash, false, false, true, podWetness);
+        drawHoundHead(ctx, 23.5, 0, snarlBeat * 0.6, walkCycle, isPouncing, hitFlash, true, false, true, podWetness);
+    } else {
+        // Left Hound Head (Angled ~ -26°)
+        drawHoundHead(ctx, 16, -11, -0.46, walkCycle, isPouncing, hitFlash, false, false, false, 0);
 
-    // Right Hound Head (Angled ~ +26°)
-    drawHoundHead(ctx, 16, 11, 0.46, walkCycle, isPouncing, hitFlash, false);
+        // Right Hound Head (Angled ~ +26°)
+        drawHoundHead(ctx, 16, 11, 0.46, walkCycle, isPouncing, hitFlash, false, false, false, 0);
 
-    // Central Dominant Alpha Head (Facing Straight Ahead, Larger)
-    drawHoundHead(ctx, 22, 0, 0, walkCycle, isPouncing, hitFlash, true);
+        // Central Dominant Alpha Head (Facing Straight Ahead, Larger)
+        drawHoundHead(ctx, 22, 0, 0, walkCycle, isPouncing, hitFlash, true, false, false, 0);
+    }
 
     // 3.8 挨打受创红白闪光覆盖 (Hit Flash)
     if (hitFlash) {
@@ -4474,7 +4622,7 @@ function drawCerberus(e) {
 }
 
 // 独立犬首绘制函数 (Individual Hound Head Renderer)
-function drawHoundHead(ctx, hx, hy, baseAng, walkCycle, isPouncing, hitFlash, isAlpha) {
+function drawHoundHead(ctx, hx, hy, baseAng, walkCycle, isPouncing, hitFlash, isAlpha, isZombie = false, isEnragedPod = false, podWetness = 0) {
     if (!ctx) return;
     const safeHx = (typeof hx === 'number' && !isNaN(hx)) ? hx : 0;
     const safeHy = (typeof hy === 'number' && !isNaN(hy)) ? hy : 0;
@@ -4482,19 +4630,21 @@ function drawHoundHead(ctx, hx, hy, baseAng, walkCycle, isPouncing, hitFlash, is
     ctx.save();
     try {
         ctx.translate(safeHx, safeHy);
-        const snarlJitter = isPouncing ? (Math.random() - 0.5) * 0.08 : 0;
+        const snarlJitter = isPouncing
+            ? (Math.random() - 0.5) * 0.08
+            : (isEnragedPod ? Math.sin(Date.now() * 0.032 + safeHy) * 0.045 : 0);
         ctx.rotate(safeAng + snarlJitter);
 
-        const scale = isAlpha ? 1.25 : 1.0;
+        const scale = isEnragedPod ? (isAlpha ? 1.28 : 1.06) : (isAlpha ? 1.25 : 1.0);
         ctx.scale(scale, scale);
 
     // Muscular neck connection
-    ctx.fillStyle = '#18181b';
+    ctx.fillStyle = isEnragedPod ? '#161b20' : '#18181b';
     ctx.beginPath();
     ctx.ellipse(-6, 0, 8, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Backward sweeping obsidian demonic horns with molten crimson accents
+    // Backward sweeping obsidian demonic horns with molten crimson accents (darkened bone stroke for zombie)
     ctx.fillStyle = '#1c1917';
     // Top Horn
     ctx.beginPath();
@@ -4503,8 +4653,8 @@ function drawHoundHead(ctx, hx, hy, baseAng, walkCycle, isPouncing, hitFlash, is
     ctx.quadraticCurveTo(-7, -8, 0, -4);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#991b1b';
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = isZombie ? '#57534e' : (isEnragedPod ? '#ef4444' : '#991b1b');
+    ctx.lineWidth = isEnragedPod ? 1.05 : 0.9;
     ctx.stroke();
 
     // Bottom Horn
@@ -4514,12 +4664,12 @@ function drawHoundHead(ctx, hx, hy, baseAng, walkCycle, isPouncing, hitFlash, is
     ctx.quadraticCurveTo(-7, 8, 0, 4);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#991b1b';
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = isZombie ? '#57534e' : (isEnragedPod ? '#ef4444' : '#991b1b');
+    ctx.lineWidth = isEnragedPod ? 1.05 : 0.9;
     ctx.stroke();
 
     // Hound Skull
-    ctx.fillStyle = '#27272a';
+    ctx.fillStyle = isEnragedPod ? '#2c353d' : '#27272a';
     ctx.beginPath();
     ctx.moveTo(-4, -5);
     ctx.lineTo(8, -4);
@@ -4531,50 +4681,102 @@ function drawHoundHead(ctx, hx, hy, baseAng, walkCycle, isPouncing, hitFlash, is
     ctx.closePath();
     ctx.fill();
 
+    if (isEnragedPod) {
+        // 颅骨湿亮翡翠反光高光
+        const headSheen = 0.28 + 0.52 * podWetness;
+        ctx.strokeStyle = `rgba(110, 231, 183, ${headSheen.toFixed(2)})`;
+        ctx.lineWidth = 0.95;
+        ctx.beginPath();
+        ctx.moveTo(-1, -3.6);
+        ctx.quadraticCurveTo(5, -3.5, 10.5, -1.6);
+        ctx.stroke();
+    }
+
     // Snout & Upper Jaw
     ctx.fillStyle = '#09090b';
     ctx.beginPath();
-    ctx.ellipse(9, 0, 6, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(9, 0, isEnragedPod ? 6.5 : 6, isEnragedPod ? 3.8 : 3.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Snarl Maw Cavity (Dark Crimson interior mouth)
-    ctx.fillStyle = '#7f1d1d';
+    // Snarl Maw Cavity (Dark Crimson interior mouth — wider bared snarl for enraged pod)
+    ctx.fillStyle = isZombie ? '#450a0a' : (isEnragedPod ? '#b91c1c' : '#7f1d1d');
     ctx.beginPath();
-    ctx.ellipse(10, 0, 4.5, 2.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(isEnragedPod ? 10.2 : 10, 0, isEnragedPod ? 5.3 : 4.5, isEnragedPod ? 2.9 : 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Bared Sharp Fangs (Upper & Lower razor teeth)
-    ctx.fillStyle = '#fef08a';
-    // Upper canines
+    // Bared Sharp Fangs (Upper & Lower razor teeth — more prominent when enraged)
+    ctx.fillStyle = isZombie ? '#a8a29e' : (isEnragedPod ? '#ffffff' : '#fef08a');
     ctx.beginPath();
-    ctx.moveTo(9, -2.8); ctx.lineTo(11, -2.8); ctx.lineTo(10, -0.6); ctx.closePath();
-    ctx.moveTo(9, 2.8); ctx.lineTo(11, 2.8); ctx.lineTo(10, 0.6); ctx.closePath();
+    if (isEnragedPod) {
+        ctx.moveTo(8.2, -3.2); ctx.lineTo(10.8, -3.2); ctx.lineTo(9.5, -0.3); ctx.closePath();
+        ctx.moveTo(8.2, 3.2); ctx.lineTo(10.8, 3.2); ctx.lineTo(9.5, 0.3); ctx.closePath();
+        ctx.moveTo(11.4, -2.4); ctx.lineTo(13.2, -2.2); ctx.lineTo(12.2, -0.4); ctx.closePath();
+        ctx.moveTo(11.4, 2.4); ctx.lineTo(13.2, 2.2); ctx.lineTo(12.2, 0.4); ctx.closePath();
+    } else {
+        ctx.moveTo(9, -2.8); ctx.lineTo(11, -2.8); ctx.lineTo(10, -0.6); ctx.closePath();
+        ctx.moveTo(9, 2.8); ctx.lineTo(11, 2.8); ctx.lineTo(10, 0.6); ctx.closePath();
+    }
     ctx.fill();
     // Front teeth
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(11, -1.2, 1.2, 2.4);
+    ctx.fillStyle = isZombie ? '#d6d3d1' : '#ffffff';
+    ctx.fillRect(11, isEnragedPod ? -1.5 : -1.2, 1.3, isEnragedPod ? 3.0 : 2.4);
 
-    // Glowing Magma Saliva / Hellfire Froth
-    if (Math.random() < 0.6) {
-        ctx.fillStyle = '#f97316';
+    if (isZombie) {
+        // 尸化犬首：口角暗凝血污 + 颅骨解剖缝针 + 失去光芒的死眼裂隙
+        ctx.fillStyle = 'rgba(127, 29, 29, 0.78)';
         ctx.beginPath();
-        ctx.arc(13.5, 0.8, 1.2, 0, Math.PI * 2);
+        ctx.ellipse(11.8, 1.6, 2.4, 1.2, 0.2, 0, Math.PI * 2);
         ctx.fill();
-    }
 
-    // Ferocious Infernal Eye (Blazing Amber/Red Iris)
-    ctx.save();
-    const eyeX = 4, eyeY = -3.2;
-    ctx.fillStyle = isPouncing ? '#ff0000' : '#f97316';
-    ctx.shadowColor = '#ff2200';
-    ctx.shadowBlur = isPouncing ? 10 : 5;
-    ctx.beginPath();
-    ctx.arc(eyeX, eyeY, isAlpha ? 1.8 : 1.4, 0, Math.PI * 2);
-    ctx.fill();
-    // Slit pupil
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(eyeX - 0.3, eyeY - 1, 0.6, 2);
-    ctx.restore();
+        ctx.strokeStyle = '#a8a29e';
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.moveTo(-1, -1.8); ctx.lineTo(5.5, 1.8);
+        ctx.moveTo(1.2, -2.0); ctx.lineTo(0.2, 0.4);
+        ctx.moveTo(3.6, -0.6); ctx.lineTo(2.6, 1.8);
+        ctx.stroke();
+
+        const eyeX = 4, eyeY = -3.0;
+        ctx.fillStyle = '#18181b';
+        ctx.beginPath();
+        ctx.ellipse(eyeX, eyeY, isAlpha ? 1.9 : 1.5, 1.0, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4c1d1d';
+        ctx.beginPath();
+        ctx.ellipse(eyeX, eyeY, isAlpha ? 1.1 : 0.85, 0.55, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+    } else {
+        // Glowing Magma Saliva / Enraged Emerald-Tinged Snort Vapor
+        if (isEnragedPod) {
+            const puffPhase = ((Date.now() * 0.008 + safeHy) % 1);
+            ctx.fillStyle = podWetness > 0.2
+                ? `rgba(167, 243, 208, ${((1 - puffPhase) * 0.55).toFixed(2)})`
+                : `rgba(254, 215, 170, ${((1 - puffPhase) * 0.48).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(15.5 + puffPhase * 5.5, -1.6 - puffPhase * 1.4, 1.2 + puffPhase * 1.6, 0, Math.PI * 2);
+            ctx.arc(15.5 + puffPhase * 5.5, 1.6 + puffPhase * 1.4, 1.2 + puffPhase * 1.6, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (Math.random() < 0.6) {
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.arc(13.5, 0.8, 1.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Ferocious Infernal Eye (Blazing Amber/Red Iris — extra bright glow for enraged pod)
+        ctx.save();
+        const eyeX = 4, eyeY = -3.2;
+        ctx.fillStyle = (isPouncing || isEnragedPod) ? '#ff1e00' : '#f97316';
+        ctx.shadowColor = '#ff2200';
+        ctx.shadowBlur = (isPouncing || isEnragedPod) ? 11 : 5;
+        ctx.beginPath();
+        ctx.arc(eyeX, eyeY, isAlpha ? (isEnragedPod ? 2.1 : 1.8) : (isEnragedPod ? 1.65 : 1.4), 0, Math.PI * 2);
+        ctx.fill();
+        // Slit pupil
+        ctx.fillStyle = isEnragedPod ? '#fef08a' : '#ffffff';
+        ctx.fillRect(eyeX - 0.35, eyeY - 1.1, 0.7, 2.2);
+        ctx.restore();
+    }
 
     } catch (err) {
         console.error("Error in drawHoundHead:", err);
@@ -4630,10 +4832,11 @@ function drawRecord017GasMask(isWhiteMask = false) {
     ctx.beginPath(); ctx.moveTo(1, 5.5); ctx.lineTo(-6, 7.5); ctx.stroke();
 }
 
-function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendingDamage, alpha = 1.0, isObserver = false, enemyShield = 0, maxShield = 80, alert = false, flashTimer = 0, isDemon = false, isJammer = false, isSuited = false, isSpecial = false, isWhite = false, hasGasMask = false, maskStyle = '', scale = 1, pulseScale = 1) {
+function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendingDamage, alpha = 1.0, isObserver = false, enemyShield = 0, maxShield = 80, alert = false, flashTimer = 0, isDemon = false, isJammer = false, isSuited = false, isSpecial = false, isWhite = false, hasGasMask = false, maskStyle = '', scale = 1, pulseScale = 1, isZombie = false, isEnragedPod = false, podWetness = 0) {
     const podScale = (typeof scale === 'number' && scale > 0) ? scale : 1;
     const pScale = (typeof pulseScale === 'number' && pulseScale > 0) ? pulseScale : 1;
     const bodyScale = podScale * pScale;
+    const enragedWet = isEnragedPod ? Math.max(0, Math.min(1, typeof podWetness === 'number' ? podWetness : 0)) : 0;
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -4679,32 +4882,44 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     const demonBarYOff = isDemon ? Math.round(44 * (1 - podScale)) : 0;
     if (!isPlayer && hp > 0) {
         if (isDemon) {
-            // 恶魔统一双层血条 (Dual-Layer Demonic Health & Pact Bar)
+            // 恶魔血条（有护盾画双层，解剖台无盾僵尸画单层血条）
             const barW = 44;
             const barX = -barW / 2;
             const barTopY = -44 + demonBarYOff;
-            
-            // Background Frame
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-            ctx.fillRect(barX - 1, barTopY, barW + 2, 11);
-            
-            // Upper Bar: Pact Shield / Armor (Amber Gold / Flame Orange)
-            const shieldVal = (enemyShield !== undefined && enemyShield > 0) ? enemyShield : 0;
-            const shieldMax = (maxShield || 100);
-            const shieldPct = Math.max(0, Math.min(1, shieldVal / shieldMax));
-            ctx.fillStyle = '#f97316';
-            ctx.fillRect(barX, barTopY + 1, barW * shieldPct, 4);
-
-            // Lower Bar: Demonic HP (Crimson)
             const hpPct = Math.max(0, Math.min(1, hp / maxHp));
-            ctx.fillStyle = '#f43f5e';
-            ctx.fillRect(barX, barTopY + 6, barW * hpPct, 4);
+            const hasDemonShield = (typeof maxShield === 'number') ? (maxShield > 0) : !isZombie;
+
+            if (hasDemonShield) {
+                // Background Frame
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+                ctx.fillRect(barX - 1, barTopY, barW + 2, 11);
+
+                // Upper Bar: Pact Shield / Armor (Amber Gold / Flame Orange)
+                const shieldVal = (enemyShield !== undefined && enemyShield > 0) ? enemyShield : 0;
+                const shieldMax = (maxShield || 100);
+                const shieldPct = Math.max(0, Math.min(1, shieldVal / shieldMax));
+                ctx.fillStyle = '#f97316';
+                ctx.fillRect(barX, barTopY + 1, barW * shieldPct, 4);
+
+                // Lower Bar: Demonic HP (Crimson)
+                ctx.fillStyle = '#f43f5e';
+                ctx.fillRect(barX, barTopY + 6, barW * hpPct, 4);
+            } else {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+                ctx.fillRect(barX - 1, barTopY + 3, barW + 2, 7);
+                ctx.fillStyle = '#dc2626';
+                ctx.fillRect(barX, barTopY + 4, barW * hpPct, 5);
+            }
 
             // Label
             ctx.font = 'bold 8px monospace';
-            ctx.fillStyle = '#ff2200';
+            ctx.fillStyle = isZombie ? '#b91c1c' : (isEnragedPod ? '#ff3b1f' : '#ff2200');
             ctx.textAlign = 'center';
-            ctx.fillText("🔥 DEMON 🔥", 0, barTopY - 3);
+            const isEnLang = (typeof window !== 'undefined' && window.__gameLang === 'en');
+            const demonTitle = isEnragedPod
+                ? (isEnLang ? '🔥 ENRAGED DEMON 🔥' : '🔥 暴怒恶魔 · ENRAGED 🔥')
+                : '🔥 DEMON 🔥';
+            ctx.fillText(demonTitle, 0, barTopY - 3);
         } else {
             ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'; ctx.fillRect(-20, -36, 40, 5);
             ctx.fillStyle = isPlayer ? ((getCurrentLevelId() === 'level0_test') ? '#FF3344' : '#00FF66') : (isInBlind ? (isL78Level ? '#38bdf8' : '#FFFF00') : '#FF3344');
@@ -4730,34 +4945,49 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     ctx.rotate(angle);
 
     if (isDemon) {
+        if (isZombie) {
+            // 解剖台僵尸恶魔：整体微幅僵硬摇晃（刚体旋转，不拆散肢体）
+            ctx.rotate(Math.sin(walkCycle * 1.3) * 0.055);
+        }
         if (bodyScale !== 1) ctx.scale(bodyScale, bodyScale);
         // ------------------- 纯魔物/恶魔生物渲染 (Pure Demonic Fiend Renderer) -------------------
         ctx.shadowColor = '#ff2200';
         ctx.shadowBlur = 0; // 优化：恶魔全身去光晕（翅膀/躯干/头颅形状颜色不变）
 
-        // 1. 恶魔地狱翼 (Infernal Bat Wings spreading laterally along Y-axis)
-        const wingFlap = Math.sin(walkCycle * 2.8) * 8;
-        ctx.fillStyle = alert ? '#580808' : '#2b0404';
-        ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 2;
+        // 1. 恶魔地狱翼 (Infernal Bat Wings spreading laterally along Y-axis) — 完全对齐 Level 0 展开翼形，仅随 bodyScale 等比缩放
+        const isLabVariant = (podScale < 1) || isZombie;
+        const wingFlap = isZombie
+            ? (Math.sin(walkCycle * 1.8) * 6.5)
+            : (isEnragedPod
+                ? (Math.sin(walkCycle * 3.4) * 8.5)
+                : (Math.sin(walkCycle * 2.8) * 8));
         for (let side of [-1, 1]) {
             const rootX = -3;
             const rootY = side * 8;
+            const rearRootX = isLabVariant ? -10 : (rootX - 10);
+            const rearRootY = isLabVariant ? (side * 6.5) : rootY;
             const tipX = -20;
             const tipY = side * (38 + wingFlap);
             const midX = 8;
             const midY = side * (26 + wingFlap * 0.5);
 
+            ctx.fillStyle = isZombie
+                ? '#190303'
+                : (isEnragedPod ? '#8b0c0c' : (alert ? '#580808' : '#2b0404'));
+            ctx.strokeStyle = isZombie
+                ? '#7f1d1d'
+                : (isEnragedPod ? '#ff2e2e' : '#ef4444');
+            ctx.lineWidth = isEnragedPod ? 2.2 : 2;
             ctx.beginPath();
             ctx.moveTo(rootX, rootY);
             ctx.quadraticCurveTo(midX, midY, tipX, tipY);
-            ctx.quadraticCurveTo(tipX * 0.5, side * 22, rootX - 10, rootY);
+            ctx.quadraticCurveTo(tipX * 0.5, side * 22, rearRootX, rearRootY);
             ctx.closePath();
             ctx.fill(); ctx.stroke();
 
             // Wing ribs
-            ctx.strokeStyle = '#f97316';
-            ctx.lineWidth = 1.2;
+            ctx.strokeStyle = isZombie ? '#7c2d12' : (isEnragedPod ? '#fb923c' : '#f97316');
+            ctx.lineWidth = isEnragedPod ? 1.35 : 1.2;
             ctx.beginPath();
             ctx.moveTo(rootX, rootY);
             ctx.lineTo(tipX, tipY);
@@ -4766,66 +4996,200 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
             ctx.stroke();
 
             // Wing tip talon claw
-            ctx.strokeStyle = '#ff3300';
+            ctx.strokeStyle = isZombie ? '#9a3412' : (isEnragedPod ? '#ff5500' : '#ff3300');
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(tipX, tipY);
             ctx.lineTo(tipX - 6, tipY + side * 5);
             ctx.stroke();
+
+            if (isZombie) {
+                // 僵尸翼膜破损与干凝血污
+                ctx.fillStyle = 'rgba(69, 10, 10, 0.85)';
+                ctx.beginPath();
+                ctx.ellipse(-9, side * 21, 3.8, 2.2, side * 0.4, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (isEnragedPod) {
+                // 暴怒恶魔翼面翡翠色液膜高光与挂液珠
+                const filmA = 0.24 + 0.56 * enragedWet;
+                ctx.strokeStyle = `rgba(52, 211, 153, ${filmA.toFixed(2)})`;
+                ctx.lineWidth = 1.7;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(rootX + 1, side * 11);
+                ctx.quadraticCurveTo(midX - 2, side * (24 + wingFlap * 0.48), tipX + 4, side * (34 + wingFlap * 0.9));
+                ctx.stroke();
+
+                ctx.strokeStyle = `rgba(209, 250, 229, ${(filmA * 0.78).toFixed(2)})`;
+                ctx.lineWidth = 0.9;
+                ctx.beginPath();
+                ctx.moveTo(-2, side * 15);
+                ctx.quadraticCurveTo(-5, side * (24 + wingFlap * 0.55), -14, side * (31 + wingFlap * 0.8));
+                ctx.stroke();
+
+                if (enragedWet > 0.05) {
+                    const dropR = 1.1 + 0.85 * enragedWet;
+                    ctx.fillStyle = `rgba(52, 211, 153, ${(0.45 + 0.45 * enragedWet).toFixed(2)})`;
+                    ctx.beginPath();
+                    ctx.arc(-8, side * (23 + wingFlap * 0.45), dropR, 0, Math.PI * 2);
+                    ctx.arc(tipX + 3, side * (33 + wingFlap * 0.82), dropR * 0.85, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
         }
 
         // 2. 4只利爪与前肢 (4 Fiendish Claws with Stride)
-        const legStride = Math.sin(walkCycle * 2.5) * 8;
-        ctx.fillStyle = '#180202';
-        ctx.strokeStyle = '#991b1b';
+        ctx.fillStyle = isZombie ? '#120202' : (isEnragedPod ? '#2e0505' : '#180202');
+        ctx.strokeStyle = isZombie ? '#5c1414' : (isEnragedPod ? '#ef4444' : '#991b1b');
         ctx.lineWidth = 1.5;
 
-        // Rear claws
-        ctx.beginPath(); ctx.arc(-10, -11 + legStride, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.arc(-10, 11 - legStride, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (isLabVariant) {
+            // L7/L8 活体与僵尸恶魔：沿 X 轴前后迈步，四肢始终紧贴躯干不脱节，利爪从前掌中心生出
+            const strideX = isZombie ? (Math.sin(walkCycle * 1.5) * 3.6) : (Math.sin(walkCycle * (isEnragedPod ? 2.9 : 2.4)) * (isEnragedPod ? 5.2 : 4.8));
+            const rearL = { x: -9 + strideX, y: -9.5 };
+            const rearR = { x: -9 - strideX, y: 9.5 };
+            const frontL = { x: 9 - strideX, y: -10.5 };
+            const frontR = { x: 9 + strideX, y: 10.5 };
 
-        // Front claws
-        ctx.beginPath(); ctx.arc(10, -12 - legStride, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.arc(10, 12 + legStride, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(rearL.x, rearL.y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(rearR.x, rearR.y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(frontL.x, frontL.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(frontR.x, frontR.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-        // Sharp fiery claw tips
-        ctx.strokeStyle = '#ff3300';
-        ctx.lineWidth = 2;
-        for (let side of [-1, 1]) {
-            const offset = side * (12 + (side > 0 ? legStride : -legStride));
-            ctx.beginPath();
-            ctx.moveTo(12, offset);
-            ctx.lineTo(20, offset + side * 2);
-            ctx.stroke();
+            ctx.strokeStyle = isZombie ? '#78716c' : (isEnragedPod ? '#ff5500' : '#ff3300');
+            ctx.lineWidth = 2;
+            [
+                { p: frontL, side: -1 },
+                { p: frontR, side: 1 }
+            ].forEach(({ p, side }) => {
+                ctx.beginPath();
+                ctx.moveTo(p.x + 2, p.y);
+                ctx.lineTo(p.x + 9.5, p.y + side * 1.8);
+                ctx.stroke();
+            });
+        } else {
+            const legStride = Math.sin(walkCycle * 2.5) * 8;
+            // Rear claws
+            ctx.beginPath(); ctx.arc(-10, -11 + legStride, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(-10, 11 - legStride, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            // Front claws
+            ctx.beginPath(); ctx.arc(10, -12 - legStride, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(10, 12 + legStride, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            // Sharp fiery claw tips
+            ctx.strokeStyle = '#ff3300';
+            ctx.lineWidth = 2;
+            for (let side of [-1, 1]) {
+                const offset = side * (12 + (side > 0 ? legStride : -legStride));
+                ctx.beginPath();
+                ctx.moveTo(12, offset);
+                ctx.lineTo(20, offset + side * 2);
+                ctx.stroke();
+            }
         }
 
         // 3. 恶魔魔兽躯干与黑曜脊刺 (Demonic Beast Torso & Spines along X axis)
-        ctx.fillStyle = '#0f0202';
-        ctx.strokeStyle = alert ? '#ff2200' : '#dc2626';
-        ctx.lineWidth = 2.2;
+        ctx.fillStyle = isZombie ? '#100202' : (isEnragedPod ? '#2a0505' : '#0f0202');
+        ctx.strokeStyle = isZombie ? '#7f1d1d' : (isEnragedPod ? '#ff2a1f' : (alert ? '#ff2200' : '#dc2626'));
+        ctx.lineWidth = isEnragedPod ? 2.4 : 2.2;
         ctx.beginPath();
         ctx.ellipse(0, 0, 16, 10, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
 
-        // Dorsal obsidian spines along the center spine
-        ctx.fillStyle = '#ea580c';
-        for (let s = -10; s <= 4; s += 5) {
+        if (isZombie) {
+            // 暗化脊刺 + 解剖台开胸切口/暴露肋骨/缝线/血污（熄灭核心，无发光）
+            ctx.fillStyle = '#7c2d12';
+            for (let s = -10; s <= 4; s += 5) {
+                ctx.beginPath();
+                ctx.moveTo(s, -2.5);
+                ctx.lineTo(s + 2, -6.8);
+                ctx.lineTo(s + 4, -2.5);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // 胸腔暗红剖口与熄灭核心残窝
+            ctx.fillStyle = '#2c080b';
+            ctx.strokeStyle = '#7f1d1d';
+            ctx.lineWidth = 0.85;
+            ctx.beginPath(); ctx.ellipse(-1, 0, 10.5, 4.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#450a0a';
+            ctx.beginPath(); ctx.ellipse(-1, 0, 8.2, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#7c2d12';
+            ctx.beginPath(); ctx.ellipse(0.5, 0, 3.2, 1.9, 0, 0, Math.PI * 2); ctx.fill();
+
+            // 暴露肋骨与外科交叉缝线
+            ctx.strokeStyle = '#78716c';
+            ctx.lineWidth = 0.85;
             ctx.beginPath();
-            ctx.moveTo(s, -2);
-            ctx.lineTo(s + 2, -7);
-            ctx.lineTo(s + 4, -2);
-            ctx.closePath();
+            [-6.5, -2.5, 1.5, 5.5].forEach(rx => {
+                ctx.moveTo(rx, -6.2); ctx.lineTo(rx + 0.8, -1.8);
+                ctx.moveTo(rx, 6.2); ctx.lineTo(rx + 0.8, 1.8);
+            });
+            ctx.stroke();
+
+            ctx.strokeStyle = '#a8a29e';
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            ctx.moveTo(-10, 0); ctx.lineTo(8, 0);
+            for (let sx = -8; sx <= 6; sx += 3.5) {
+                ctx.moveTo(sx - 0.7, -3.2); ctx.lineTo(sx + 0.7, 3.2);
+            }
+            ctx.stroke();
+
+            // 躯干侧缘暗红血污
+            ctx.fillStyle = 'rgba(127, 29, 29, 0.72)';
+            ctx.beginPath();
+            ctx.ellipse(-6, 5.6, 4.2, 2.2, 0.3, 0, Math.PI * 2);
             ctx.fill();
+        } else {
+            // Dorsal obsidian spines along the center spine
+            ctx.fillStyle = isEnragedPod ? '#fb923c' : '#ea580c';
+            for (let s = -10; s <= 4; s += 5) {
+                ctx.beginPath();
+                ctx.moveTo(s, -2);
+                ctx.lineTo(s + 2, -7);
+                ctx.lineTo(s + 4, -2);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // 熔岩流淌心核 (Glowing Lava Veins & Core)
+            const coreGlow = isEnragedPod
+                ? (0.78 + Math.sin(Date.now() * 0.014) * 0.22)
+                : (0.6 + Math.sin(Date.now() * 0.008) * 0.35);
+            ctx.fillStyle = isEnragedPod
+                ? `rgba(255, 102, 0, ${coreGlow.toFixed(2)})`
+                : `rgba(249, 115, 22, ${coreGlow})`;
+            ctx.beginPath(); ctx.ellipse(-2, 0, isEnragedPod ? 8.8 : 8, isEnragedPod ? 5.4 : 5, 0, 0, Math.PI * 2); ctx.fill();
+
+            if (isEnragedPod) {
+                ctx.fillStyle = `rgba(254, 240, 138, ${(0.55 + 0.35 * coreGlow).toFixed(2)})`;
+                ctx.beginPath(); ctx.ellipse(-1.5, 0, 4.0, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+
+                // 躯干湿亮翡翠液膜反光
+                const torsoSheen = 0.25 + 0.55 * enragedWet;
+                ctx.strokeStyle = `rgba(110, 231, 183, ${torsoSheen.toFixed(2)})`;
+                ctx.lineWidth = 1.25;
+                ctx.beginPath();
+                ctx.moveTo(-9, -7.2); ctx.quadraticCurveTo(0, -8.5, 8, -6.2);
+                ctx.moveTo(-9, 7.2); ctx.quadraticCurveTo(0, 8.5, 8, 6.2);
+                ctx.stroke();
+            }
         }
 
-        // 熔岩流淌心核 (Glowing Lava Veins & Core)
-        const coreGlow = 0.6 + Math.sin(Date.now() * 0.008) * 0.35;
-        ctx.fillStyle = `rgba(249, 115, 22, ${coreGlow})`;
-        ctx.beginPath(); ctx.ellipse(-2, 0, 8, 5, 0, 0, Math.PI * 2); ctx.fill();
-
         // 4. 恶魔头颅、黑曜弯角与血红巨口 (Beast Skull & Horns)
-        ctx.fillStyle = '#080101';
-        ctx.strokeStyle = '#ff2200';
+        ctx.save();
+        if (isZombie) {
+            // 僵尸头部绕颈心 (10, 0) 轻微歪斜摇晃（无侧移错位）
+            const headTilt = 0.08 + Math.sin(walkCycle * 1.1) * 0.05;
+            ctx.translate(10, 0);
+            ctx.rotate(headTilt);
+            ctx.translate(-10, 0);
+        }
+        ctx.fillStyle = isEnragedPod ? '#220303' : '#080101';
+        ctx.strokeStyle = isZombie ? '#7f1d1d' : (isEnragedPod ? '#ff2e2e' : '#ff2200');
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(10, 0, 9.5, 0, Math.PI * 2);
@@ -4833,35 +5197,80 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
 
         // Demonic Curved Horns (sweeping backward from head)
         for (let side of [-1, 1]) {
-            ctx.strokeStyle = '#f97316';
+            ctx.strokeStyle = isZombie ? '#7c2d12' : (isEnragedPod ? '#fb923c' : '#f97316');
             ctx.lineWidth = 2.5;
             ctx.beginPath();
             ctx.moveTo(8, side * 5);
             ctx.quadraticCurveTo(2, side * 22, -6, side * 24);
             ctx.stroke();
 
-            ctx.fillStyle = '#ff2200';
+            ctx.fillStyle = isZombie ? '#450a0a' : (isEnragedPod ? '#ff3b1f' : '#ff2200');
             ctx.beginPath(); ctx.arc(-6, side * 24, 2, 0, Math.PI * 2); ctx.fill();
         }
 
-        // Glowing Fiery Eyes
-        ctx.fillStyle = '#ff0000';
-        ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 12;
-        ctx.fillRect(13, -4, 3.5, 2.5);
-        ctx.fillRect(13, 1.5, 3.5, 2.5);
+        if (isZombie) {
+            // 熄灭暗红双目（无发光）
+            ctx.fillStyle = '#450a0a';
+            ctx.fillRect(13, -4, 3.5, 2.5);
+            ctx.fillRect(13, 1.5, 3.5, 2.5);
+            ctx.fillStyle = '#7f1d1d';
+            ctx.fillRect(14.1, -3.4, 1.3, 1.2);
+            ctx.fillRect(14.1, 2.1, 1.3, 1.2);
 
-        // Open Fiery Maw / Mouth
-        ctx.fillStyle = '#ff3300';
-        ctx.beginPath();
-        ctx.moveTo(16, -3); ctx.lineTo(23, 0); ctx.lineTo(16, 3);
-        ctx.closePath(); ctx.fill();
-
-        if (alert) {
-            ctx.fillStyle = '#fef08a';
+            // 暗血口 + 骨白獠牙（无火花）
+            ctx.fillStyle = '#450a0a';
             ctx.beginPath();
-            ctx.arc(24 + Math.random() * 4, (Math.random() - 0.5) * 4, 2, 0, Math.PI * 2);
+            ctx.moveTo(16, -3.2); ctx.lineTo(23, 0); ctx.lineTo(16, 3.2);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#d6d3d1';
+            ctx.beginPath();
+            ctx.moveTo(16.2, -2.5); ctx.lineTo(19.2, -1.3); ctx.lineTo(16.2, -0.4);
+            ctx.moveTo(16.2, 0.4); ctx.lineTo(19.2, 1.3); ctx.lineTo(16.2, 2.5);
             ctx.fill();
+
+            // 颅骨额侧外科缝合伤疤与口角血污
+            ctx.strokeStyle = '#a8a29e';
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(6.2, -4.5); ctx.lineTo(11.5, -1.2);
+            ctx.moveTo(7.4, -4.8); ctx.lineTo(6.6, -2.6);
+            ctx.moveTo(9.4, -3.6); ctx.lineTo(8.6, -1.4);
+            ctx.stroke();
+        } else {
+            // Glowing Fiery Eyes (extra intense luminous core for enraged pod)
+            ctx.fillStyle = isEnragedPod ? '#ff2200' : '#ff0000';
+            ctx.shadowColor = '#ff0000'; ctx.shadowBlur = isEnragedPod ? 15 : 12;
+            ctx.fillRect(13, -4, isEnragedPod ? 3.8 : 3.5, isEnragedPod ? 2.7 : 2.5);
+            ctx.fillRect(13, 1.3, isEnragedPod ? 3.8 : 3.5, isEnragedPod ? 2.7 : 2.5);
+            if (isEnragedPod) {
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(14.2, -3.2, 1.5, 1.3);
+                ctx.fillRect(14.2, 2.0, 1.5, 1.3);
+            }
+
+            // Open Fiery Maw / Mouth
+            ctx.fillStyle = isEnragedPod ? '#ff4500' : '#ff3300';
+            ctx.beginPath();
+            ctx.moveTo(16, isEnragedPod ? -3.6 : -3); ctx.lineTo(isEnragedPod ? 24.2 : 23, 0); ctx.lineTo(16, isEnragedPod ? 3.6 : 3);
+            ctx.closePath(); ctx.fill();
+
+            if (isEnragedPod) {
+                // 暴怒恶魔亮白獠牙与翡翠颅顶湿光
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.moveTo(16.3, -2.8); ctx.lineTo(19.6, -1.4); ctx.lineTo(16.3, -0.4);
+                ctx.moveTo(16.3, 0.4); ctx.lineTo(19.6, 1.4); ctx.lineTo(16.3, 2.8);
+                ctx.fill();
+            }
+
+            if (alert) {
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(24 + Math.random() * 4, (Math.random() - 0.5) * 4, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
+        ctx.restore();
 
         ctx.shadowBlur = 0;
         ctx.restore();

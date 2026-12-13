@@ -118,7 +118,7 @@ function drawAutopsySupineCerberus(ctx, cx, cy, angle) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(angle);
-    ctx.scale(0.715, 0.70);
+    ctx.scale(0.84, 0.82);
 
     // 1) 尸体贴槽柔和接触影
     ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
@@ -304,11 +304,11 @@ function drawAutopsySupineCerberus(ctx, cx, cy, angle) {
 }
 
 function drawAutopsySupineDemon(ctx, cx, cy, angle) {
-    // 参考 drawQuadPodDemonFull 改平躺解剖尸体姿态：按 68px 三头犬尸体比例（跨度 83.5 * 0.78 ≈ 65.1px），颜色调暗、去发光
+    // 与舱内样本及活体/僵尸统一比例（长约 65px、头径 ~16.8px），略小于三头犬尸体（~80px）
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(angle);
-    ctx.scale(0.69, 0.78);
+    ctx.scale(0.78, 0.78);
 
     // 1) 尸体贴槽柔和接触影
     ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
@@ -1117,75 +1117,160 @@ function drawWestAutopsyTableGlowDynamicImpl(ctx, cx, cy, time, angle = 0) {
     ctx.restore();
 }
 
-function drawWestAutopsyCorpseLayerStatic(ctx, cx, cy, angle = 0, corpseType = 'cerberus') {
-    // 槽内暗色血迹 + 尸体（三头犬 / 恶魔 / 无尸体干涸血迹） + 固定束带 + Ø37 环形灯组支架/拉链/灯控盒
-    ctx.save();
-    ctx.translate(cx, cy);
-    if (angle) ctx.rotate(angle);
+const WEST_AUTOPSY_CORPSE_MAX_HP = 120;
+const WEST_AUTOPSY_TABLES = {
+    j1_cerberus: {
+        id: 'j1_cerberus',
+        corpseType: 'cerberus',
+        cx: 601.3,
+        cy: 1035.6,
+        angle: -0.665,
+        maxHp: WEST_AUTOPSY_CORPSE_MAX_HP,
+        hp: WEST_AUTOPSY_CORPSE_MAX_HP,
+        strap1Broken: false,
+        strap2Broken: false,
+        freed: false,
+        creatureSpawned: false,
+        lastHitTime: -10,
+        strap1SnapTime: -10,
+        strap2SnapTime: -10,
+        hitSeed: 0
+    },
+    j2_demon: {
+        id: 'j2_demon',
+        corpseType: 'demon',
+        cx: 594.2,
+        cy: 1335.3,
+        angle: 0.5824,
+        maxHp: WEST_AUTOPSY_CORPSE_MAX_HP,
+        hp: WEST_AUTOPSY_CORPSE_MAX_HP,
+        strap1Broken: false,
+        strap2Broken: false,
+        freed: false,
+        creatureSpawned: false,
+        lastHitTime: -10,
+        strap1SnapTime: -10,
+        strap2SnapTime: -10,
+        hitSeed: 0
+    }
+};
 
-    if (corpseType === 'empty_blood') {
-        drawAutopsyDriedBloodSlot(ctx);
+function getWestAutopsyTableId(cx, cy, corpseType) {
+    if (corpseType === 'empty_blood') return null;
+    if (corpseType === 'demon') return 'j2_demon';
+    if (corpseType === 'cerberus') return 'j1_cerberus';
+    return null;
+}
 
-        // 解开的束带（垂挂/收于槽南北边缘）
-        [-22, -6].forEach(bx => {
-            [-15.5, 10.5].forEach((sy, idx) => {
-                ctx.fillStyle = '#451a03';
-                ctx.fillRect(bx - 1.6, sy, 3.2, 5.0);
-                ctx.strokeStyle = '#78350f';
-                ctx.lineWidth = 0.55;
-                ctx.strokeRect(bx - 1.6, sy, 3.2, 5.0);
-                if (idx === 0) {
-                    ctx.fillStyle = '#cbd5e1';
-                    ctx.strokeStyle = '#0f172a';
-                    ctx.lineWidth = 0.5;
-                    ctx.fillRect(bx - 1.9, sy + 2.8, 3.8, 2.2);
-                    ctx.strokeRect(bx - 1.9, sy + 2.8, 3.8, 2.2);
-                }
-            });
-        });
-    } else {
-        // 暗色血迹
-        [
-            { x: -32, y: 8.5, rx: 7.4, ry: 3.4, rot: 0.25 },
-            { x: -10, y: -9.5, rx: 8.5, ry: 3.1, rot: -0.18 },
-            { x: 12, y: 6.2, rx: 6.0, ry: 2.8, rot: 0.15 }
-        ].forEach(bp => {
-            ctx.fillStyle = '#450a0a';
-            ctx.beginPath();
-            ctx.ellipse(bp.x, bp.y, bp.rx, bp.ry, bp.rot, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = 'rgba(127, 29, 29, 0.85)';
-            ctx.beginPath();
-            ctx.ellipse(bp.x - 0.8, bp.y - 0.4, bp.rx * 0.68, bp.ry * 0.62, bp.rot, 0, Math.PI * 2);
-            ctx.fill();
-        });
+function getWestAutopsyTableState(tableId) {
+    if (!tableId || !WEST_AUTOPSY_TABLES[tableId]) return null;
+    return WEST_AUTOPSY_TABLES[tableId];
+}
 
-        // 68px 尸体（居中于解剖槽）
-        if (corpseType === 'demon') {
-            drawAutopsySupineDemon(ctx, -18, 0, Math.PI / 2);
-        } else {
-            drawAutopsySupineCerberus(ctx, -14, 0, Math.PI);
+function isPointInWestAutopsyCorpseSlot(lx, ly) {
+    // 解剖槽局部区域：slotX = -61.5, slotY = -15.5, slotW = 92, slotH = 31
+    return lx >= -61.5 && lx <= 30.5 && ly >= -15.5 && ly <= 15.5;
+}
+
+function evictWestAutopsyTableCache(tableId) {
+    if (typeof window === 'undefined' || !tableId) return;
+    const prefix = '__westAutopsyCorpseV7_' + tableId + '_';
+    const keys = Object.keys(window);
+    for (let i = 0; i < keys.length; i++) {
+        if (keys[i].startsWith(prefix)) {
+            delete window[keys[i]];
         }
+    }
+}
 
-        // 2 条固定束带（横过尸体：棕色皮带 + 金属带扣 + 扣孔）
-        [-22, -6].forEach(bx => {
-            ctx.fillStyle = '#451a03';
-            ctx.fillRect(bx - 1.6, -15.5, 3.2, 31);
-            ctx.strokeStyle = '#78350f';
-            ctx.lineWidth = 0.55;
-            ctx.strokeRect(bx - 1.6, -15.5, 3.2, 31);
-            // 金属皮带扣
-            ctx.fillStyle = '#cbd5e1';
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 0.55;
-            ctx.fillRect(bx - 2.1, -2.0, 4.2, 4.0);
-            ctx.strokeRect(bx - 2.1, -2.0, 4.2, 4.0);
-            ctx.fillStyle = '#1e293b';
-            ctx.fillRect(bx - 0.8, -0.8, 1.6, 1.6);
-        });
+function resetWestAutopsyTables() {
+    const ids = Object.keys(WEST_AUTOPSY_TABLES);
+    for (let i = 0; i < ids.length; i++) {
+        const st = WEST_AUTOPSY_TABLES[ids[i]];
+        if (!st) continue;
+        st.maxHp = WEST_AUTOPSY_CORPSE_MAX_HP;
+        st.hp = WEST_AUTOPSY_CORPSE_MAX_HP;
+        st.strap1Broken = false;
+        st.strap2Broken = false;
+        st.freed = false;
+        st.creatureSpawned = false;
+        st.lastHitTime = -10;
+        st.strap1SnapTime = -10;
+        st.strap2SnapTime = -10;
+        st.hitSeed = 0;
+    }
+    if (typeof window !== 'undefined') {
+        const keys = Object.keys(window);
+        for (let i = 0; i < keys.length; i++) {
+            if (keys[i].startsWith('__westAutopsyCorpseV7_')) {
+                delete window[keys[i]];
+            }
+        }
+    }
+}
+
+function damageWestAutopsyTable(tableId, damage, hitLocalX, hitLocalY) {
+    const st = getWestAutopsyTableState(tableId);
+    if (!st || st.freed || st.hp <= 0) return { hit: false };
+
+    const dmg = Math.max(0, Number(damage) || 0);
+    if (dmg <= 0) return { hit: false };
+
+    const now = Date.now() * 0.001;
+    const prevHp = st.hp;
+    st.hp = Math.max(0, st.hp - dmg);
+    st.lastHitTime = now;
+    st.hitSeed = (st.hitSeed + 1) % 1000;
+
+    let justBrokeStrap1 = false;
+    let justBrokeStrap2 = false;
+    let justFreed = false;
+
+    // 血量过半（<= 50%，即 <= 60）第一条束带（胸肩 bx=-22）崩断
+    if (!st.strap1Broken && st.hp <= st.maxHp * 0.5) {
+        st.strap1Broken = true;
+        st.strap1SnapTime = now;
+        justBrokeStrap1 = true;
     }
 
-    // 环形灯组静态支架：北侧吊臂 (550, 1278) -> (550, 1262) 即 (0, -22) -> (0, -38)
+    // 血量归零瞬间：第二条束带（腰腹 bx=-6）崩断，尸体同步脱离台面
+    if (st.hp <= 0) {
+        st.hp = 0;
+        if (!st.strap2Broken) {
+            st.strap2Broken = true;
+            st.strap2SnapTime = now;
+            justBrokeStrap2 = true;
+        }
+        st.freed = true;
+        justFreed = true;
+        evictWestAutopsyTableCache(tableId);
+    }
+
+    return {
+        hit: true,
+        table: st,
+        prevHp,
+        hp: st.hp,
+        maxHp: st.maxHp,
+        justBrokeStrap1,
+        justBrokeStrap2,
+        justFreed,
+        hitLocalX: typeof hitLocalX === 'number' ? hitLocalX : -14,
+        hitLocalY: typeof hitLocalY === 'number' ? hitLocalY : 0
+    };
+}
+
+if (typeof window !== 'undefined') {
+    window.WEST_AUTOPSY_TABLES = WEST_AUTOPSY_TABLES;
+    window.getWestAutopsyTableId = getWestAutopsyTableId;
+    window.getWestAutopsyTableState = getWestAutopsyTableState;
+    window.isPointInWestAutopsyCorpseSlot = isPointInWestAutopsyCorpseSlot;
+    window.damageWestAutopsyTable = damageWestAutopsyTable;
+    window.resetWestAutopsyTables = resetWestAutopsyTables;
+}
+
+function drawWestAutopsyRingLampFrameStatic(ctx) {
+    // 环形灯组静态支架：北侧吊臂 (0, -22) -> (0, -38)
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(-1.4, -38, 2.8, 16);
     ctx.fillStyle = '#cbd5e1';
@@ -1270,6 +1355,269 @@ function drawWestAutopsyCorpseLayerStatic(ctx, cx, cy, angle = 0, corpseType = '
         ctx.arc(lx, ly, 0.8, 0, Math.PI * 2);
         ctx.fill();
     }
+}
+
+function drawWestAutopsyBrokenStrapEnds(ctx, bx, isFreed = false, whip = 0) {
+    // 崩断垂挂束带：断口锯齿不齐、向槽外缘斜向垂落（与 J3/J4 整齐收好的空台束带明显区分）
+    const seed = (bx === -22) ? 1 : -1;
+    const northLen = isFreed ? (bx === -22 ? 9.5 : 8.2) : 7.0;
+    const southLen = isFreed ? (bx === -22 ? 8.0 : 10.2) : 6.6;
+    const northTilt = (isFreed ? (0.34 * seed) : (0.52 * seed)) + whip * 0.25 * seed;
+    const southTilt = (isFreed ? (-0.42 * seed) : (-0.48 * seed)) - whip * 0.25 * seed;
+
+    // 北侧崩断垂头（从 y=-15.5 处向北/斜外侧弹开垂挂）
+    ctx.save();
+    ctx.translate(bx, -15.5);
+    ctx.rotate(northTilt);
+    ctx.fillStyle = '#451a03';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(-1.6, 0);
+    ctx.lineTo(1.6, 0);
+    ctx.lineTo(1.7, -northLen + 1.4);
+    ctx.lineTo(0.4, -northLen);
+    ctx.lineTo(-0.5, -northLen + 1.8);
+    ctx.lineTo(-1.7, -northLen + 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 撕裂毛边线头
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(-0.8, -northLen + 1.2); ctx.lineTo(-1.4, -northLen - 1.3);
+    ctx.moveTo(0.6, -northLen + 0.6); ctx.lineTo(1.2, -northLen - 1.6);
+    ctx.stroke();
+    ctx.restore();
+
+    // 南侧崩断垂头（从 y=+15.5 处向南/斜外侧垂落）
+    ctx.save();
+    ctx.translate(bx, 15.5);
+    ctx.rotate(southTilt);
+    ctx.fillStyle = '#451a03';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(-1.6, 0);
+    ctx.lineTo(1.6, 0);
+    ctx.lineTo(1.8, southLen - 1.1);
+    ctx.lineTo(0.5, southLen + 0.4);
+    ctx.lineTo(-0.4, southLen - 1.6);
+    ctx.lineTo(-1.7, southLen - 0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 崩断残留半片歪斜金属扣环（仅一侧偶留残件）
+    if (bx === -6) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.45;
+        ctx.fillRect(-1.8, southLen - 3.6, 3.6, 1.8);
+        ctx.strokeRect(-1.8, southLen - 3.6, 3.6, 1.8);
+    }
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(-0.9, southLen - 0.6); ctx.lineTo(-1.5, southLen + 1.5);
+    ctx.moveTo(0.7, southLen - 0.4); ctx.lineTo(1.3, southLen + 1.4);
+    ctx.stroke();
+    ctx.restore();
+}
+
+function drawWestAutopsyStrainedStrap(ctx, bx, strain, bulgeX) {
+    // 受力绷紧变形的束带：向挣扎方向拉弯、皮带边缘发白绷紧、带扣偏移颤动
+    const bend = bulgeX * (1 + strain * 1.4);
+    ctx.save();
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.moveTo(bx, -15.5);
+    ctx.quadraticCurveTo(bx + bend, 0, bx, 15.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = strain > 0.55 ? '#b45309' : '#78350f';
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(bx - 1.4, -15.5);
+    ctx.quadraticCurveTo(bx - 1.4 + bend, 0, bx - 1.4, 15.5);
+    ctx.moveTo(bx + 1.4, -15.5);
+    ctx.quadraticCurveTo(bx + 1.4 + bend, 0, bx + 1.4, 15.5);
+    ctx.stroke();
+
+    // 金属带扣随拉弯偏移
+    const buckleX = bx + bend * 0.52;
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 0.55;
+    ctx.fillRect(buckleX - 2.1, -2.0, 4.2, 4.0);
+    ctx.strokeRect(buckleX - 2.1, -2.0, 4.2, 4.0);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(buckleX - 0.8, -0.8, 1.6, 1.6);
+    ctx.restore();
+}
+
+function drawWestAutopsyCorpseDynamic(ctx, cx, cy, angle, corpseType, state, time) {
+    // 受损挣扎动态层（0 < hp < maxHp 且未挣脱）：实时抽搐、束带绷紧变形、过半血量第一条束带崩断后半边挣起挣扎
+    const maxHp = state.maxHp || WEST_AUTOPSY_CORPSE_MAX_HP;
+    const dmgRatio = Math.max(0, Math.min(1, 1 - state.hp / maxHp)); // 0 -> 1
+    const hitAge = Math.max(0, time - (state.lastHitTime || -10));
+    const hitKick = hitAge < 0.45 ? Math.pow(1 - hitAge / 0.45, 1.8) : 0;
+
+    // 抽搐幅度随血量降低加大，第一条束带崩断后挣扎显著加剧
+    const baseAmp = 0.55 + dmgRatio * 2.2 + (state.strap1Broken ? 1.45 : 0);
+    const freq = 14 + dmgRatio * 14 + (state.strap1Broken ? 8 : 0);
+    const jitterX = (Math.sin(time * freq) * 0.6 + Math.sin(time * (freq * 1.73 + 1.2)) * 0.4) * (baseAmp * 0.55 + hitKick * 2.2);
+    const jitterY = (Math.cos(time * (freq * 1.15)) * 0.65 + Math.sin(time * (freq * 2.1)) * 0.35) * (baseAmp * 0.85 + hitKick * 2.6);
+
+    // 过半血量第一条束带崩断：半边挣起又被第二条束带 (bx=-6) 压住的周期性挣脱动作
+    const heaveWave = state.strap1Broken ? (0.5 + 0.5 * Math.sin(time * 9.5 + (corpseType === 'demon' ? 1.4 : 0))) : 0;
+    const halfRiseSign = (corpseType === 'demon') ? -1 : 1; // 朝房间空地一侧扭身挣起
+    const rotWrench = state.strap1Broken
+        ? (halfRiseSign * (0.09 + 0.14 * heaveWave) + Math.sin(time * 24) * (0.045 + hitKick * 0.08))
+        : (Math.sin(time * freq * 0.9) * (0.025 + dmgRatio * 0.045 + hitKick * 0.05));
+    const liftScale = 1 + (state.strap1Broken ? (0.04 + 0.05 * heaveWave) : (dmgRatio * 0.025)) + hitKick * 0.04;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (angle) ctx.rotate(angle);
+
+    // 槽内暗色血迹（受损后略微扩散）
+    [
+        { x: -32, y: 8.5, rx: 7.4 + dmgRatio * 1.4, ry: 3.4 + dmgRatio * 0.8, rot: 0.25 },
+        { x: -10, y: -9.5, rx: 8.5 + dmgRatio * 1.6, ry: 3.1 + dmgRatio * 0.8, rot: -0.18 },
+        { x: 12, y: 6.2, rx: 6.0 + dmgRatio * 1.0, ry: 2.8 + dmgRatio * 0.6, rot: 0.15 }
+    ].forEach(bp => {
+        ctx.fillStyle = '#450a0a';
+        ctx.beginPath();
+        ctx.ellipse(bp.x, bp.y, bp.rx, bp.ry, bp.rot, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(127, 29, 29, 0.85)';
+        ctx.beginPath();
+        ctx.ellipse(bp.x - 0.8, bp.y - 0.4, bp.rx * 0.68, bp.ry * 0.62, bp.rot, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // 挣扎中的尸体（以第二条束带 bx=-6 为支点扭动/半起）
+    ctx.save();
+    ctx.translate(-6, 0);
+    ctx.rotate(rotWrench);
+    ctx.scale(liftScale, liftScale);
+    ctx.translate(6 + jitterX, jitterY + (state.strap1Broken ? halfRiseSign * heaveWave * 2.2 : 0));
+    if (corpseType === 'demon') {
+        drawAutopsySupineDemon(ctx, -18, 0, Math.PI / 2);
+    } else {
+        drawAutopsySupineCerberus(ctx, -17, 0, Math.PI);
+    }
+    ctx.restore();
+
+    // 束带 1（胸肩 bx=-22）：完好时随抽搐绷紧，过半血量崩断弹开
+    if (state.strap1Broken) {
+        const snapAge = Math.max(0, time - (state.strap1SnapTime || -10));
+        const whip = snapAge < 0.35 ? Math.sin(snapAge * 36) * (1 - snapAge / 0.35) : 0;
+        drawWestAutopsyBrokenStrapEnds(ctx, -22, false, whip);
+    } else {
+        const bulge1 = jitterX * 0.75 + Math.sin(time * freq) * (0.8 + dmgRatio * 2.1);
+        drawWestAutopsyStrainedStrap(ctx, -22, dmgRatio, bulge1);
+    }
+
+    // 束带 2（腰腹 bx=-6）：持续承压变形，第一条断后受力明显加剧
+    const strain2 = state.strap1Broken ? Math.min(1, 0.55 + dmgRatio * 0.45) : dmgRatio * 0.75;
+    const bulge2 = jitterX * 0.9 + (state.strap1Broken ? (halfRiseSign * heaveWave * 2.4 + Math.sin(time * 22) * 1.4) : (Math.sin(time * freq + 0.8) * (0.6 + dmgRatio * 1.6)));
+    drawWestAutopsyStrainedStrap(ctx, -6, strain2, bulge2);
+
+    ctx.restore();
+}
+
+function drawWestAutopsyCorpseLayerStatic(ctx, cx, cy, angle = 0, corpseType = 'cerberus', freedState = false) {
+    // 槽内暗色血迹 + 尸体（三头犬 / 恶魔 / 无尸体干涸血迹 / 挣脱后干涸血迹与崩断垂挂束带） + Ø37 环形灯组支架/拉链/灯控盒
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (angle) ctx.rotate(angle);
+
+    if (corpseType === 'empty_blood') {
+        drawAutopsyDriedBloodSlot(ctx);
+
+        // 解开的束带（垂挂/收于槽南北边缘）
+        [-22, -6].forEach(bx => {
+            [-15.5, 10.5].forEach((sy, idx) => {
+                ctx.fillStyle = '#451a03';
+                ctx.fillRect(bx - 1.6, sy, 3.2, 5.0);
+                ctx.strokeStyle = '#78350f';
+                ctx.lineWidth = 0.55;
+                ctx.strokeRect(bx - 1.6, sy, 3.2, 5.0);
+                if (idx === 0) {
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = 0.5;
+                    ctx.fillRect(bx - 1.9, sy + 2.8, 3.8, 2.2);
+                    ctx.strokeRect(bx - 1.9, sy + 2.8, 3.8, 2.2);
+                }
+            });
+        });
+    } else if (freedState) {
+        // 挣脱后解剖台外观：尸体消失，槽内留干涸血迹（参照 J3/J4 方案）+ 两条束带崩断垂挂状
+        drawAutopsyDriedBloodSlot(ctx);
+
+        // 挣脱翻下台侧的暗红拖擦血迹
+        const exitDir = (corpseType === 'demon') ? -1 : 1;
+        ctx.strokeStyle = 'rgba(92, 16, 16, 0.72)';
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
+        [-24, -14, -4].forEach((sx, k) => {
+            ctx.beginPath();
+            ctx.moveTo(sx, exitDir * 4.5);
+            ctx.quadraticCurveTo(sx + (k - 1) * 2.5, exitDir * 11.5, sx + (k - 1) * 3.8, exitDir * 16.5);
+            ctx.stroke();
+        });
+
+        // 两条崩断垂挂束带（断口锯齿、垂落带头，不整齐收起）
+        drawWestAutopsyBrokenStrapEnds(ctx, -22, true, 0);
+        drawWestAutopsyBrokenStrapEnds(ctx, -6, true, 0);
+    } else {
+        // 暗色血迹
+        [
+            { x: -32, y: 8.5, rx: 7.4, ry: 3.4, rot: 0.25 },
+            { x: -10, y: -9.5, rx: 8.5, ry: 3.1, rot: -0.18 },
+            { x: 12, y: 6.2, rx: 6.0, ry: 2.8, rot: 0.15 }
+        ].forEach(bp => {
+            ctx.fillStyle = '#450a0a';
+            ctx.beginPath();
+            ctx.ellipse(bp.x, bp.y, bp.rx, bp.ry, bp.rot, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(127, 29, 29, 0.85)';
+            ctx.beginPath();
+            ctx.ellipse(bp.x - 0.8, bp.y - 0.4, bp.rx * 0.68, bp.ry * 0.62, bp.rot, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // 68px 尸体（居中于解剖槽）
+        if (corpseType === 'demon') {
+            drawAutopsySupineDemon(ctx, -18, 0, Math.PI / 2);
+        } else {
+            drawAutopsySupineCerberus(ctx, -17, 0, Math.PI);
+        }
+
+        // 2 条固定束带（横过尸体：棕色皮带 + 金属带扣 + 扣孔）
+        [-22, -6].forEach(bx => {
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(bx - 1.6, -15.5, 3.2, 31);
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 0.55;
+            ctx.strokeRect(bx - 1.6, -15.5, 3.2, 31);
+            // 金属皮带扣
+            ctx.fillStyle = '#cbd5e1';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 0.55;
+            ctx.fillRect(bx - 2.1, -2.0, 4.2, 4.0);
+            ctx.strokeRect(bx - 2.1, -2.0, 4.2, 4.0);
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(bx - 0.8, -0.8, 1.6, 1.6);
+        });
+    }
+
+    drawWestAutopsyRingLampFrameStatic(ctx);
 
     ctx.restore();
 }
@@ -1830,6 +2178,12 @@ function getWestAutopsyTableObstacle(cx, cy, angle = 0, corpseType = 'cerberus')
     const halfH = H / 2;
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
+    const tableId = getWestAutopsyTableId(cx, cy, corpseType);
+    if (tableId && WEST_AUTOPSY_TABLES[tableId]) {
+        WEST_AUTOPSY_TABLES[tableId].cx = cx;
+        WEST_AUTOPSY_TABLES[tableId].cy = cy;
+        WEST_AUTOPSY_TABLES[tableId].angle = angle;
+    }
     const worldPts = angle ? [
         { x: -halfW, y: -halfH },
         { x: halfW, y: -halfH },
@@ -1844,6 +2198,9 @@ function getWestAutopsyTableObstacle(cx, cy, angle = 0, corpseType = 'cerberus')
         type: 'solid',
         cx: cx,
         cy: cy,
+        tableAngle: angle,
+        corpseType: corpseType,
+        autopsyTableId: tableId,
         label: 'WEST AUTOPSY TABLE',
         displayName: 'FORENSIC AUTOPSY TABLE',
         hideLabel: true,
@@ -1879,38 +2236,83 @@ function getWestAutopsyTableObstacle(cx, cy, angle = 0, corpseType = 'cerberus')
                 window[deckKey] = { canvas: baked, w: cw, h: ch };
             }
 
-            const corpseKey = '__westAutopsyCorpseV6_' + cx + '_' + cy + '_' + angle + '_' + corpseType;
-            if (!window[corpseKey]) {
-                const off = document.createElement('canvas');
-                off.width = cw * SS;
-                off.height = ch * SS;
-                const octx = off.getContext('2d');
-                octx.save();
-                octx.scale(SS, SS);
-                octx.translate(cw / 2 - cx, ch / 2 - cy);
-                drawWestAutopsyCorpseLayerStatic(octx, cx, cy, angle, corpseType);
-                octx.restore();
-                // 2026-11-22 优化：同上，2x 下采样一次烘焙进逻辑尺寸缓存（见 deck 烘焙注释）。
-                const baked = document.createElement('canvas');
-                baked.width = cw; baked.height = ch;
-                const bctx = baked.getContext('2d');
-                bctx.imageSmoothingEnabled = true;
-                bctx.imageSmoothingQuality = 'high';
-                bctx.drawImage(off, 0, 0, cw, ch);
-                window[corpseKey] = { canvas: baked, w: cw, h: ch };
-            }
+            const st = tableId ? getWestAutopsyTableState(tableId) : null;
+            const isStruggling = !!(st && !st.freed && (st.hp < st.maxHp || st.strap1Broken));
+            const isFreed = !!(st && st.freed);
 
             const time = Date.now() * 0.001;
             const dCache = window[deckKey];
-            const cCache = window[corpseKey];
 
             ctx.save();
             // 2026-11-22 优化：静态缓存已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样——关掉平滑，强制走最便宜的平铺路径
-            // （之前 smoothing 开着 + 2x 下采样，每帧都要对 720x640 源做双线性重采样；动态辉光是 1:1 软光，平滑开关对它无可见影响）。
             ctx.imageSmoothingEnabled = false;
             ctx.drawImage(dCache.canvas, cx - dCache.w / 2, cy - dCache.h / 2, dCache.w, dCache.h);
             drawWestAutopsyTableGlowDynamic(ctx, cx, cy, time, angle);
-            ctx.drawImage(cCache.canvas, cx - cCache.w / 2, cy - cCache.h / 2, cCache.w, cCache.h);
+
+            if (isStruggling) {
+                // 受损挣扎阶段：尸体与受力/半断束带逐帧实时绘制，静态环形灯框单独复用 1:1 缓存
+                ctx.save();
+                ctx.imageSmoothingEnabled = true;
+                drawWestAutopsyCorpseDynamic(ctx, cx, cy, angle, corpseType, st, time);
+                ctx.restore();
+
+                const lampKey = '__westAutopsyLampFrameV7_' + cx + '_' + cy + '_' + angle;
+                if (!window[lampKey]) {
+                    const off = document.createElement('canvas');
+                    off.width = cw * SS;
+                    off.height = ch * SS;
+                    const octx = off.getContext('2d');
+                    octx.save();
+                    octx.scale(SS, SS);
+                    octx.translate(cw / 2, ch / 2);
+                    if (angle) octx.rotate(angle);
+                    drawWestAutopsyRingLampFrameStatic(octx);
+                    octx.restore();
+                    const baked = document.createElement('canvas');
+                    baked.width = cw; baked.height = ch;
+                    const bctx = baked.getContext('2d');
+                    bctx.imageSmoothingEnabled = true;
+                    bctx.imageSmoothingQuality = 'high';
+                    bctx.drawImage(off, 0, 0, cw, ch);
+                    window[lampKey] = { canvas: baked, w: cw, h: ch };
+                }
+                const lCache = window[lampKey];
+                ctx.drawImage(lCache.canvas, cx - lCache.w / 2, cy - lCache.h / 2, lCache.w, lCache.h);
+            } else {
+                // 完好态 / 空台态 / 挣脱态：缓存键带每张台独立 tableId 与挣脱状态，互相严格隔离
+                const stateTag = tableId ? (isFreed ? 'freed' : 'intact') : 'empty';
+                const corpseKey = '__westAutopsyCorpseV7_' + (tableId || 'empty') + '_' + cx + '_' + cy + '_' + angle + '_' + corpseType + '_' + stateTag;
+                if (!window[corpseKey]) {
+                    if (tableId) {
+                        const prefix = '__westAutopsyCorpseV7_' + tableId + '_';
+                        const keys = Object.keys(window);
+                        for (let i = 0; i < keys.length; i++) {
+                            if (keys[i].startsWith(prefix) && keys[i] !== corpseKey) {
+                                delete window[keys[i]];
+                            }
+                        }
+                    }
+                    const off = document.createElement('canvas');
+                    off.width = cw * SS;
+                    off.height = ch * SS;
+                    const octx = off.getContext('2d');
+                    octx.save();
+                    octx.scale(SS, SS);
+                    octx.translate(cw / 2 - cx, ch / 2 - cy);
+                    drawWestAutopsyCorpseLayerStatic(octx, cx, cy, angle, corpseType, isFreed);
+                    octx.restore();
+                    const baked = document.createElement('canvas');
+                    baked.width = cw; baked.height = ch;
+                    const bctx = baked.getContext('2d');
+                    bctx.imageSmoothingEnabled = true;
+                    bctx.imageSmoothingQuality = 'high';
+                    bctx.drawImage(off, 0, 0, cw, ch);
+                    window[corpseKey] = { canvas: baked, w: cw, h: ch };
+                }
+                const cCache = window[corpseKey];
+                ctx.drawImage(cCache.canvas, cx - cCache.w / 2, cy - cCache.h / 2, cCache.w, cCache.h);
+            }
+
             drawWestAutopsyRingLampsDynamic(ctx, cx, cy, time, angle);
             ctx.restore();
         }
@@ -2468,14 +2870,21 @@ function getWestToolCartObstacle(cx, cy, angle = 0) {
 
 // ---- L8 拆分：显式导出本文件全部顶层定义（供 level7_test.js 壳文件 import；打包器靠 import 保留定义，原代码逐字不动）----
 export {
+  WEST_AUTOPSY_CORPSE_MAX_HP,
+  WEST_AUTOPSY_TABLES,
+  damageWestAutopsyTable,
   drawAutopsyDriedBloodSlot,
   drawAutopsySupineCerberus,
   drawAutopsySupineDemon,
   drawAutopsySupineHoundHead,
   drawDetailedHeartOrgan,
+  drawWestAutopsyBrokenStrapEnds,
+  drawWestAutopsyCorpseDynamic,
   drawWestAutopsyCorpseLayerStatic,
+  drawWestAutopsyRingLampFrameStatic,
   drawWestAutopsyRingLampsDynamic,
   drawWestAutopsyRingLampsDynamicImpl,
+  drawWestAutopsyStrainedStrap,
   drawWestAutopsyTableAssembly,
   drawWestAutopsyTableDeckStatic,
   drawWestAutopsyTableGlowDynamic,
@@ -2488,10 +2897,14 @@ export {
   drawWestCoiledHoseProp,
   drawWestStepStoolStatic,
   drawWestToolCartStatic,
+  getWestAutopsyTableId,
   getWestAutopsyTableObstacle,
+  getWestAutopsyTableState,
   getWestAutopsyTrayObstacle,
   getWestBucketObstacle,
   getWestCoiledHoseProp,
   getWestStepStoolObstacle,
   getWestToolCartObstacle,
+  isPointInWestAutopsyCorpseSlot,
+  resetWestAutopsyTables,
 };
