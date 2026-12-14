@@ -541,6 +541,7 @@ const podParticles = [];
 const podLiquidJets = [];
 const podImpactFlashes = [];
 const podRimShedders = [];
+const pendingPodBreakoutImpacts = [];
 let podCreatureNextId = 1000;
 
 function pushPodParticle(pt) {
@@ -723,29 +724,14 @@ function triggerPodBreakoutBurst(b) {
     // 突破瞬间同帧触发裂口白闪（回到原版强度）
     spawnPodImpactFlash(breachX + outX * 2, breachY + outY * 2, outX, outY);
 
-    // 突破瞬间同帧触发震屏（复用 juice.js 创伤值系统，最高 0.3 同爆炸档位）与爆炸音效（复用 playExplosion），按玩家距离统一衰减
-    let podImpactAtt = 1.0;
-    if (typeof player !== 'undefined' && player && typeof player.x === 'number' && typeof player.y === 'number') {
-        const distToPod = Math.hypot(player.x - breachX, player.y - breachY);
-        const nearDist = 160;
-        const farDist = 900;
-        if (distToPod <= nearDist) {
-            podImpactAtt = 1.0;
-        } else if (distToPod >= farDist) {
-            podImpactAtt = 0;
-        } else {
-            const tDist = (distToPod - nearDist) / (farDist - nearDist);
-            podImpactAtt = Math.pow(1 - tDist, 1.35);
-        }
-    }
-    if (podImpactAtt > 0.02) {
-        if (typeof window.__juiceAddTrauma === 'function') {
-            window.__juiceAddTrauma(0.3 * podImpactAtt);
-        }
-        if (typeof soundManager !== 'undefined' && typeof soundManager.playExplosion === 'function') {
-            soundManager.playExplosion(podImpactAtt, 0.55);
-        }
-    }
+    // 震屏与爆炸音效不提前在 update（静态破舱重烘前）抢跑：登记到待同步队列，
+    // 等本帧 draw() 把破舱空洞、玻璃碎裂、喷液与冲出生物实际画完后再同步触发，避免掉帧时先响/先震后冲出
+    pendingPodBreakoutImpacts.push({
+        x: breachX,
+        y: breachY,
+        stage: 'waitBurstDraw',
+        att: 0
+    });
 
     // 回归原版半透明玻璃碎渣质感与短寿命坠落重量感；仅数量加五成 (21→32)、初速扩两成半 (×1.25 范围)
     for (let k = 0; k < 32; k++) {
@@ -947,6 +933,7 @@ function spawnWestPentaPodBreakoutCreature(hit, dmgResult) {
             landAt: 0.42,
             totalDur: 0.56,
             scalePulse: isCerb ? 0.88 : 0.92,
+            justSpawned: true,
             burstTriggered: false
         }
     };
@@ -1052,7 +1039,6 @@ function updateEnragedPodEffects(e, ff, dtSec) {
 function updatePodBreakoutEnemy(e, ff, dtSec) {
     const b = e && e.podBreakout;
     if (!b) return;
-    b.age += dtSec;
 
     const invalidateDynamicCache = () => {
         if (typeof window !== 'undefined') {
@@ -1060,6 +1046,25 @@ function updatePodBreakoutEnemy(e, ff, dtSec) {
             if (dynObj) dynObj.lastT = -1;
         }
     };
+
+    if (b.justSpawned) {
+        // 击破最后一发当帧先稳定展示渐进裂纹起始帧，避免同帧直接吃掉顶压时长
+        b.justSpawned = false;
+        if (b.bay) {
+            b.bay.breaching = true;
+            b.bay.breachT = 0.04;
+        }
+        invalidateDynamicCache();
+        e.x = b.startX;
+        e.y = b.startY;
+        e.angle = b.frontAngle;
+        b.scalePulse = 1.0;
+        return;
+    }
+
+    // 顶压渐进裂纹阶段限制单帧步长（<= 1/45s），防止掉帧一次跳穿渐进裂纹直接触发爆裂
+    const stepDt = (b.age < b.breakAt) ? Math.min(dtSec, 1 / 45) : dtSec;
+    b.age += stepDt;
 
     if (b.age < b.breakAt) {
         // 0 ~ 0.15s 短急顶压段：裂纹逐级崩裂蔓延、玻璃微震、液体晃动，外部活体暂不显现
@@ -1193,7 +1198,56 @@ function spawnWestPentaPodImpactParticles(hit, dmgResult) {
     }
 }
 
+function computePodBreakoutImpactAttenuation(breachX, breachY) {
+    if (typeof player === 'undefined' || !player || typeof player.x !== 'number' || typeof player.y !== 'number') {
+        return 1.0;
+    }
+    const distToPod = Math.hypot(player.x - breachX, player.y - breachY);
+    const nearDist = 160;
+    const farDist = 900;
+    if (distToPod <= nearDist) return 1.0;
+    if (distToPod >= farDist) return 0;
+    const tDist = (distToPod - nearDist) / (farDist - nearDist);
+    return Math.pow(1 - tDist, 1.35);
+}
+
+function flushPodBreakoutImpactsAfterDraw() {
+    if (typeof isPaused !== 'undefined' && isPaused) return;
+    if (pendingPodBreakoutImpacts.length === 0) return;
+    for (let i = pendingPodBreakoutImpacts.length - 1; i >= 0; i--) {
+        const item = pendingPodBreakoutImpacts[i];
+        if (!item) continue;
+        if (item.stage === 'waitBurstDraw') {
+            // 破舱重烘与裂口首帧画完后再微延 ~26ms（60Hz 下落在第 2 帧 / ~33ms），刚好卡在闪光未退、碎片与液流冲出舱口的爆发峰值
+            item.stage = 'delayAfterDraw';
+            item.delayLeft = 0.026;
+        }
+    }
+}
+
 function updatePodEffects(ff, dtSec) {
+    // 碎裂首帧画完后经 ~26ms 到达第 2 帧：同帧注入满额震屏并立即起爆音效，抵消 Web Audio 输出缓冲延迟使声画与震屏同时到达
+    const clampedDt = Math.min(dtSec, 1 / 45);
+    for (let i = pendingPodBreakoutImpacts.length - 1; i >= 0; i--) {
+        const item = pendingPodBreakoutImpacts[i];
+        if (!item) continue;
+        if (item.stage === 'delayAfterDraw') {
+            item.delayLeft = (typeof item.delayLeft === 'number' ? item.delayLeft : 0) - clampedDt;
+            if (item.delayLeft <= 0) {
+                const att = computePodBreakoutImpactAttenuation(item.x, item.y);
+                if (att > 0.02) {
+                    if (typeof window.__juiceAddTrauma === 'function') {
+                        window.__juiceAddTrauma(0.3 * att);
+                    }
+                    if (typeof soundManager !== 'undefined' && typeof soundManager.playExplosion === 'function') {
+                        soundManager.playExplosion(att, 0.55);
+                    }
+                }
+                pendingPodBreakoutImpacts.splice(i, 1);
+            }
+        }
+    }
+
     // 1. 持续高压液流喷涌（0.56s 紧窄连续高压喷流覆盖 0.4s 冲出阶段 + 0.30s 滴落衰减）
     for (let i = podLiquidJets.length - 1; i >= 0; i--) {
         const jet = podLiquidJets[i];
@@ -2316,6 +2370,7 @@ function initMapLayout() {
         podLiquidJets.length = 0;
         podImpactFlashes.length = 0;
         podRimShedders.length = 0;
+        pendingPodBreakoutImpacts.length = 0;
         if (typeof window.resetWestPentaPods === 'function') {
             window.resetWestPentaPods();
         }
@@ -7098,7 +7153,7 @@ function resetGame() {
         blindActive = false; blindEnergy = MAX_BLIND_ENERGY; blindZone = null;
         playerBullets.length = 0; grenades.length = 0; enemyBullets.length = 0; particles.length = 0; dropItems.length = 0; traps.length = 0;
         runeScythes.length = 0; lavaCircles.length = 0; bloodSacrificeSeals.length = 0; hellAltarSeals.length = 0; podPuddles.length = 0;
-        podParticles.length = 0; podLiquidJets.length = 0; podImpactFlashes.length = 0; podRimShedders.length = 0;
+        podParticles.length = 0; podLiquidJets.length = 0; podImpactFlashes.length = 0; podRimShedders.length = 0; pendingPodBreakoutImpacts.length = 0;
         if (typeof window.resetWestPentaPods === 'function') {
             window.resetWestPentaPods();
         }
@@ -8261,14 +8316,17 @@ function update() {
         let nextBY = b.y + b.vy;
 
         // 贴脸补盲：首帧线段从开火原点 startX/startY 扫向 nextBX/nextBY，覆盖枪口偏移与首帧高初速穿隧盲区
-        const segX1 = (!b._hasStepped && typeof b.startX === 'number') ? b.startX : b.x;
-        const segY1 = (!b._hasStepped && typeof b.startY === 'number') ? b.startY : b.y;
+        const isFirstStep = !b._hasStepped;
+        const segX1 = (isFirstStep && typeof b.startX === 'number') ? b.startX : b.x;
+        const segY1 = (isFirstStep && typeof b.startY === 'number') ? b.startY : b.y;
         b._hasStepped = true;
 
         const segDx = nextBX - segX1;
         const segDy = nextBY - segY1;
         const segLenSq = segDx * segDx + segDy * segDy;
         const segLen = Math.sqrt(segLenSq);
+        const dirX = segLen > 1e-6 ? segDx / segLen : 0;
+        const dirY = segLen > 1e-6 ? segDy / segLen : 0;
 
         const obsTrace = traceBulletObstacles(segX1, segY1, nextBX, nextBY);
         const solidHit = obsTrace.solidHit;
@@ -8284,7 +8342,21 @@ function update() {
             const baseHitRadius = e.isCerberus ? (44 * eScale) : (e.isDemon ? (40 * eScale) : (22 * eScale));
             const hitThreshold = baseHitRadius + (b.radius ? Math.max(0, b.radius - 3.5) : 0);
 
-            const tRaw = segLenSq > 1e-8 ? ((e.x - segX1) * segDx + (e.y - segY1) * segDy) / segLenSq : 0;
+            const relX = e.x - segX1;
+            const relY = e.y - segY1;
+            // 方向/投影约束（消除线段起点圆头误判）：投影不得落在起点后方（仅留 2px 极小容差）
+            const proj = segLen > 1e-6 ? (relX * dirX + relY * dirY) : 0;
+            if (proj < -2) continue;
+            // 垂距预过滤（维持既有判定半径不变）
+            const perpDist = segLen > 1e-6 ? Math.abs(relX * dirY - relY * dirX) : Math.hypot(relX, relY);
+            if (perpDist >= hitThreshold) continue;
+            // 首帧贴脸方向约束：敌人在起点附近时必须在枪口朝向前方（cosθ >= 0.5，即 ±60° 内），侧面与侧后方不命中
+            if (isFirstStep) {
+                const distStart = Math.hypot(relX, relY);
+                if (distStart > 2 && proj < distStart * 0.5) continue;
+            }
+
+            const tRaw = segLenSq > 1e-8 ? (relX * segDx + relY * segDy) / segLenSq : 0;
             const tClosest = Math.max(0, Math.min(1, tRaw));
             const cx = segX1 + tClosest * segDx;
             const cy = segY1 + tClosest * segDy;
@@ -11370,6 +11442,7 @@ function draw() {
     });
     ctx.globalAlpha = 1.0;
     drawPodEffects();
+    flushPodBreakoutImpactsAfterDraw();
     drawAutopsyEffects();
 
     grenades.forEach(g => {
