@@ -5579,6 +5579,7 @@ const LOG_TRANSLATION_MAP = {
     "白色特种兵已自动摘下防毒面具": "White special operative gas mask auto-removed",
     "😷 白色大衣特工已自动佩戴防毒面具": "😷 White overcoat agent gas mask auto-equipped",
     "白色大衣特工已自动摘下防毒面具": "White overcoat agent gas mask auto-removed",
+    "😷 防毒面具耐久耗尽，感染！": "😷 Gas mask depleted — infected!",
     "镰刀回收拾取: 弹药包 (+30 发)": "Scythe Reclaim picked up: Ammo Pack (+30 rounds)",
     "光照增强 开（L）": "Lighting Enhancement ON (L)",
     "光照增强 关（L）": "Lighting Enhancement OFF (L)",

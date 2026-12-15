@@ -23,8 +23,8 @@ const LEVEL_7_TEST = {
     themeColor: "#022c22",
     gridColor: "rgba(16, 185, 129, 0.22)",
     accentColor: "#10b981",
-    // 测试临时出生点：五联舱西南侧空地，方便测试破舱；原出生点 { x: 1600, y: 900 }，测完改回
-    playerStart: { x: 900, y: 920 },
+    // 测试临时出生点：右侧房间中部空地，方便规划与测试右侧房间；原出生点 { x: 1600, y: 900 }，测完改回
+    playerStart: { x: 2310, y: 1180 },
 
     getMapLayout: (width, height) => {
         const cx = 1600;
@@ -1020,16 +1020,183 @@ const LEVEL_7_TEST = {
 
                     ctx.restore(); // end 3 screens block
 
-                    // --- 4. 左右三角房间大圆弧结构 ---
-                    ctx.save();
-                    ctx.strokeStyle = '#10b981';
+                    // (原东侧房间靠西墙大圆弧占位已删除，改为下方贴西墙停机坪占位)
 
-                    // 4B. 东侧三角房间大圆弧
+                    // --- 5. 右侧房间空间规划占位，后续替换正式美术（纯视觉无碰撞，不影响寻路与刷怪） ---
+                    ctx.save();
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+
+                    // 5A. 潜艇基地（沿东北外墙贴边长条 740x125，中心 2497.1, 871.0；内含潜艇占位条带 560x62）
+                    ctx.save();
+                    ctx.translate(2497.1, 871.0);
+                    ctx.rotate(0.6653); // +38.12° 平行东北外墙，局部 +y 指向房间内部
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2.5;
+                    ctx.fillRect(-370, -62.5, 740, 125);
+                    ctx.strokeRect(-370, -62.5, 740, 125);
+
+                    // 潜艇占位条带（靠墙一侧，560x62 胶囊长条）
+                    ctx.fillStyle = 'rgba(14, 165, 233, 0.28)';
+                    ctx.strokeStyle = '#7dd3fc';
+                    ctx.lineWidth = 2;
                     ctx.beginPath();
-                    ctx.lineWidth = 3;
-                    ctx.moveTo(2058, 985);
-                    ctx.bezierCurveTo(2190, 1070, 2190, 1330, 1985, 1415);
+                    if (ctx.roundRect) {
+                        ctx.roundRect(-280, -53, 560, 62, 31);
+                    } else {
+                        ctx.rect(-280, -53, 560, 62);
+                    }
+                    ctx.fill();
                     ctx.stroke();
+
+                    ctx.font = 'bold 15px sans-serif';
+                    ctx.fillStyle = '#bae6fd';
+                    ctx.fillText('潜艇占位 (560×62)', 0, -22);
+                    ctx.font = 'bold 20px sans-serif';
+                    ctx.fillStyle = '#e0f2fe';
+                    ctx.fillText('潜艇基地', 0, 36);
+                    ctx.restore();
+
+                    // 5B. 车站&列车（沿东南外墙贴边长条 920x135，中心 2413.8, 1514.2；内含 6 节编组列车占位 852x56）
+                    ctx.save();
+                    ctx.translate(2413.8, 1514.2);
+                    ctx.rotate(-0.5824); // -33.37° 平行东南外墙，局部 +y 指向外墙、-y 指向房间内部
+                    ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 2.5;
+                    ctx.fillRect(-460, -67.5, 920, 135);
+                    ctx.strokeRect(-460, -67.5, 920, 135);
+
+                    // 6 节编组列车占位条带（靠墙一侧：总长 852×56，6 节 × 136px + 5 × 7.2px 车钩间隙）
+                    const carCount = 6;
+                    const carLen = 136;
+                    const carGap = 7.2;
+                    const trainStartXLocal = -(carCount * carLen + (carCount - 1) * carGap) / 2;
+                    ctx.fillStyle = 'rgba(251, 146, 60, 0.28)';
+                    ctx.strokeStyle = '#fdba74';
+                    ctx.lineWidth = 1.8;
+                    ctx.font = 'bold 13px sans-serif';
+                    for (let ci = 0; ci < carCount; ci++) {
+                        const cxCar = trainStartXLocal + ci * (carLen + carGap);
+                        ctx.fillRect(cxCar, 2, carLen, 56);
+                        ctx.strokeRect(cxCar, 2, carLen, 56);
+                        ctx.fillStyle = '#ffedd5';
+                        ctx.fillText(`车厢 ${ci + 1}`, cxCar + carLen / 2, 30);
+                        ctx.fillStyle = 'rgba(251, 146, 60, 0.28)';
+                    }
+
+                    ctx.font = 'bold 20px sans-serif';
+                    ctx.fillStyle = '#fef3c7';
+                    ctx.fillText('车站&列车', 0, -33);
+                    ctx.restore();
+
+                    // 5C. 停机坪（相似三角形，三边分别平行西墙/东北墙/东南墙，按人物含蓝色护甲环宽度 42.5px × 2 = 85px 贴近西墙留通道；
+                    //     顶点：(2151.6,988.3) -> (2393.3,1178.0) -> (2082.9,1382.4)，左底 400.0 / 上斜 307.3 / 下斜 371.6 / 深 270.7；
+                    //     尺寸仅略大于倾转旋翼机机身与尾翼（余量 ~20-35px），双旋翼自然探出坪面外；
+                    //     距左侧西墙 84.9px（≈2个人物蓝环宽度 85px）、距东上门 83.7px、距东下门 421.7px、距右侧主控室 128.4px）
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+                    ctx.strokeStyle = '#34d399';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.moveTo(2151.6, 988.3);  // 西北顶角
+                    ctx.lineTo(2393.3, 1178.0); // 东尖端（与右侧主控室中线 y=1178 对齐）
+                    ctx.lineTo(2082.9, 1382.4); // 西南底角
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // 倾转旋翼机纯几何占位（参考游艇 AW139：机身 175.5×44、单旋翼 Ø216 -> 同比例 V-22 级倾转旋翼机：
+                    // 机长 208px、机身宽 46px、机翼翼尖短舱距 176px、双倾转旋翼各 Ø144px、总翼展含旋翼 320px；
+                    // 居中置于 (2250.3, 1178) 水平朝东，机身与尾翼完全落在坪内，双旋翼扫掠圆自然探出坪边）
+                    ctx.save();
+                    ctx.translate(2250.3, 1178.0);
+
+                    // 双倾转旋翼扫掠圆占位（左右翼尖各 Ø144，r=72，中心距 176，互相留 32px 净空）
+                    ctx.fillStyle = 'rgba(167, 243, 208, 0.14)';
+                    ctx.strokeStyle = 'rgba(167, 243, 208, 0.85)';
+                    ctx.lineWidth = 1.8;
+                    ctx.setLineDash([7, 5]);
+                    [-88, 88].forEach((ry) => {
+                        ctx.beginPath();
+                        ctx.arc(10, ry, 72, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                    });
+                    ctx.setLineDash([]);
+
+                    // 简单三叶桨占位示意线（纯几何示意，无动态）
+                    ctx.strokeStyle = 'rgba(209, 250, 229, 0.55)';
+                    ctx.lineWidth = 2;
+                    [-88, 88].forEach((ry, idx) => {
+                        for (let b = 0; b < 3; b++) {
+                            const ba = (idx === 0 ? 0.35 : -0.35) + b * (Math.PI * 2 / 3);
+                            ctx.beginPath();
+                            ctx.moveTo(10, ry);
+                            ctx.lineTo(10 + Math.cos(ba) * 70, ry + Math.sin(ba) * 70);
+                            ctx.stroke();
+                        }
+                    });
+
+                    // 机翼与翼尖发动机短舱占位（翼展 176×28，短舱 38×18）
+                    ctx.fillStyle = 'rgba(52, 211, 153, 0.30)';
+                    ctx.strokeStyle = '#a7f3d0';
+                    ctx.lineWidth = 1.8;
+                    ctx.fillRect(-4, -88, 28, 176);
+                    ctx.strokeRect(-4, -88, 28, 176);
+                    [-88, 88].forEach((ry) => {
+                        ctx.fillRect(-9, ry - 9, 38, 18);
+                        ctx.strokeRect(-9, ry - 9, 38, 18);
+                    });
+
+                    // 机身主体 + 机头 + 双垂尾水平尾翼占位（总长 208：前 +104 至后 -104，身宽 46，尾翼展 84）
+                    ctx.beginPath();
+                    ctx.moveTo(104, 0);      // 机头尖端
+                    ctx.lineTo(68, -23);
+                    ctx.lineTo(-70, -21);
+                    ctx.lineTo(-100, -11);
+                    ctx.lineTo(-100, 11);
+                    ctx.lineTo(-70, 21);
+                    ctx.lineTo(68, 23);
+                    ctx.closePath();
+                    ctx.fillStyle = 'rgba(16, 185, 129, 0.34)';
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // H 型尾翼占位（尾梁处平尾 18×84 + 左右端垂尾片）
+                    ctx.fillStyle = 'rgba(52, 211, 153, 0.30)';
+                    ctx.fillRect(-104, -42, 18, 84);
+                    ctx.strokeRect(-104, -42, 18, 84);
+                    ctx.fillRect(-104, -45, 24, 6);
+                    ctx.strokeRect(-104, -45, 24, 6);
+                    ctx.fillRect(-104, 39, 24, 6);
+                    ctx.strokeRect(-104, 39, 24, 6);
+
+                    ctx.font = 'bold 13px sans-serif';
+                    ctx.fillStyle = '#ecfdf5';
+                    ctx.fillText('倾转旋翼机占位', 0, 0);
+                    ctx.restore();
+
+                    ctx.font = 'bold 18px sans-serif';
+                    ctx.fillStyle = '#d1fae5';
+                    ctx.fillText('停机坪', 2150.3, 1308);
+                    ctx.restore();
+
+                    // 5D. 主控室（圆形，直径 160px，紧邻停机坪东侧尖端 16px，中心 2601.7, 1178.0）
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(168, 85, 247, 0.18)';
+                    ctx.strokeStyle = '#c084fc';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(2601.7, 1178.0, 80, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.font = 'bold 20px sans-serif';
+                    ctx.fillStyle = '#f3e8ff';
+                    ctx.fillText('主控室', 2601.7, 1178.0);
+                    ctx.restore();
 
                     ctx.restore();
 
