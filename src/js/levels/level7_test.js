@@ -5,6 +5,7 @@ import { getWestHeptaIncubationUnitObstacle, getWestPentaIncubationUnitObstacle 
 import { getWestBench04Obstacle, getWestBench05Obstacle, getWestBench06Obstacle } from './level7_test/level7_test_benches_a.js';
 import { getWestBench01Obstacle, getWestBench02Obstacle, getWestBench03Obstacle } from './level7_test/level7_test_benches_b.js';
 import { drawWestFloorBloodAndDragTrails, getEyewashStationStandaloneObstacle, getFireExtinguisherPairStandaloneObstacle, getWestWeaponRangeObstacle } from './level7_test/level7_test_weapon.js';
+import { getEastHelipadTiltrotorProp } from './level7_test/level7_test_helipad.js';
 
 // =========================================================================
 // LEVEL 8: 测试关卡 · 指挥中心全图 (COMMAND CENTER - FULL MAP TEST LEVEL)
@@ -1020,9 +1021,7 @@ const LEVEL_7_TEST = {
 
                     ctx.restore(); // end 3 screens block
 
-                    // (原东侧房间靠西墙大圆弧占位已删除，改为下方贴西墙停机坪占位)
-
-                    // --- 5. 右侧房间空间规划占位，后续替换正式美术（纯视觉无碰撞，不影响寻路与刷怪） ---
+                    // --- 5. 右侧房间其余空间规划占位（潜艇基地 / 车站&列车 / 主控室，纯视觉无碰撞，待后续逐一替换） ---
                     ctx.save();
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
@@ -1091,99 +1090,7 @@ const LEVEL_7_TEST = {
                     ctx.fillText('车站&列车', 0, -33);
                     ctx.restore();
 
-                    // 5C. 停机坪（按黄线截短 22% 后的更紧凑相似三角形，三边仍平行西墙/东北墙/东南墙，整体左移保持距左侧西墙 85px = 2个人物含蓝环宽度；
-                    //     顶点：(2144.3,1030.0) -> (2332.9,1178.0) -> (2090.7,1337.4)，左底 312.0 / 上斜 239.7 / 下斜 289.9 / 深 211.2；
-                    //     旋翼机相对停机坪略微右移，机头尖端与前机身肩部均完全落在停机坪内（机头距东尖端 6.9px），双旋翼自然探出坪面外；
-                    //     距左侧西墙 85.0px（2×42.5px 人物蓝环宽）、距东上门 91.2px、距东下门 466.5px、距右侧主控室 188.8px）
-                    ctx.save();
-                    ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
-                    ctx.strokeStyle = '#34d399';
-                    ctx.lineWidth = 2.5;
-                    ctx.beginPath();
-                    ctx.moveTo(2144.3, 1030.0); // 西北顶角
-                    ctx.lineTo(2332.9, 1178.0); // 东尖端（与右侧主控室中线 y=1178 对齐）
-                    ctx.lineTo(2090.7, 1337.4); // 西南底角
-                    ctx.closePath();
-                    ctx.fill();
-                    ctx.stroke();
-
-                    // 倾转旋翼机纯几何占位（参考游艇 AW139：机身 175.5×44、单旋翼 Ø216 -> 同比例 V-22 级倾转旋翼机：
-                    // 机长 208px、机身宽 46px、机翼翼尖短舱距 176px、双倾转旋翼各 Ø144px、总翼展含旋翼 320px；
-                    // 置于 (2222.0, 1178.0) 水平朝东，相对截短后停机坪略微右移，机头 (2326.0) 稳落坪内不超界，双旋翼扫掠圆自然探出坪边）
-                    ctx.save();
-                    ctx.translate(2222.0, 1178.0);
-
-                    // 双倾转旋翼扫掠圆占位（左右翼尖各 Ø144，r=72，中心距 176，互相留 32px 净空）
-                    ctx.fillStyle = 'rgba(167, 243, 208, 0.14)';
-                    ctx.strokeStyle = 'rgba(167, 243, 208, 0.85)';
-                    ctx.lineWidth = 1.8;
-                    ctx.setLineDash([7, 5]);
-                    [-88, 88].forEach((ry) => {
-                        ctx.beginPath();
-                        ctx.arc(10, ry, 72, 0, Math.PI * 2);
-                        ctx.fill();
-                        ctx.stroke();
-                    });
-                    ctx.setLineDash([]);
-
-                    // 简单三叶桨占位示意线（纯几何示意，无动态）
-                    ctx.strokeStyle = 'rgba(209, 250, 229, 0.55)';
-                    ctx.lineWidth = 2;
-                    [-88, 88].forEach((ry, idx) => {
-                        for (let b = 0; b < 3; b++) {
-                            const ba = (idx === 0 ? 0.35 : -0.35) + b * (Math.PI * 2 / 3);
-                            ctx.beginPath();
-                            ctx.moveTo(10, ry);
-                            ctx.lineTo(10 + Math.cos(ba) * 70, ry + Math.sin(ba) * 70);
-                            ctx.stroke();
-                        }
-                    });
-
-                    // 机翼与翼尖发动机短舱占位（翼展 176×28，短舱 38×18）
-                    ctx.fillStyle = 'rgba(52, 211, 153, 0.30)';
-                    ctx.strokeStyle = '#a7f3d0';
-                    ctx.lineWidth = 1.8;
-                    ctx.fillRect(-4, -88, 28, 176);
-                    ctx.strokeRect(-4, -88, 28, 176);
-                    [-88, 88].forEach((ry) => {
-                        ctx.fillRect(-9, ry - 9, 38, 18);
-                        ctx.strokeRect(-9, ry - 9, 38, 18);
-                    });
-
-                    // 机身主体 + 机头 + 双垂尾水平尾翼占位（总长 208：前 +104 至后 -104，身宽 46，尾翼展 84）
-                    ctx.beginPath();
-                    ctx.moveTo(104, 0);      // 机头尖端
-                    ctx.lineTo(68, -23);
-                    ctx.lineTo(-70, -21);
-                    ctx.lineTo(-100, -11);
-                    ctx.lineTo(-100, 11);
-                    ctx.lineTo(-70, 21);
-                    ctx.lineTo(68, 23);
-                    ctx.closePath();
-                    ctx.fillStyle = 'rgba(16, 185, 129, 0.34)';
-                    ctx.fill();
-                    ctx.stroke();
-
-                    // H 型尾翼占位（尾梁处平尾 18×84 + 左右端垂尾片）
-                    ctx.fillStyle = 'rgba(52, 211, 153, 0.30)';
-                    ctx.fillRect(-104, -42, 18, 84);
-                    ctx.strokeRect(-104, -42, 18, 84);
-                    ctx.fillRect(-104, -45, 24, 6);
-                    ctx.strokeRect(-104, -45, 24, 6);
-                    ctx.fillRect(-104, 39, 24, 6);
-                    ctx.strokeRect(-104, 39, 24, 6);
-
-                    ctx.font = 'bold 13px sans-serif';
-                    ctx.fillStyle = '#ecfdf5';
-                    ctx.fillText('倾转旋翼机占位', 0, 0);
-                    ctx.restore();
-
-                    ctx.font = 'bold 16px sans-serif';
-                    ctx.fillStyle = '#d1fae5';
-                    ctx.fillText('停机坪', 2134.0, 1282.0);
-                    ctx.restore();
-
-                    // 5D. 主控室（圆形，直径 160px，紧邻停机坪东侧尖端 16px，中心 2601.7, 1178.0）
+                    // 5D. 主控室（圆形，直径 160px，中心 2601.7, 1178.0）
                     ctx.save();
                     ctx.fillStyle = 'rgba(168, 85, 247, 0.18)';
                     ctx.strokeStyle = '#c084fc';
@@ -1211,6 +1118,12 @@ const LEVEL_7_TEST = {
                     ctx.imageSmoothingEnabled = true;
                 },
             },
+
+            // =========================================================
+            // 1B. 东侧房间 · 三角高架停机坪与百眼防务倾转旋翼机（正式美术，Hero 级）
+            //     唯一位置/朝向/缩放配置入口：改此对象即可整件等比移动/旋转/缩放
+            // =========================================================
+            getEastHelipadTiltrotorProp({ cx: 2164.3, cy: 1172.4, angle: 0, scale: 1.0 }),
 
             // =========================================================
             // 2. 4 扇重型自动防爆装甲门 (完全实装自动感应平移门系统，窄型紧凑装甲外壳，翡翠暗绿配色)
