@@ -6,6 +6,7 @@ import { getWestBench04Obstacle, getWestBench05Obstacle, getWestBench06Obstacle 
 import { getWestBench01Obstacle, getWestBench02Obstacle, getWestBench03Obstacle } from './level7_test/level7_test_benches_b.js';
 import { drawWestFloorBloodAndDragTrails, getEyewashStationStandaloneObstacle, getFireExtinguisherPairStandaloneObstacle, getWestWeaponRangeObstacle } from './level7_test/level7_test_weapon.js';
 import { getEastHelipadTiltrotorProp } from './level7_test/level7_test_helipad.js';
+import { EAST_SUB_CRANE_ALIGN, getEastSubmarineDrydockProp } from './level7_test/level7_test_submarine.js';
 
 // =========================================================================
 // LEVEL 8: 测试关卡 · 指挥中心全图 (COMMAND CENTER - FULL MAP TEST LEVEL)
@@ -1026,35 +1027,173 @@ const LEVEL_7_TEST = {
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
 
-                    // 5A. 潜艇基地（沿东北外墙贴边长条 740x125，中心 2497.1, 871.0；内含潜艇占位条带 560x62）
+                    // 5A. 潜艇基地剩余占位分区（干船坞与俄亥俄级 SSGN 本体已由正式道具 1C 替换；设备区/轨道/岸电/装甲门/通道/鱼雷小车占位原样保留）
+                    // 局部坐标系：原点为东北外墙内表面西北端 (2140.1, 496.3)，+x(s) 沿东北外墙指向东尖端，+y(d) 垂直指向房间西南内部
                     ctx.save();
-                    ctx.translate(2497.1, 871.0);
-                    ctx.rotate(0.6653); // +38.12° 平行东北外墙，局部 +y 指向房间内部
-                    ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
-                    ctx.strokeStyle = '#38bdf8';
-                    ctx.lineWidth = 2.5;
-                    ctx.fillRect(-370, -62.5, 740, 125);
-                    ctx.strokeRect(-370, -62.5, 740, 125);
+                    const subBaseOriginX = 2140.1;
+                    const subBaseOriginY = 496.3;
+                    const subBaseAngle = Math.atan2(1206.3 - 496.3, 3045.1 - 2140.1); // +0.66524 rad (+38.12°)
+                    ctx.translate(subBaseOriginX, subBaseOriginY);
+                    ctx.rotate(subBaseAngle);
 
-                    // 潜艇占位条带（靠墙一侧，560x62 胶囊长条）
-                    ctx.fillStyle = 'rgba(14, 165, 233, 0.28)';
-                    ctx.strokeStyle = '#7dd3fc';
-                    ctx.lineWidth = 2;
-                    ctx.beginPath();
-                    if (ctx.roundRect) {
-                        ctx.roundRect(-280, -53, 560, 62, 31);
-                    } else {
-                        ctx.rect(-280, -53, 560, 62);
-                    }
+                    const traceLocalPoly = (pts) => {
+                        ctx.beginPath();
+                        ctx.moveTo(pts[0][0], pts[0][1]);
+                        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+                        ctx.closePath();
+                    };
+
+                    // --- (3) 红色：船坞设备区占位（原样保留，待二、三次替换） ---
+                    const equipPolySD = [
+                        [95, 128],
+                        [700, 128],
+                        [672, 194],
+                        [652, 246],
+                        [530, 246],
+                        [530, 342],
+                        [246, 342],
+                        [246, 246],
+                        [156, 240],
+                    ];
+                    traceLocalPoly(equipPolySD);
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.11)';
                     ctx.fill();
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.lineWidth = 2.5;
                     ctx.stroke();
 
-                    ctx.font = 'bold 15px sans-serif';
-                    ctx.fillStyle = '#bae6fd';
-                    ctx.fillText('潜艇占位 (560×62)', 0, -22);
-                    ctx.font = 'bold 20px sans-serif';
-                    ctx.fillStyle = '#e0f2fe';
-                    ctx.fillText('潜艇基地', 0, 36);
+                    // (3a) 龙门架轨道带：紧贴船坞西南侧平行长带（584×24，d=128..152）
+                    ctx.fillStyle = 'rgba(220, 38, 38, 0.28)';
+                    ctx.strokeStyle = '#f87171';
+                    ctx.lineWidth = 1.8;
+                    ctx.fillRect(110, 128, 584, 24);
+                    ctx.strokeRect(110, 128, 584, 24);
+                    ctx.save();
+                    ctx.setLineDash([8, 6]);
+                    ctx.strokeStyle = 'rgba(254, 202, 202, 0.72)';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(116, 134); ctx.lineTo(688, 134);
+                    ctx.moveTo(116, 146); ctx.lineTo(688, 146);
+                    ctx.stroke();
+                    ctx.restore();
+                    ctx.font = 'bold 11.5px sans-serif';
+                    ctx.fillStyle = '#fee2e2';
+                    ctx.fillText('龙门架轨道带 (584×24)', 535, 140);
+
+                    // (3b) 岸电/管线接口区：沿船坞西南侧分布的 3 处小块（d=152..170）+ 坞边接口点标记
+                    const shoreBlocksSD = [
+                        { s: 158, w: 48, label: '岸电/管线#1' },
+                        { s: 432, w: 48, label: '岸电/管线#2' },
+                        { s: 604, w: 48, label: '岸电/管线#3' },
+                    ];
+                    for (let i = 0; i < shoreBlocksSD.length; i++) {
+                        const sb = shoreBlocksSD[i];
+                        ctx.fillStyle = 'rgba(244, 63, 94, 0.30)';
+                        ctx.strokeStyle = '#fb7185';
+                        ctx.lineWidth = 1.5;
+                        ctx.fillRect(sb.s, 152, sb.w, 18);
+                        ctx.strokeRect(sb.s, 152, sb.w, 18);
+
+                        const midS = sb.s + sb.w * 0.5;
+                        ctx.save();
+                        ctx.setLineDash([3, 3]);
+                        ctx.strokeStyle = '#fda4af';
+                        ctx.lineWidth = 1.3;
+                        ctx.beginPath();
+                        ctx.moveTo(midS, 152);
+                        ctx.lineTo(midS, 128);
+                        ctx.stroke();
+                        ctx.restore();
+                        ctx.fillStyle = '#fda4af';
+                        ctx.beginPath();
+                        ctx.arc(midS, 128, 3.5, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.font = 'bold 9.5px sans-serif';
+                        ctx.fillStyle = '#ffe4e6';
+                        ctx.fillText(sb.label, midS, 161);
+                    }
+
+                    // --- (3c) 蓝色：装甲门预留区占位（位于船坞/轨道区与外部通道之间，后续规划 1~2 道装甲门，中轴长 543×22） ---
+                    const blueBulkheadSD = [
+                        [119, 172],
+                        [672, 172],
+                        [664, 194],
+                        [131, 194],
+                    ];
+                    traceLocalPoly(blueBulkheadSD);
+                    ctx.fillStyle = 'rgba(59, 130, 246, 0.24)';
+                    ctx.fill();
+                    ctx.strokeStyle = '#3b82f6';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    ctx.font = 'bold 11.5px sans-serif';
+                    ctx.fillStyle = '#dbeafe';
+                    ctx.fillText('装甲门预留区 (待规划 1~2 道装甲门)', 475, 183);
+
+                    // (3d) 人员通行通道（绿色虚线带，位于蓝色装甲门区西南侧 d=196..246 净宽 50px，东支道 s=472..530 净宽 58px）
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(52, 211, 153, 0.16)';
+                    ctx.strokeStyle = '#34d399';
+                    ctx.lineWidth = 1.6;
+                    ctx.setLineDash([6, 5]);
+                    const mainWalkPoly = [
+                        [132, 196],
+                        [662, 196],
+                        [652, 246],
+                        [246, 246],
+                        [156, 240],
+                    ];
+                    traceLocalPoly(mainWalkPoly);
+                    ctx.fill();
+                    ctx.stroke();
+                    // 东侧南北连通通道（位于移位后的鱼雷区以东 s=472..530，宽 58px，下方直接衔接主控室西北宽阔空地）
+                    ctx.fillRect(472, 246, 58, 96);
+                    ctx.strokeRect(472, 246, 58, 96);
+
+                    // 通道走向中心箭头线
+                    ctx.setLineDash([4, 4]);
+                    ctx.strokeStyle = 'rgba(110, 231, 183, 0.85)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(166, 221);
+                    ctx.lineTo(315, 221);
+                    ctx.moveTo(475, 221);
+                    ctx.lineTo(652, 221);
+                    ctx.moveTo(501, 221);
+                    ctx.lineTo(501, 340);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    ctx.font = 'bold 11.5px sans-serif';
+                    ctx.fillStyle = '#a7f3d0';
+                    ctx.fillText('人员通行通道 (净宽50px)', 395, 221);
+                    ctx.save();
+                    ctx.translate(501, 294);
+                    ctx.rotate(Math.PI * 0.5);
+                    ctx.font = 'bold 10px sans-serif';
+                    ctx.fillText('东连通通道(58px)', 0, 0);
+                    ctx.restore();
+
+                    // (3e) 鱼雷装载小车区（整体向左上移至 s=246..472, d=248..340，尺寸 226×92，距东上门内侧约 1 角色宽 43.3px）
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.26)';
+                    ctx.strokeStyle = '#fca5a5';
+                    ctx.lineWidth = 2;
+                    ctx.fillRect(246, 248, 226, 92);
+                    ctx.strokeRect(246, 248, 226, 92);
+                    ctx.font = 'bold 14px sans-serif';
+                    ctx.fillStyle = '#fee2e2';
+                    ctx.fillText('鱼雷装载小车区', 359, 286);
+                    ctx.font = 'bold 11px sans-serif';
+                    ctx.fillStyle = '#fecaca';
+                    ctx.fillText('(226×92 · 距自动门约1人宽)', 359, 306);
+
+                    // 船坞设备区总标签（置于 #1 接口块与吊臂基座之间空档）
+                    ctx.font = 'bold 13px sans-serif';
+                    ctx.fillStyle = '#fecaca';
+                    ctx.fillText('船坞设备区', 262, 161);
+
                     ctx.restore();
 
                     // 5B. 车站&列车（沿东南外墙贴边长条 920x135，中心 2413.8, 1514.2；内含 6 节编组列车占位 852x56）
@@ -1124,6 +1263,105 @@ const LEVEL_7_TEST = {
             //     唯一位置/朝向/缩放配置入口：改此对象即可整件等比移动/旋转/缩放
             // =========================================================
             getEastHelipadTiltrotorProp({ cx: 2164.3, cy: 1172.4, angle: 0, scale: 1.0 }),
+
+            // =========================================================
+            // 1C. 东侧房间 · 俄亥俄级 SSGN 巡航导弹核潜艇 + 干船坞坞底/支撑鞍座（正式美术，第一次落地）
+            // =========================================================
+            getEastSubmarineDrydockProp({
+                originX: 2140.1,
+                originY: 496.3,
+                angle: Math.atan2(1206.3 - 496.3, 3045.1 - 2140.1),
+            }),
+
+            // =========================================================
+            // 1D. 装填吊臂占位标记叠加层（纯占位，待第三次替换为正式可动吊臂；
+            //     仅挪动吊臂吊点精准对准西南排第 6 号舱位中心，不改动任何舱口排布）
+            // =========================================================
+            {
+                type: 'east_crane_placeholder_overlay',
+                x: 2140,
+                y: 500,
+                w: 850,
+                h: 650,
+                noCollision: true,
+                hideLabel: true,
+                draw: (ctx) => {
+                    const camX = Math.max(0, window.cameraX || 0);
+                    const camY = Math.max(0, window.cameraY || 0);
+                    const vw = window.innerWidth || 1920;
+                    const vh = window.innerHeight || 1080;
+                    if (2990 < camX || 2140 > camX + vw || 1150 < camY || 500 > camY + vh) return;
+
+                    ctx.save();
+                    ctx.translate(2140.1, 496.3);
+                    ctx.rotate(Math.atan2(1206.3 - 496.3, 3045.1 - 2140.1));
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+
+                    const baseS = EAST_SUB_CRANE_ALIGN.baseS;
+                    const baseD = EAST_SUB_CRANE_ALIGN.baseD;
+                    const hookS = EAST_SUB_CRANE_ALIGN.s;
+                    const hookD = EAST_SUB_CRANE_ALIGN.d;
+
+                    // 装填吊臂作业覆盖范围虚线框（覆盖 2×10 导弹舱区 s=250..620）
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+                    ctx.lineWidth = 1.3;
+                    ctx.setLineDash([7, 5]);
+                    ctx.strokeRect(
+                        EAST_SUB_CRANE_ALIGN.bayStartS,
+                        37,
+                        EAST_SUB_CRANE_ALIGN.bayEndS - EAST_SUB_CRANE_ALIGN.bayStartS,
+                        115
+                    );
+                    ctx.restore();
+
+                    // 吊臂基座占位（位于设备区 s=342, d=148）
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.30)';
+                    ctx.strokeStyle = '#f87171';
+                    ctx.lineWidth = 1.8;
+                    ctx.fillRect(baseS - 15, baseD - 15, 30, 30);
+                    ctx.strokeRect(baseS - 15, baseD - 15, 30, 30);
+                    ctx.beginPath();
+                    ctx.arc(baseS, baseD, 9.5, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    // 吊臂意向连线占位（自基座直指对准舱位筒口中心）
+                    const bdx = hookS - baseS;
+                    const bdy = hookD - baseD;
+                    const bLen = Math.hypot(bdx, bdy);
+                    const bAng = Math.atan2(bdy, bdx);
+                    ctx.save();
+                    ctx.translate(baseS, baseD);
+                    ctx.rotate(bAng);
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.20)';
+                    ctx.strokeStyle = '#fca5a5';
+                    ctx.lineWidth = 1.5;
+                    ctx.fillRect(0, -4.5, bLen, 9);
+                    ctx.strokeRect(0, -4.5, bLen, 9);
+                    ctx.restore();
+
+                    // 吊点对准标记圆 + 十字准星（精准落于西南排第 6 号筒口中心 s=453.5, d=70.5）
+                    ctx.beginPath();
+                    ctx.arc(hookS, hookD, 9.5, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+                    ctx.fill();
+                    ctx.strokeStyle = '#fca5a5';
+                    ctx.lineWidth = 1.6;
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(hookS - 5, hookD); ctx.lineTo(hookS + 5, hookD);
+                    ctx.moveTo(hookS, hookD - 5); ctx.lineTo(hookS, hookD + 5);
+                    ctx.stroke();
+
+                    ctx.font = 'bold 10px sans-serif';
+                    ctx.fillStyle = '#fecaca';
+                    ctx.fillText('装填吊臂基座占位', baseS, baseD + 20);
+                    ctx.fillText('吊点占位 (对准西南排#6)', hookS, hookD + 17);
+
+                    ctx.restore();
+                },
+            },
 
             // =========================================================
             // 2. 4 扇重型自动防爆装甲门 (完全实装自动感应平移门系统，窄型紧凑装甲外壳，翡翠暗绿配色)
