@@ -20,13 +20,15 @@ const INTAKE_CULVERTS_S = [132, 412, 702, 982]; // 东北下阶梯坞壁 4 处�
 const SUMP_PITS_S = [156, 374, 592, 810, 1004]; // 双侧排水沟各 5 处集水坑
 const WORK_LIGHT_S = [190, 560, 930];           // 双侧坞壁 6 盏工作灯
 const PUMP_LAMP_SD = { s: 592, d: 122.5 };      // 西南坞顶中央集水坑旁：小型排水泵运行指示灯
+const DOCK_WARN_LAMP_SD = { s: 480, d: 123.2 }; // 坞边作业警示灯（西南坞顶中段，与泵灯/工作灯错开）
+const SAIL_WARN_LAMP_SD = { s: 762, d: 45.8 };  // 围壳作业警示灯（围壳顶后缘，随艇身沉降）
 
-// 90 秒循环涨落抽水周期常量（涨水 25s -> 高水位停留 10s -> 抽水 35s -> 低水位停留 20s）
+// 60 秒循环涨落抽水周期常量（涨水 17s -> 高水位停留 7s -> 抽水 23s -> 低水位停留 13s）
 const WATER_CYCLE = {
-    total: 90,
-    floodEnd: 25,
-    highHoldEnd: 35,
-    drainEnd: 70,
+    total: 60,
+    floodEnd: 17,
+    highHoldEnd: 24,
+    drainEnd: 47,
 };
 
 // 2×10 导弹发射筒固定网格（不可为对齐吊臂而挪动任何舱口）
@@ -48,8 +50,6 @@ export const EAST_SUB_CRANE_ALIGN = {
     d: MISSILE_ROW_SW_D, // 70.5
     baseS: 342,
     baseD: 148,
-    bayStartS: MISSILE_TUBE_START_S,
-    bayEndS: MISSILE_TUBE_START_S + MISSILE_TUBE_COLS * MISSILE_TUBE_PITCH, // 620
 };
 
 // 各发射筒装填状态表：'loaded' = 已装入三枚导弹露头，'empty' = 空筒（含 SW #6 吊臂对齐位完全留空）
@@ -234,7 +234,7 @@ export function drawTomahawkTriplet(ctx, cx, cy, siloR, opts) {
 }
 
 // 预烘焙克制径向光晕贴图（替代 shadowBlur，零霓虹溢散）
-function getSubGlowSprite(key, innerRgba, midRgba, outerRgba) {
+export function getSubGlowSprite(key, innerRgba, midRgba, outerRgba) {
     if (!window.__l8SubGlowSpritesV1) window.__l8SubGlowSpritesV1 = {};
     if (window.__l8SubGlowSpritesV1[key]) return window.__l8SubGlowSpritesV1[key];
     const sz = 64;
@@ -732,7 +732,7 @@ function drawDrydockFloorAndUnderSaddles(ctx) {
         });
     });
 
-    // 排水泵小型状态指示灯壳（西南坞顶中央集水坑旁，抽水段亮、其余时段暗）
+    // 排水泵小型状态指示灯壳（西南坞顶中央集水坑旁）
     ctx.fillStyle = '#29221c';
     ctx.strokeStyle = '#6b5b49';
     ctx.lineWidth = 0.8;
@@ -741,6 +741,17 @@ function drawDrydockFloorAndUnderSaddles(ctx) {
     ctx.fillStyle = '#3b332b';
     ctx.beginPath();
     ctx.arc(PUMP_LAMP_SD.s, PUMP_LAMP_SD.d, 1.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 坞边作业警示灯静态灯座（西南坞顶中段，仅作动作前 1.5s 琥珀双闪提示）
+    ctx.fillStyle = '#241e19';
+    ctx.strokeStyle = '#6b5b49';
+    ctx.lineWidth = 0.75;
+    ctx.fillRect(DOCK_WARN_LAMP_SD.s - 3.2, DOCK_WARN_LAMP_SD.d - 2.0, 6.4, 4.0);
+    ctx.strokeRect(DOCK_WARN_LAMP_SD.s - 3.2, DOCK_WARN_LAMP_SD.d - 2.0, 6.4, 4.0);
+    ctx.fillStyle = '#3b3024';
+    ctx.beginPath();
+    ctx.arc(DOCK_WARN_LAMP_SD.s, DOCK_WARN_LAMP_SD.d, 1.35, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore(); // end dock clip
@@ -809,65 +820,118 @@ function drawNearSideBilgeSaddlesOverLowerHull(ctx) {
 }
 
 // =========================================================================
-// 3. 俄亥俄级 SSGN 潜艇本体（艇艏 B 端 s=1074 -> 艇艉 A 端 s=84，轻微斜俯视）
+// 3. 俄亥俄级 SSGN 潜艇本体（静动态拆分：艇身/发射筒内腔/固定围壳/NE DDS 静态烘焙；
+//    螺旋桨、艉舵、围壳舵、导弹舱盖、SW DDS 门与 SDV、鱼雷管盖、光电桅杆放动态层）
 // =========================================================================
-function drawOhioSSGNStatic(ctx) {
+
+// 动态部件 A（底层，位于艇尾压盖之后）：水平艉舵（固定前段+铰链缝+后部襟翼式折转舵面）+ 七叶大侧斜螺旋桨
+function drawDynamicSternPlanesAndPropeller(ctx, opsState) {
+    const planePitch = opsState.planePitch; // -1..+1
+    const propAngle = opsState.propAngle;   // 连续累计弧度
+    const pitchRad = planePitch * 0.42;
+    const cosP = Math.cos(pitchRad);
+    const flapShift = -planePitch * 2.55; // 后段绕横轴上下折转在斜俯视下的投影位移（同向抬起/下压）
+    const shadeShift = planePitch * 0.12;
+
+    // (1) 水平艉舵（s=120..156：前段 s=132.5..156 固定不动，后段 s=120..131 绕铰链缝上下襟翼式折转）
     ctx.save();
 
-    // -----------------------------------------------------------------
-    // 3A. A 端艇艉：单具七叶大侧斜螺旋桨（静止不转）+ 水平艉舵（底层）
-    // -----------------------------------------------------------------
-    // (1) 水平艉舵（s=118..156，对称伸向 NE 与 SW，含活动舵面分缝与垂直稳定端板）
-    ctx.save();
-    // 东北侧水平艉舵（远侧）
-    ctx.fillStyle = '#1b222a';
+    // --- (1a) 东北侧（远侧）固定前段安定面 + 固定翼尖整流罩 ---
+    ctx.fillStyle = '#1b222b';
     ctx.strokeStyle = '#0c1015';
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 1.05;
     ctx.beginPath();
     ctx.moveTo(156, 60);
     ctx.lineTo(144, 41.5);
-    ctx.lineTo(123, 42.5);
-    ctx.lineTo(120, 62);
+    ctx.lineTo(132.5, 42.1);
+    ctx.lineTo(132.5, 61.1);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // 舵面后缘铰链缝与稳定端板
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(130, 42.5); ctx.lineTo(131, 61);
-    ctx.stroke();
     ctx.fillStyle = '#2b3540';
-    ctx.fillRect(122, 40.5, 22, 2.2);
+    ctx.fillRect(132.5, 40.3, 12.0, 2.1);
 
-    // 西南侧水平艉舵（近侧，受光面更清透）
-    const swPlaneGrad = ctx.createLinearGradient(0, 74, 0, 96);
-    swPlaneGrad.addColorStop(0, '#2a343f');
-    swPlaneGrad.addColorStop(1, '#192028');
-    ctx.fillStyle = swPlaneGrad;
+    // 东北侧铰链缝与金属铰链销（固定前段与后动舵面间留出清晰 1.5px 缝隙）
+    ctx.fillStyle = '#080b10';
+    ctx.fillRect(130.8, 42.3, 1.9, 18.8);
+    ctx.fillStyle = '#536270';
+    ctx.fillRect(130.7, 46.5, 2.1, 1.5);
+    ctx.fillRect(130.7, 55.2, 2.1, 1.5);
+
+    // --- (1b) 东北侧后部可动升降舵面（铰链边 s=131 锁死不动，仅后缘上下折转并随俯仰角透视缩窄） ---
+    const neTeTipS = 131.0 - 8.2 * cosP;
+    const neTeRootS = 131.0 - 11.0 * cosP;
+    ctx.fillStyle = shadeShift > 0 ? '#27313d' : (shadeShift < -0.02 ? '#161c24' : '#1d242d');
     ctx.strokeStyle = '#0c1015';
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(131.0, 42.2);
+    ctx.lineTo(neTeTipS, 42.5 + flapShift);
+    ctx.lineTo(neTeRootS, 62.0 + flapShift);
+    ctx.lineTo(131.0, 61.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(148, 163, 184, ${0.26 + Math.max(0, shadeShift) * 0.8})`;
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    ctx.moveTo(130.5, 42.6);
+    ctx.lineTo(130.5, 60.8);
+    ctx.stroke();
+
+    // --- (1c) 西南侧（近侧）固定前段安定面 + 固定翼尖整流罩 ---
+    const swFixedGrad = ctx.createLinearGradient(0, 75, 0, 96);
+    swFixedGrad.addColorStop(0, '#29333e');
+    swFixedGrad.addColorStop(1, '#1a222b');
+    ctx.fillStyle = swFixedGrad;
+    ctx.strokeStyle = '#0c1015';
+    ctx.lineWidth = 1.05;
     ctx.beginPath();
     ctx.moveTo(156, 76);
     ctx.lineTo(144, 95.5);
-    ctx.lineTo(123, 94.5);
-    ctx.lineTo(120, 74);
+    ctx.lineTo(132.5, 94.9);
+    ctx.lineTo(132.5, 74.9);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(130, 94.5); ctx.lineTo(131, 75);
-    ctx.stroke();
-    // 近侧端板与斜视立面高光
     ctx.fillStyle = '#333f4c';
     ctx.strokeStyle = '#11161c';
-    ctx.fillRect(122, 93.8, 22, 2.6);
-    ctx.strokeRect(122, 93.8, 22, 2.6);
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(132.5, 93.8, 12.0, 2.5);
+    ctx.strokeRect(132.5, 93.8, 12.0, 2.5);
+
+    // 西南侧铰链缝与金属铰链销
+    ctx.fillStyle = '#080b10';
+    ctx.fillRect(130.8, 74.9, 1.9, 19.8);
+    ctx.fillStyle = '#5a6a78';
+    ctx.fillRect(130.7, 79.8, 2.1, 1.5);
+    ctx.fillRect(130.7, 88.8, 2.1, 1.5);
+
+    // --- (1d) 西南侧后部可动升降舵面（绕 s=131 铰链线与远侧同步同向折转） ---
+    const swFlapGrad = ctx.createLinearGradient(0, 74, 0, 96);
+    swFlapGrad.addColorStop(0, shadeShift > 0 ? '#3a4856' : (shadeShift < -0.02 ? '#202933' : '#2a3541'));
+    swFlapGrad.addColorStop(1, shadeShift > 0 ? '#242e39' : '#151b22');
+    ctx.fillStyle = swFlapGrad;
+    ctx.strokeStyle = '#0c1015';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(131.0, 74.9);
+    ctx.lineTo(neTeRootS, 74.0 + flapShift);
+    ctx.lineTo(neTeTipS, 94.5 + flapShift);
+    ctx.lineTo(131.0, 94.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 后段舵面铰链前缘受光高光（随正负折转展现折角棱边）
+    ctx.strokeStyle = `rgba(186, 198, 212, ${0.28 + Math.max(0, shadeShift) * 0.9})`;
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(130.5, 75.3);
+    ctx.lineTo(130.5, 94.3);
+    ctx.stroke();
     ctx.restore();
 
-    // (2) 单具七叶大侧斜螺旋桨（静止于干船坞，位于 s=97, d=68，锰铝青铜暗哑金属色）
+    // (2) 单具七叶大侧斜螺旋桨（位于 s=99, d=68，锰铝青铜暗哑金属色，逐帧真转可辨桨叶）
     ctx.save();
     const propS = 99;
     const propD = 68;
@@ -878,14 +942,21 @@ function drawOhioSSGNStatic(ctx) {
     ctx.fillRect(98, 65.5, 16, 5.0);
     ctx.strokeRect(98, 65.5, 16, 5.0);
 
-    // 7 片大侧斜镰刀状桨叶（轻微斜俯视透视压扁，呈现螺旋桨面扭转与后掠弯刃）
+    // 7 片大侧斜镰刀状桨叶（按斜俯视远近排序，确保桨叶立体交叉无穿插错位）
     const bladeCount = 7;
     const bladeR = 13.8;
+    const blades = [];
     for (let bi = 0; bi < bladeCount; bi++) {
-        const theta = (bi / bladeCount) * Math.PI * 2 + 0.22;
+        const theta = propAngle + (bi / bladeCount) * Math.PI * 2 + 0.22;
         const cosT = Math.cos(theta);
         const sinT = Math.sin(theta);
-        // 斜俯视下沿轴向 (s) 略有透视前后错落，径向主要展布在 d 方向
+        blades.push({ cosT, sinT });
+    }
+    // 远侧 (sinT < 0) 先画，近侧 (sinT > 0) 后画
+    blades.sort((a, b) => a.sinT - b.sinT);
+
+    const drawBlade = (b) => {
+        const { cosT, sinT } = b;
         const tipS = propS - 4.2 + cosT * 5.2;
         const tipD = propD + sinT * bladeR;
         const leadMidS = propS + cosT * 3.8 + 1.8;
@@ -893,9 +964,10 @@ function drawOhioSSGNStatic(ctx) {
         const trailMidS = propS - 3.6 + cosT * 2.4;
         const trailMidD = propD + sinT * (bladeR * 0.72) - cosT * 3.2;
 
-        // 暗哑镍铝青铜受光差异（上方/受光桨叶略亮，下方略暗）
-        const shade = sinT < 0 ? '#786649' : '#584a34';
-        const edgeHi = sinT < 0 ? '#9c8866' : '#6d5c41';
+        // 随转动角度动态变化的受光面（上方/前缘受光略亮）
+        const lit = sinT < 0 || cosT > 0.25;
+        const shade = sinT < -0.25 ? '#7c6a4c' : (lit ? '#6a593f' : '#52442f');
+        const edgeHi = sinT < -0.25 ? '#a28d6a' : (lit ? '#857253' : '#65553b');
 
         ctx.beginPath();
         ctx.moveTo(propS + 1.0, propD);
@@ -904,20 +976,24 @@ function drawOhioSSGNStatic(ctx) {
         ctx.closePath();
         ctx.fillStyle = shade;
         ctx.fill();
-        ctx.strokeStyle = '#282015';
+        ctx.strokeStyle = '#241c12';
         ctx.lineWidth = 0.85;
         ctx.stroke();
 
-        // 导边微弱金属棱光
         ctx.strokeStyle = edgeHi;
         ctx.lineWidth = 0.55;
         ctx.beginPath();
         ctx.moveTo(propS + 0.6, propD);
         ctx.quadraticCurveTo(leadMidS, leadMidD, tipS, tipD);
         ctx.stroke();
+    };
+
+    // 先画远半区桨叶 (sinT <= 0)
+    for (let i = 0; i < blades.length; i++) {
+        if (blades[i].sinT <= 0) drawBlade(blades[i]);
     }
 
-    // 锥形桨毂导流帽
+    // 锥形桨毂导流帽（居中遮挡远侧叶根）
     ctx.beginPath();
     ctx.moveTo(propS + 3.2, propD - 3.0);
     ctx.lineTo(propS - 7.5, propD);
@@ -928,7 +1004,16 @@ function drawOhioSSGNStatic(ctx) {
     ctx.strokeStyle = '#251e13';
     ctx.lineWidth = 0.9;
     ctx.stroke();
+
+    // 再画近半区桨叶 (sinT > 0)
+    for (let i = 0; i < blades.length; i++) {
+        if (blades[i].sinT > 0) drawBlade(blades[i]);
+    }
     ctx.restore();
+}
+
+function drawOhioSSGNStatic(ctx) {
+    ctx.save();
 
     // -----------------------------------------------------------------
     // 3B. 主艇体外壳（真实潜艇近黑深灰 + 斜俯视圆柱弧面明暗 + 消声瓦拼缝）
@@ -1018,28 +1103,27 @@ function drawOhioSSGNStatic(ctx) {
         ctx.fillRect(ls, 40.2, 4.6, 1.4);
     }
 
-    // (4) B 端艇艏西南侧：斜向布置的鱼雷发射管口盖（俄亥俄级 4 具 533mm 发射管：右舷/西南侧 2 具上/下错列完整可见）
+    // (4) B 端艇艏西南侧：鱼雷发射管凹槽底框与暗色发射管口（活动外盖放在动态层，低水位段做一次开合测试）
     [
-        { s: 944, d: 84.5 }, // 右舷上发射管口盖
-        { s: 960, d: 90.2 }, // 右舷下发射管口盖（斜向错列）
+        { s: 944, d: 84.5 }, // 右舷上发射管
+        { s: 960, d: 90.2 }, // 右舷下发射管（斜向错列）
     ].forEach(({ s: ts, d: td }) => {
         ctx.save();
         ctx.translate(ts, td);
-        ctx.rotate(-0.18); // 符合俄亥俄级艇艏外倾发射管角度
-        // 口盖凹槽暗框
-        ctx.fillStyle = '#0b0f15';
+        ctx.rotate(-0.18);
+        // 口盖凹槽暗框与深色 533mm 发射管内膛
+        ctx.fillStyle = '#070a0f';
+        ctx.strokeStyle = '#2d3743';
+        ctx.lineWidth = 0.7;
         traceRoundRect(ctx, -7.2, -2.5, 14.4, 5.0, 2.2);
         ctx.fill();
-        // 弧形外翻口盖板
-        ctx.fillStyle = '#252e38';
-        ctx.strokeStyle = '#475563';
-        ctx.lineWidth = 0.75;
-        traceRoundRect(ctx, -6.2, -1.9, 12.4, 3.8, 1.7);
-        ctx.fill();
         ctx.stroke();
-        // 口盖中缝与铰链点
-        ctx.fillStyle = '#0f151d';
-        ctx.fillRect(4.2, -1.5, 1.4, 3.0);
+        // 内部深井内壁弧线（外盖打开时可见）
+        ctx.strokeStyle = 'rgba(120, 140, 160, 0.35)';
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.ellipse(-1.2, 0, 4.2, 1.45, 0, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
     });
 
@@ -1114,55 +1198,11 @@ function drawOhioSSGNStatic(ctx) {
     ctx.stroke();
     ctx.restore();
 
-    // 紧贴艇体下腹的近侧西南支撑鞍座上部斜撑与橡木垫块（表现托住圆弧艇腹）
-    drawNearSideBilgeSaddlesOverLowerHull(ctx);
+    // 注意：近侧西南支撑鞍座上部斜撑已移至独立静态层 nearSaddlesCanvas，以便艇身沉降时鞍座保持坐实不动
 
     // -----------------------------------------------------------------
-    // 3C. A 端垂直艉舵（高出艇艉中线，斜俯视向 -d 展开竖直立面与顶部拖曳声呐发射管）
+    // 3C. A 端垂直艉舵已移至动态层 drawDynamicVerticalRudder，以实现高水段缓慢液压左右扫掠
     // -----------------------------------------------------------------
-    ctx.save();
-    // 垂直艉舵在艇艉上的投影
-    ctx.fillStyle = 'rgba(4, 8, 14, 0.45)';
-    ctx.beginPath();
-    ctx.moveTo(154, 68);
-    ctx.lineTo(122, 68);
-    ctx.lineTo(128, 79);
-    ctx.lineTo(158, 76);
-    ctx.closePath();
-    ctx.fill();
-
-    // 垂直艉舵西南立面（根部在 d=68，舵顶高 z≈22px -> 向 NE 偏移 ~6.2px 到 d=54..68）
-    const rudGrad = ctx.createLinearGradient(0, 52, 0, 69);
-    rudGrad.addColorStop(0, '#303b47');
-    rudGrad.addColorStop(1, '#1a212a');
-    ctx.fillStyle = rudGrad;
-    ctx.strokeStyle = '#0c1015';
-    ctx.lineWidth = 1.0;
-    ctx.beginPath();
-    ctx.moveTo(156, 68);   // 舵根前缘
-    ctx.lineTo(144, 53.5); // 舵顶前缘
-    ctx.lineTo(120, 54.5); // 舵顶后缘
-    ctx.lineTo(122, 68.5); // 舵根后缘
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 活动方向舵铰链分缝线
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(131, 54.2);
-    ctx.lineTo(132, 68.2);
-    ctx.stroke();
-
-    // 垂直舵顶缘拖曳声呐细长整流荚（俄亥俄级标志性舵顶圆管）
-    ctx.fillStyle = '#3a4654';
-    ctx.strokeStyle = '#121820';
-    ctx.lineWidth = 0.85;
-    traceRoundRect(ctx, 118, 52.4, 27, 2.8, 1.4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
 
     // -----------------------------------------------------------------
     // 3D. 导弹舱区：2×10 = 20 具发射筒（全部开启，由艇身中线向两侧外翻开启）
@@ -1280,86 +1320,9 @@ function drawOhioSSGNStatic(ctx) {
             ctx.stroke();
         }
 
-        // 4) 外矩形内圆形双层开启舱盖：由艇身中线向两侧外翻开启（铰链在每排外侧纵边，铰链轴平行于艇身纵轴 s）
-        //    NE 排 -> 铰链在东北外侧纵边 (frameY)，向东北 (-d) 外翻立起于筒口外侧
-        //    SW 排 -> 铰链在西南外侧纵边 (frameY + frameH)，向西南 (+d) 外翻立起于筒口外侧
+        // 4) 外侧纵边上的双重重型铰链座（静态固定在甲板外框边，活动双层舱盖本身移至动态层随周期外翻/闭合）
         const isNE = (rowTag === 'NE');
         const hingeD = isNE ? frameY : (frameY + frameH);
-        const lidW = frameW; // 与甲板矩形外框等宽 19.6px（长边沿纵向 s）
-        const lidH = 8.4;    // 翻开立起后的斜俯视展开深度（立在筒口外侧，不压相邻舱位、不挡筒内导弹）
-        const lidX = frameX;
-        const lidY = isNE ? (hingeD - lidH - 0.5) : (hingeD + 0.5);
-
-        // 舱盖外翻后投在外侧甲板/艇肩上的短影
-        ctx.fillStyle = 'rgba(4, 8, 13, 0.46)';
-        if (isNE) {
-            ctx.fillRect(lidX + 1.0, lidY + 1.2, lidW, lidH + 0.6);
-        } else {
-            ctx.fillRect(lidX + 1.2, lidY + 1.6, lidW, lidH + 1.2);
-        }
-
-        // (a) 立起的矩形外盖（外层矩形整流盖，直角轮廓 + 结构边框 + 外沿受光高光）
-        const outerLidGrad = isNE
-            ? ctx.createLinearGradient(0, lidY, 0, lidY + lidH)
-            : ctx.createLinearGradient(0, lidY + lidH, 0, lidY);
-        outerLidGrad.addColorStop(0.0, '#374452'); // 翻开顶棱受光
-        outerLidGrad.addColorStop(0.5, '#27313c'); // 外盖内板面
-        outerLidGrad.addColorStop(1.0, '#1a222b'); // 靠近铰链纵边阴面
-
-        ctx.fillStyle = outerLidGrad;
-        ctx.strokeStyle = '#0d1218';
-        ctx.lineWidth = 0.95;
-        traceRoundRect(ctx, lidX, lidY, lidW, lidH, 0.9);
-        ctx.fill();
-        ctx.stroke();
-
-        // 矩形外盖内沿加强框
-        ctx.strokeStyle = 'rgba(156, 172, 188, 0.30)';
-        ctx.lineWidth = 0.65;
-        ctx.strokeRect(lidX + 1.0, lidY + 1.0, lidW - 2.0, lidH - 2.0);
-
-        // 矩形外盖外翻远端顶棱高光（强化水平纵向矩形直边轮廓）
-        const topEdgeY = isNE ? (lidY + 0.55) : (lidY + lidH - 0.55);
-        ctx.strokeStyle = 'rgba(212, 224, 236, 0.44)';
-        ctx.lineWidth = 0.85;
-        ctx.beginPath();
-        ctx.moveTo(lidX + 0.9, topEdgeY);
-        ctx.lineTo(lidX + lidW - 0.9, topEdgeY);
-        ctx.stroke();
-
-        // (b) 嵌于矩形外盖内侧同心安装的圆形耐压内盖（与外盖同向外翻，斜俯视呈清晰横椭圆圆盘）
-        const innerCx = lidX + lidW * 0.50;
-        const innerCy = lidY + lidH * (isNE ? 0.52 : 0.48);
-        const innerRx = r * 0.86; // 5.33px，清晰嵌套在 19.6px 矩形外盖内
-        const innerRy = 2.95;     // 斜俯视压扁比例，与外盖 8.4px 深度严格匹配
-
-        ctx.fillStyle = 'rgba(7, 11, 16, 0.52)';
-        ctx.beginPath();
-        ctx.ellipse(innerCx + 0.5, innerCy + (isNE ? 0.6 : -0.5), innerRx, innerRy, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#3c4856';
-        ctx.strokeStyle = '#0e1319';
-        ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        ctx.ellipse(innerCx, innerCy, innerRx, innerRy, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // 圆形内盖黑色橡胶密封圈与中心锁紧盘（明确“内圆外方”双层层次）
-        ctx.strokeStyle = '#141a22';
-        ctx.lineWidth = 1.05;
-        ctx.beginPath();
-        ctx.ellipse(innerCx, innerCy, innerRx * 0.74, innerRy * 0.72, 0, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(186, 198, 212, 0.42)';
-        ctx.lineWidth = 0.65;
-        ctx.beginPath();
-        ctx.ellipse(innerCx, innerCy, innerRx * 0.36, innerRy * 0.36, 0, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // (c) 固定在外侧纵边上的双重重型铰链座（铰链轴严格平行于艇身纵轴 s，连接矩形外框与外翻盖体）
         ctx.fillStyle = '#536270';
         ctx.strokeStyle = '#0f141b';
         ctx.lineWidth = 0.7;
@@ -1381,10 +1344,9 @@ function drawOhioSSGNStatic(ctx) {
     ctx.restore();
 
     // -----------------------------------------------------------------
-    // 3E. 双蛙人载具掩蔽舱 DDS（紧贴围壳后方 s=656..748，并排占最前两发射筒位）
-    //     东北侧 DDS 关闭；西南侧 DDS 后舱门开启，清晰露出 SDV 小型潜水器艇艏与驾驶舱盖
+    // 3E. 双蛙人载具掩蔽舱 DDS 静态主体（东北侧保持关闭并含灯座；西南侧圆筒与灯座静态烘焙，后门与 SDV 移至动态层）
     // -----------------------------------------------------------------
-    const drawSingleDDS = (dCenter, isOpenWithSDV) => {
+    const drawSingleDDSStatic = (dCenter, isSW) => {
         const sAft = 658;
         const sFore = 746;
         const len = sFore - sAft; // 88px
@@ -1404,12 +1366,11 @@ function drawOhioSSGNStatic(ctx) {
             ctx.lineWidth = 0.85;
             ctx.fillRect(ms - 5.5, dCenter - rad - 1.2, 11, rad * 2 + 3.8);
             ctx.strokeRect(ms - 5.5, dCenter - rad - 1.2, 11, rad * 2 + 3.8);
-            // 底座螺栓角钢高光
             ctx.fillStyle = '#536270';
             ctx.fillRect(ms - 4.2, dCenter + rad + 0.6, 8.4, 1.3);
         });
 
-        // (3) DDS 长圆筒主体（圆柱体立体明暗，东北缘受光、西南侧柱面立体过渡）
+        // (3) DDS 长圆筒主体
         const ddsTopD = dCenter + lift;
         const cylGrad = ctx.createLinearGradient(0, ddsTopD - rad, 0, ddsTopD + rad);
         cylGrad.addColorStop(0.00, '#36414d');
@@ -1421,14 +1382,13 @@ function drawOhioSSGNStatic(ctx) {
         ctx.strokeStyle = '#0b0f14';
         ctx.lineWidth = 1.05;
         ctx.beginPath();
-        // 前端（靠围壳侧 sFore）封闭半球封头
         ctx.arc(sFore - rad, ddsTopD, rad, -Math.PI * 0.5, Math.PI * 0.5, false);
-        if (isOpenWithSDV) {
-            // 后端平齐开口筒口
-            ctx.lineTo(sAft, ddsTopD + rad);
-            ctx.lineTo(sAft, ddsTopD - rad);
+        if (isSW) {
+            // 西南侧 DDS 静态筒体止于后门接缝（sAft + rad），闭合半球封头与开启内腔均由动态层独家绘制
+            ctx.lineTo(sAft + rad, ddsTopD + rad);
+            ctx.lineTo(sAft + rad, ddsTopD - rad);
         } else {
-            // 后端封闭半球舱门
+            // 东北侧 DDS 始终封闭半球舱门
             ctx.arc(sAft + rad, ddsTopD, rad, Math.PI * 0.5, Math.PI * 1.5, false);
         }
         ctx.closePath();
@@ -1439,7 +1399,7 @@ function drawOhioSSGNStatic(ctx) {
         ctx.strokeStyle = 'rgba(186, 198, 210, 0.22)';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.moveTo(sAft + (isOpenWithSDV ? 2 : rad), ddsTopD - rad * 0.45);
+        ctx.moveTo(sAft + rad, ddsTopD - rad * 0.45);
         ctx.lineTo(sFore - rad, ddsTopD - rad * 0.45);
         ctx.stroke();
 
@@ -1459,136 +1419,36 @@ function drawOhioSSGNStatic(ctx) {
             ctx.stroke();
         });
 
-        // (5) 后部舱门、重型舱门铰链与 SDV 露头细节
-        if (!isOpenWithSDV) {
-            // 关闭状态：后舱门环向接缝、锁定卡扣与重型侧铰链
+        // (5) 东北侧关闭门接缝与锁扣（西南侧活动后门与开启舱口完全移至动态层，静态层不留黑色底口）
+        if (!isSW) {
             ctx.strokeStyle = '#0a0e13';
             ctx.lineWidth = 1.1;
             ctx.beginPath();
             ctx.moveTo(sAft + rad, ddsTopD - rad + 0.5);
             ctx.lineTo(sAft + rad, ddsTopD + rad - 0.5);
             ctx.stroke();
-            // 侧边重型门铰链臂
             ctx.fillStyle = '#475563';
             ctx.strokeStyle = '#11161c';
             ctx.lineWidth = 0.7;
             ctx.fillRect(sAft + 2, ddsTopD - rad - 1.2, 8.5, 2.6);
             ctx.strokeRect(sAft + 2, ddsTopD - rad - 1.2, 8.5, 2.6);
-        } else {
-            // 开启状态（西南侧 DDS）：深色圆筒舱内腔 + 向西南侧大开的后舱门 + 露出 SDV 艇艏与驾驶舱盖！
-            // 深黑舱口内腔
-            ctx.fillStyle = '#06090d';
-            ctx.strokeStyle = '#536270';
-            ctx.lineWidth = 1.1;
-            ctx.beginPath();
-            ctx.ellipse(sAft, ddsTopD, 2.8, rad, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-
-            // 舱内伸出的 SDV 释放滑轨（延伸出舱口约 14px）
-            ctx.strokeStyle = '#475563';
-            ctx.lineWidth = 1.1;
-            ctx.beginPath();
-            ctx.moveTo(sAft, ddsTopD - 3.2); ctx.lineTo(sAft - 16, ddsTopD - 2.6);
-            ctx.moveTo(sAft, ddsTopD + 3.2); ctx.lineTo(sAft - 16, ddsTopD + 3.8);
-            ctx.stroke();
-
-            // 露出舱口的 SDV（SEAL Delivery Vehicle 蛙人载具）艇艏一截：s=636..661
-            // 1) SDV 圆头深橄榄炭灰艇身
-            const sdvGrad = ctx.createLinearGradient(0, ddsTopD - 5.2, 0, ddsTopD + 5.2);
-            sdvGrad.addColorStop(0.0, '#4a5752');
-            sdvGrad.addColorStop(0.45, '#333e3a');
-            sdvGrad.addColorStop(1.0, '#1a211f');
-            ctx.fillStyle = sdvGrad;
-            ctx.strokeStyle = '#0b0f13';
-            ctx.lineWidth = 0.9;
-            ctx.beginPath();
-            ctx.moveTo(sAft + 1.5, ddsTopD - 4.8);
-            ctx.lineTo(sAft - 13.5, ddsTopD - 4.4);
-            ctx.quadraticCurveTo(sAft - 21.5, ddsTopD, sAft - 13.5, ddsTopD + 4.4);
-            ctx.lineTo(sAft + 1.5, ddsTopD + 4.8);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-
-            // 2) SDV 前部小型水平潜舵（微探出两侧）
-            ctx.fillStyle = '#3d4945';
-            ctx.fillRect(sAft - 12.5, ddsTopD - 6.8, 3.2, 2.4);
-            ctx.fillRect(sAft - 12.5, ddsTopD + 4.4, 3.2, 2.4);
-
-            // 3) SDV 醒目的深青灰透明驾驶舱盖（带窗框分隔筋与柔和玻璃反光，一眼识别潜水器）
-            const canopyGrad = ctx.createLinearGradient(sAft - 15, ddsTopD - 3, sAft - 4, ddsTopD + 3);
-            canopyGrad.addColorStop(0.0, '#628594');
-            canopyGrad.addColorStop(0.45, '#2b4754');
-            canopyGrad.addColorStop(1.0, '#13242c');
-            ctx.fillStyle = canopyGrad;
-            ctx.strokeStyle = '#8aa8b6';
-            ctx.lineWidth = 0.7;
-            traceRoundRect(ctx, sAft - 14.2, ddsTopD - 3.0, 10.2, 6.0, 2.8);
-            ctx.fill();
-            ctx.stroke();
-            // 驾驶舱盖横框筋与玻璃高光
-            ctx.strokeStyle = '#1e2c33';
-            ctx.lineWidth = 0.8;
-            ctx.beginPath();
-            ctx.moveTo(sAft - 9.0, ddsTopD - 2.9);
-            ctx.lineTo(sAft - 9.0, ddsTopD + 2.9);
-            ctx.stroke();
-            ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
-            ctx.lineWidth = 0.7;
-            ctx.beginPath();
-            ctx.moveTo(sAft - 12.6, ddsTopD - 1.6);
-            ctx.lineTo(sAft - 6.0, ddsTopD - 1.6);
-            ctx.stroke();
-
-            // 4) 向西南侧翻开的厚重半球后舱门 + 粗壮铰链臂
-            ctx.fillStyle = '#475563';
-            ctx.strokeStyle = '#11161c';
-            ctx.lineWidth = 0.8;
-            // 铰链双臂连接舱口西南缘与敞开舱门
-            ctx.beginPath();
-            ctx.moveTo(sAft + 1.5, ddsTopD + rad - 1.0);
-            ctx.lineTo(sAft - 5.2, ddsTopD + rad + 5.8);
-            ctx.lineTo(sAft - 2.4, ddsTopD + rad + 6.8);
-            ctx.lineTo(sAft + 3.6, ddsTopD + rad - 0.2);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-
-            // 敞开的圆形舱门壳体（斜立在舱口西南外侧，露出内圈密封法兰）
-            ctx.save();
-            ctx.translate(sAft - 4.8, ddsTopD + rad + 6.2);
-            ctx.rotate(0.65);
-            ctx.fillStyle = '#2b3540';
-            ctx.strokeStyle = '#0e1319';
-            ctx.lineWidth = 0.9;
-            ctx.beginPath();
-            ctx.ellipse(0, 0, 5.2, 2.6, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
-            ctx.lineWidth = 0.65;
-            ctx.beginPath();
-            ctx.ellipse(0, 0, 3.6, 1.6, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-
-            // 状态灯静态灯座（位于开放式 DDS 后缘顶部，动态灯光在动态层叠加）
-            ctx.fillStyle = '#1e293b';
-            ctx.strokeStyle = '#64748b';
-            ctx.lineWidth = 0.6;
-            ctx.beginPath();
-            ctx.arc(sAft + 3.5, ddsTopD - rad + 2.2, 1.8, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
         }
+
+        // 状态灯静态灯座（东北侧保持 sAft+3.5；西南侧固定在接缝后方筒体缘 sAft+rad+1.4，开门时不悬空）
+        const lampS = isSW ? (sAft + rad + 1.4) : (sAft + 3.5);
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.arc(lampS, ddsTopD - rad + 2.2, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
 
         ctx.restore();
     };
 
-    // 先画远侧关闭的东北 DDS，再画近侧开启露 SDV 的西南 DDS
-    drawSingleDDS(50.5, false);
-    drawSingleDDS(70.5, true);
+    drawSingleDDSStatic(50.5, false);
+    drawSingleDDSStatic(70.5, true);
 
     // -----------------------------------------------------------------
     // 3F. 围壳（Conning Tower / Sail，靠 B 端前部 s=755..855，全艇最高结构件）
@@ -1611,24 +1471,7 @@ function drawOhioSSGNStatic(ctx) {
     ctx.closePath();
     ctx.fill();
 
-    // (2) 远侧（东北侧）围壳舵（水平舵面自围壳远侧伸出，位于围壳前中部 s=802..826）
-    ctx.fillStyle = '#1d252e';
-    ctx.strokeStyle = '#0c1015';
-    ctx.lineWidth = 1.0;
-    ctx.beginPath();
-    ctx.moveTo(826, sailTopD + 5.5);
-    ctx.lineTo(818, sailTopD - 10.5);
-    ctx.lineTo(803, sailTopD - 10.0);
-    ctx.lineTo(800, sailTopD + 5.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-    ctx.lineWidth = 0.7;
-    ctx.beginPath();
-    ctx.moveTo(822, sailTopD - 9.8);
-    ctx.lineTo(804, sailTopD - 9.4);
-    ctx.stroke();
+    // (2) 远侧（东北侧）围壳舵已移至动态层，与近侧围壳舵同步受高水位液压俯仰测试驱动
 
     // (3) 围壳西南侧完整立面（流线型微后倾轮廓，真实竖直明暗过渡撑起高度感）
     const sailWallGrad = ctx.createLinearGradient(0, sailTopD, 0, sailBaseD + 5);
@@ -1714,53 +1557,25 @@ function drawOhioSSGNStatic(ctx) {
     ctx.arc(845.5, sailTopD + 0.3, 2.2, -Math.PI * 0.5, Math.PI * 0.5);
     ctx.stroke();
 
-    // (5) 近侧（西南侧）围壳舵（位于围壳立面中部，受光清晰并向下方投影）
-    ctx.fillStyle = 'rgba(4, 8, 13, 0.42)';
+    // (5) 近侧（西南侧）围壳舵已移至动态层，与远侧舵同步俯仰；此处仅保留围壳顶部作业警示灯静态灯座
+    ctx.fillStyle = '#1e262f';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 0.65;
     ctx.beginPath();
-    ctx.moveTo(828, sailBaseD + 1.5);
-    ctx.lineTo(820, sailBaseD + 17.5);
-    ctx.lineTo(806, sailBaseD + 17.0);
-    ctx.lineTo(802, sailBaseD + 1.5);
-    ctx.closePath();
-    ctx.fill();
-
-    const nearFairGrad = ctx.createLinearGradient(0, sailTopD + 8, 0, sailBaseD + 15);
-    nearFairGrad.addColorStop(0.0, '#364350');
-    nearFairGrad.addColorStop(0.5, '#27313c');
-    nearFairGrad.addColorStop(1.0, '#192028');
-    ctx.fillStyle = nearFairGrad;
-    ctx.strokeStyle = '#0c1015';
-    ctx.lineWidth = 1.05;
-    ctx.beginPath();
-    ctx.moveTo(826, sailTopD + 9.2);
-    ctx.lineTo(818, sailTopD + 25.0);
-    ctx.lineTo(803, sailTopD + 24.4);
-    ctx.lineTo(800, sailTopD + 9.2);
-    ctx.closePath();
+    ctx.arc(SAIL_WARN_LAMP_SD.s, SAIL_WARN_LAMP_SD.d, 1.75, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // 近侧围壳舵前缘导流高光与根部转轴护罩
-    ctx.strokeStyle = 'rgba(186, 198, 210, 0.34)';
-    ctx.lineWidth = 0.85;
-    ctx.beginPath();
-    ctx.moveTo(825.2, sailTopD + 9.8);
-    ctx.lineTo(817.6, sailTopD + 24.4);
-    ctx.stroke();
-    ctx.fillStyle = '#1b232b';
-    ctx.fillRect(801, sailTopD + 8.0, 24, 2.2);
 
-    // (6) 围壳顶部桅杆组（高低错落、粗细各异，沿斜俯视高程向 -d 竖起：光电/潜望镜、雷达、通信、通气管）
-    const masts = [
+    // (6) 围壳顶部固定桅杆组（通气管、最高通信桅杆、雷达保持静止；主光电/潜望镜桅杆 s=817 移至动态层随水位升降扫描）
+    const staticMasts = [
         // 通气管/进气桅杆（较矮较粗，靠后）
         { s: 769, h: 6.5,  w: 2.8, head: 'snorkel' },
-        // 通信/电子支援细长鞭状桅杆（最高最细）
+        // 通信/电子支援细长鞭状桅杆（最高最细，顶端含航行灯基座）
         { s: 785, h: 14.5, w: 1.4, head: 'comms' },
         // 导航雷达桅杆（中等高度，带横置平板雷达天线头）
         { s: 801, h: 10.5, w: 2.2, head: 'radar' },
-        // 主光电/进攻潜望镜桅杆（次高，带圆柱光学传感头，位于最前侧）
-        { s: 817, h: 12.2, w: 2.0, head: 'photonics' },
     ];
-    masts.forEach((m) => {
+    staticMasts.forEach((m) => {
         const baseD = sailTopD + 0.2;
         const topD = baseD - m.h;
         // 桅杆根部升降水密座
@@ -1784,24 +1599,13 @@ function drawOhioSSGNStatic(ctx) {
         ctx.fillStyle = 'rgba(203, 213, 225, 0.35)';
         ctx.fillRect(m.s - m.w * 0.5 + 0.3, topD, Math.max(0.5, m.w * 0.35), m.h);
 
-        // 顶部真实传感头特征
         if (m.head === 'radar') {
             ctx.fillStyle = '#475563';
             ctx.strokeStyle = '#0f141a';
             ctx.lineWidth = 0.7;
             ctx.fillRect(m.s - 4.5, topD - 1.5, 9.0, 2.2);
             ctx.strokeRect(m.s - 4.5, topD - 1.5, 9.0, 2.2);
-        } else if (m.head === 'photonics') {
-            ctx.fillStyle = '#4b5968';
-            ctx.strokeStyle = '#0f141a';
-            ctx.lineWidth = 0.7;
-            traceRoundRect(ctx, m.s - 2.0, topD - 2.6, 4.0, 3.2, 1.0);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#67a6c2';
-            ctx.fillRect(m.s + 0.4, topD - 1.7, 1.4, 1.3);
         } else if (m.head === 'comms') {
-            // 顶部十字偶极与航行灯基座
             ctx.strokeStyle = '#94a3b8';
             ctx.lineWidth = 0.8;
             ctx.beginPath();
@@ -1822,15 +1626,754 @@ function drawOhioSSGNStatic(ctx) {
         }
     });
 
+    // 光电/潜望镜桅杆静态升降水密座（s=817，柱身与扫描头在动态层按水位升降）
+    ctx.fillStyle = '#181f27';
+    ctx.beginPath();
+    ctx.ellipse(817, sailTopD + 0.2, 2.3, 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.restore(); // end sail
     ctx.restore(); // end submarine
 }
 
+// -------------------------------------------------------------------------
+// 动态部件 B（位于潜艇本体静态层之上，跟随 hullSinkD 轻微沉降）：
+// 1. 2×10 导弹舱盖（外矩形+内圆形同向外翻、错序依次开合）
+// 2. 西南侧 DDS 活动后舱门与 SDV 探出滑轨
+// 3. 艇艏鱼雷发射管活动外盖（低水位段错时单次开合测试）
+// 4. 垂直艉舵左右扫掠 + 围壳舵俯仰 + 光电桅杆升降扫描
+// 5. 压载水舱通气孔/流水孔气泡串与细水流（仅在水位变化段随速率冒出）
+// -------------------------------------------------------------------------
+function drawDynamicSubmarineOverHull(ctx, time, opsState) {
+    const {
+        phase,
+        level,
+        ventRate,
+        rudderYaw,
+        fairPitch,
+        missileOpenNE,
+        missileOpenSW,
+        ddsDoorOpen,
+        sdvExtend,
+        torpedoOpen,
+        mastExt,
+        mastScanAngle,
+    } = opsState;
+
+    // 1) 艇艏西南侧 2 具鱼雷发射管活动外盖（s=944, 960：沿艇身纵轴向 A 艇艉方向滑开，关盖反向滑回原位）
+    [
+        { s: 944, d: 84.5, open: torpedoOpen[0] },
+        { s: 960, d: 90.2, open: torpedoOpen[1] },
+    ].forEach(({ s: ts, d: td, open }) => {
+        ctx.save();
+        ctx.translate(ts, td);
+        ctx.rotate(-0.18);
+        // 沿艇身纵轴向后（A 艇艉 -s 方向）平移滑开 12px，完全露出 533mm 管口且不遮挡相邻管口与艇艏结构
+        ctx.translate(-open * 12.0, 0);
+        ctx.fillStyle = open > 0.2 ? '#2e3844' : '#252e38';
+        ctx.strokeStyle = '#475563';
+        ctx.lineWidth = 0.75;
+        traceRoundRect(ctx, -6.2, -1.9, 12.4, 3.8, 1.7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0f151d';
+        ctx.fillRect(4.2, -1.5, 1.4, 3.0);
+        ctx.restore();
+    });
+
+    // 2) 2×10 导弹舱双层活动舱盖（先远侧 NE 排，再近侧 SW 排，外矩形内圆形同步由中线向两侧外翻）
+    const drawMissileHatch = (sCenter, dCenter, rowTag, openFrac) => {
+        const r = MISSILE_TUBE_R; // 6.2px
+        const frameW = 19.6;
+        const frameH = 15.4;
+        const frameX = sCenter - frameW * 0.5;
+        const frameY = dCenter - frameH * 0.5;
+        const isNE = (rowTag === 'NE');
+        const hingeD = isNE ? frameY : (frameY + frameH);
+        const u = clamp01(openFrac);
+
+        if (u < 0.48) {
+            // 闭合或刚抬起阶段（0° -> 90°）：盖面位于发射筒正上方，向外侧纵边铰链折起
+            const tA = u / 0.48;
+            const cosA = Math.cos(tA * Math.PI * 0.5);
+            const sinA = Math.sin(tA * Math.PI * 0.5);
+
+            const lidX = frameX;
+            let lidY;
+            let lidH;
+            if (isNE) {
+                lidY = hingeD - sinA * 2.0;
+                const bot = hingeD + cosA * frameH - sinA * 2.0;
+                lidH = Math.max(2.0, bot - lidY);
+            } else {
+                const top = hingeD - cosA * frameH - sinA * 2.2;
+                const bot = hingeD - sinA * 0.4;
+                lidY = top;
+                lidH = Math.max(2.0, bot - top);
+            }
+
+            // 抬起时在筒口上的轻微投影
+            if (u > 0.02) {
+                ctx.fillStyle = `rgba(4, 8, 13, ${0.38 * sinA})`;
+                ctx.fillRect(frameX + 1.0, frameY + 1.0, frameW - 2.0, frameH - 2.0);
+            }
+
+            // 矩形外盖顶面
+            const closedGrad = ctx.createLinearGradient(0, lidY, 0, lidY + lidH);
+            closedGrad.addColorStop(0.0, '#2c3642');
+            closedGrad.addColorStop(0.5, '#222b35');
+            closedGrad.addColorStop(1.0, '#181f27');
+            ctx.fillStyle = closedGrad;
+            ctx.strokeStyle = '#0c1016';
+            ctx.lineWidth = 0.95;
+            traceRoundRect(ctx, lidX + 0.3, lidY + 0.3, frameW - 0.6, lidH - 0.6, 0.9);
+            ctx.fill();
+            ctx.stroke();
+
+            // 矩形内缘加强筋与受光边
+            ctx.strokeStyle = 'rgba(156, 172, 188, 0.25)';
+            ctx.lineWidth = 0.65;
+            ctx.strokeRect(lidX + 1.3, lidY + 1.3, frameW - 2.6, Math.max(0.8, lidH - 2.6));
+
+            // 嵌在矩形盖中央的圆形耐压内盖顶面（随折起角压扁为椭圆）
+            const innerCx = lidX + frameW * 0.5;
+            const innerCy = lidY + lidH * 0.5;
+            const innerRx = r * 0.88;
+            const innerRy = Math.max(0.65, cosA * r * 0.86);
+
+            ctx.fillStyle = '#303b47';
+            ctx.strokeStyle = '#0e1319';
+            ctx.lineWidth = 0.75;
+            ctx.beginPath();
+            ctx.ellipse(innerCx, innerCy, innerRx, innerRy, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            if (innerRy > 1.3) {
+                ctx.strokeStyle = 'rgba(186, 198, 212, 0.32)';
+                ctx.lineWidth = 0.65;
+                ctx.beginPath();
+                ctx.ellipse(innerCx, innerCy, innerRx * 0.62, innerRy * 0.62, 0, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.fillStyle = '#475563';
+                ctx.beginPath();
+                ctx.ellipse(innerCx, innerCy, innerRx * 0.24, innerRy * 0.24, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        } else {
+            // 翻过 90° 后向外展开阶段：严格向两侧外翻落位（NE 向 -d，SW 向 +d）
+            const tB = (u - 0.48) / 0.52;
+            const sinB = Math.sin(tB * Math.PI * 0.5);
+            const lidW = frameW;
+            const lidH = 2.0 + sinB * (8.4 - 2.0);
+            const lidX = frameX;
+            const lidY = isNE ? (hingeD - lidH - 0.5 * sinB) : (hingeD + 0.5 * sinB);
+
+            // 外侧甲板短影
+            ctx.fillStyle = `rgba(4, 8, 13, ${0.46 * (0.4 + 0.6 * sinB)})`;
+            if (isNE) {
+                ctx.fillRect(lidX + 1.0, lidY + 1.2, lidW, lidH + 0.6);
+            } else {
+                ctx.fillRect(lidX + 1.2, lidY + 1.6, lidW, lidH + 1.2);
+            }
+
+            // (a) 立起的矩形外盖
+            const outerLidGrad = isNE
+                ? ctx.createLinearGradient(0, lidY, 0, lidY + lidH)
+                : ctx.createLinearGradient(0, lidY + lidH, 0, lidY);
+            outerLidGrad.addColorStop(0.0, '#374452');
+            outerLidGrad.addColorStop(0.5, '#27313c');
+            outerLidGrad.addColorStop(1.0, '#1a222b');
+            ctx.fillStyle = outerLidGrad;
+            ctx.strokeStyle = '#0d1218';
+            ctx.lineWidth = 0.95;
+            traceRoundRect(ctx, lidX, lidY, lidW, lidH, 0.9);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(156, 172, 188, 0.30)';
+            ctx.lineWidth = 0.65;
+            ctx.strokeRect(lidX + 1.0, lidY + 1.0, lidW - 2.0, Math.max(0.8, lidH - 2.0));
+
+            const topEdgeY = isNE ? (lidY + 0.55) : (lidY + lidH - 0.55);
+            ctx.strokeStyle = 'rgba(212, 224, 236, 0.44)';
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            ctx.moveTo(lidX + 0.9, topEdgeY);
+            ctx.lineTo(lidX + lidW - 0.9, topEdgeY);
+            ctx.stroke();
+
+            // (b) 同心圆形耐压内盖
+            const innerCx = lidX + lidW * 0.50;
+            const innerCy = lidY + lidH * (isNE ? 0.52 : 0.48);
+            const innerRx = r * 0.86;
+            const innerRy = 0.70 + sinB * (2.95 - 0.70);
+
+            ctx.fillStyle = 'rgba(7, 11, 16, 0.52)';
+            ctx.beginPath();
+            ctx.ellipse(innerCx + 0.5, innerCy + (isNE ? 0.6 : -0.5), innerRx, innerRy, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#3c4856';
+            ctx.strokeStyle = '#0e1319';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.ellipse(innerCx, innerCy, innerRx, innerRy, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.strokeStyle = '#141a22';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath();
+            ctx.ellipse(innerCx, innerCy, innerRx * 0.74, innerRy * 0.72, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(186, 198, 212, 0.42)';
+            ctx.lineWidth = 0.65;
+            ctx.beginPath();
+            ctx.ellipse(innerCx, innerCy, innerRx * 0.36, innerRy * 0.36, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+    };
+
+    for (let ci = 0; ci < MISSILE_TUBE_COLS; ci++) {
+        const ts = MISSILE_TUBE_START_S + (ci + 0.5) * MISSILE_TUBE_PITCH;
+        drawMissileHatch(ts, MISSILE_ROW_NE_D, 'NE', missileOpenNE[ci]);
+    }
+    for (let ci = 0; ci < MISSILE_TUBE_COLS; ci++) {
+        const ts = MISSILE_TUBE_START_S + (ci + 0.5) * MISSILE_TUBE_PITCH;
+        drawMissileHatch(ts, MISSILE_ROW_SW_D, 'SW', missileOpenSW[ci]);
+    }
+
+    // 3) 西南侧 DDS 后舱门开合 + SDV 滑轨与潜航器探出（关闭时完整半球齐平封闭，仅开启时绘制深黑内腔与 SDV）
+    {
+        const sAft = 658;
+        const dCenter = 70.5;
+        const rad = 7.4;
+        const sOpen = sAft + rad;
+        const ddsTopD = dCenter - 4.2;
+
+        if (ddsDoorOpen > 0.04) {
+            // (a) 仅在开门期间绘制深黑舱口内腔与法兰圈
+            ctx.fillStyle = '#06090d';
+            ctx.strokeStyle = '#536270';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.ellipse(sOpen, ddsTopD, 2.8, rad, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // (b) 释放滑轨随门开/SDV 探出伸展（向 A 艇艉延伸至原最远位置）
+            const railLen = 13.4 + sdvExtend * 15.5;
+            ctx.strokeStyle = '#475563';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(sOpen, ddsTopD - 3.2); ctx.lineTo(sOpen - railLen, ddsTopD - 2.6);
+            ctx.moveTo(sOpen, ddsTopD + 3.2); ctx.lineTo(sOpen - railLen, ddsTopD + 3.8);
+            ctx.stroke();
+
+            // (c) SDV 艇艏（按 sdvExtend 从舱内向 -s 探出，探出幅度保持不变）
+            if (sdvExtend > 0.03) {
+                const shiftS = (1 - sdvExtend) * 18.0 - sdvExtend * 12.6;
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(sOpen - 40, ddsTopD - rad - 2, 40.5, rad * 2 + 4);
+                ctx.clip();
+                ctx.translate(shiftS, 0);
+
+                const sdvGrad = ctx.createLinearGradient(0, ddsTopD - 5.2, 0, ddsTopD + 5.2);
+                sdvGrad.addColorStop(0.0, '#4a5752');
+                sdvGrad.addColorStop(0.45, '#333e3a');
+                sdvGrad.addColorStop(1.0, '#1a211f');
+                ctx.fillStyle = sdvGrad;
+                ctx.strokeStyle = '#0b0f13';
+                ctx.lineWidth = 0.9;
+                ctx.beginPath();
+                ctx.moveTo(sOpen + 2.5, ddsTopD - 4.8);
+                ctx.lineTo(sOpen - 13.5, ddsTopD - 4.4);
+                ctx.quadraticCurveTo(sOpen - 21.5, ddsTopD, sOpen - 13.5, ddsTopD + 4.4);
+                ctx.lineTo(sOpen + 2.5, ddsTopD + 4.8);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // 前部小型水平潜舵
+                ctx.fillStyle = '#3d4945';
+                ctx.fillRect(sOpen - 12.5, ddsTopD - 6.8, 3.2, 2.4);
+                ctx.fillRect(sOpen - 12.5, ddsTopD + 4.4, 3.2, 2.4);
+
+                // 深青灰透明驾驶舱盖
+                const canopyGrad = ctx.createLinearGradient(sOpen - 15, ddsTopD - 3, sOpen - 4, ddsTopD + 3);
+                canopyGrad.addColorStop(0.0, '#628594');
+                canopyGrad.addColorStop(0.45, '#2b4754');
+                canopyGrad.addColorStop(1.0, '#13242c');
+                ctx.fillStyle = canopyGrad;
+                ctx.strokeStyle = '#8aa8b6';
+                ctx.lineWidth = 0.7;
+                traceRoundRect(ctx, sOpen - 14.2, ddsTopD - 3.0, 10.2, 6.0, 2.8);
+                ctx.fill();
+                ctx.stroke();
+                ctx.strokeStyle = '#1e2c33';
+                ctx.lineWidth = 0.8;
+                ctx.beginPath();
+                ctx.moveTo(sOpen - 9.0, ddsTopD - 2.9);
+                ctx.lineTo(sOpen - 9.0, ddsTopD + 2.9);
+                ctx.stroke();
+                ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
+                ctx.lineWidth = 0.7;
+                ctx.beginPath();
+                ctx.moveTo(sOpen - 12.6, ddsTopD - 1.6);
+                ctx.lineTo(sOpen - 6.0, ddsTopD - 1.6);
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            // (d) 向西南侧摆开的重型半球后舱门 + 铰链双臂
+            const doorU = smoothstep(0, 1, ddsDoorOpen);
+            const doorS = sOpen - 3.6 - 4.8 * doorU;
+            const doorD = ddsTopD + (rad + 6.2) * doorU;
+            const doorRot = 0.65 * doorU - (1 - doorU) * 1.45;
+            const armTipS = sOpen + 1.5 - 8.5 * doorU;
+            const armTipD = ddsTopD + rad - 1.0 + 6.8 * doorU;
+
+            ctx.fillStyle = '#475563';
+            ctx.strokeStyle = '#11161c';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(sOpen + 1.5, ddsTopD + rad - 1.0);
+            ctx.lineTo(armTipS, armTipD);
+            ctx.lineTo(armTipS + 2.6, armTipD + 0.9);
+            ctx.lineTo(sOpen + 3.6, ddsTopD + rad - 0.2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.save();
+            ctx.translate(doorS, doorD);
+            ctx.rotate(doorRot);
+            ctx.fillStyle = '#2b3540';
+            ctx.strokeStyle = '#0e1319';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 5.2, 2.6 + (1 - doorU) * 1.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+            ctx.lineWidth = 0.65;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 3.6, 1.6 + (1 - doorU) * 1.0, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        } else {
+            // 完全关闭锁定状态：完整闭合半球舱门封头（与筒体齐平连续，无任何黑色圆形底口）+ 环向接缝 + 门锁铰链
+            const cylGrad = ctx.createLinearGradient(0, ddsTopD - rad, 0, ddsTopD + rad);
+            cylGrad.addColorStop(0.00, '#36414d');
+            cylGrad.addColorStop(0.28, '#28323c');
+            cylGrad.addColorStop(0.62, '#1f2730');
+            cylGrad.addColorStop(1.00, '#12171e');
+            ctx.fillStyle = cylGrad;
+            ctx.strokeStyle = '#0b0f14';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath();
+            ctx.arc(sOpen, ddsTopD, rad, Math.PI * 0.5, Math.PI * 1.5, false);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 半球顶部柔和金属高光延续
+            ctx.strokeStyle = 'rgba(186, 198, 210, 0.22)';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(sOpen - rad * 0.55, ddsTopD - rad * 0.45);
+            ctx.lineTo(sOpen, ddsTopD - rad * 0.45);
+            ctx.stroke();
+
+            // 环向接缝线
+            ctx.strokeStyle = '#0a0e13';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(sOpen, ddsTopD - rad + 0.5);
+            ctx.lineTo(sOpen, ddsTopD + rad - 0.5);
+            ctx.stroke();
+
+            // 门侧铰链锁扣
+            ctx.fillStyle = '#475563';
+            ctx.strokeStyle = '#11161c';
+            ctx.lineWidth = 0.7;
+            ctx.fillRect(sAft + 2, ddsTopD + rad - 1.4, 8.5, 2.6);
+            ctx.strokeRect(sAft + 2, ddsTopD + rad - 1.4, 8.5, 2.6);
+        }
+    }
+
+    // 4) A 端垂直艉舵（固定前段安定面 s=132.5..156 纹丝不动 + 明确铰链缝 + 仅后段 s=120..131 绕铰链左右偏转）
+    {
+        const yawRad = rudderYaw * 0.38;
+        const cosY = Math.cos(yawRad);
+        const yShift = rudderYaw * 3.9;
+        const yawShade = rudderYaw * 0.12;
+        const teTopS = 131.0 - 11.0 * cosY;
+        const teBotS = 132.0 - 10.0 * cosY;
+
+        ctx.save();
+        // (4a) 固定前段在艇艉上的投影（不动）+ 后段可动舵面投影（仅后缘随偏转移动）
+        ctx.fillStyle = 'rgba(4, 8, 14, 0.45)';
+        ctx.beginPath();
+        ctx.moveTo(154, 68);
+        ctx.lineTo(132.5, 68);
+        ctx.lineTo(teBotS, 68 + yShift * 0.78);
+        ctx.lineTo(128, 78.5 + yShift * 0.45);
+        ctx.lineTo(158, 76);
+        ctx.closePath();
+        ctx.fill();
+
+        // (4b) 固定前段垂直安定面（纹丝不动）
+        const finGrad = ctx.createLinearGradient(0, 53, 0, 69);
+        finGrad.addColorStop(0, '#2e3945');
+        finGrad.addColorStop(1, '#1a212a');
+        ctx.fillStyle = finGrad;
+        ctx.strokeStyle = '#0c1015';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(156, 68);
+        ctx.lineTo(144, 53.5);
+        ctx.lineTo(132.5, 54.1);
+        ctx.lineTo(133.5, 68.0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // (4c) 明确铰链缝与两道金属铰链销（前段后缘 132.5..133.5 与后段前缘 131.0..132.0 之间）
+        ctx.strokeStyle = '#070a0f';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(131.8, 54.1);
+        ctx.lineTo(132.8, 68.1);
+        ctx.stroke();
+        ctx.fillStyle = '#5a6a78';
+        ctx.fillRect(131.0, 57.2, 2.2, 1.5);
+        ctx.fillRect(131.6, 63.8, 2.2, 1.5);
+
+        // (4d) 后部可动方向舵面（前缘锁定在铰链线上，仅后缘左右偏转）
+        const flapGrad = ctx.createLinearGradient(0, 53, 0, 69);
+        flapGrad.addColorStop(0, yawShade > 0 ? '#394654' : (yawShade < -0.02 ? '#232c37' : '#303b47'));
+        flapGrad.addColorStop(1, yawShade > 0 ? '#202833' : '#161c24');
+        ctx.fillStyle = flapGrad;
+        ctx.strokeStyle = '#0c1015';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(131.0, 54.1);
+        ctx.lineTo(teTopS, 54.5 + yShift);
+        ctx.lineTo(teBotS, 68.5 + yShift);
+        ctx.lineTo(132.0, 68.1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 铰链前缘高光（随偏转体现缝口开合受光）
+        ctx.strokeStyle = `rgba(186, 198, 212, ${0.28 + Math.max(0, yawShade) * 0.7})`;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(130.6, 54.5);
+        ctx.lineTo(131.6, 67.7);
+        ctx.stroke();
+
+        // (4e) 垂直安定面顶缘拖曳声呐固定整流荚（坐落在固定前段顶部，不随舵面左右晃）
+        ctx.fillStyle = '#3a4654';
+        ctx.strokeStyle = '#121820';
+        ctx.lineWidth = 0.85;
+        traceRoundRect(ctx, 132.5, 52.2, 18.5, 2.8, 1.4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // 5) 围壳双侧全动式围壳舵（整片舵面绕固定转轴 sPivot=815 上下变迎角偏转，左右两片同步同向）
+    {
+        const sailBaseD = 61.0;
+        const sailTopD = 46.5;
+        const sPivot = 815.0; // 围壳舵固定转轴纵向位置（贴着围壳壁不上下移位）
+        const pitchRad = fairPitch * 0.44;
+        const cosA = Math.cos(pitchRad);
+        const sinA = Math.sin(pitchRad);
+        const fShade = fairPitch * 0.14;
+
+        // 全动舵片绕 spanwise 转轴 sPivot 变迎角旋转的投影映射：前缘 (+ds) 抬头 (-d)，后缘 (-ds) 下沉 (+d)
+        const pitchPt = (s0, d0) => {
+            const ds = s0 - sPivot;
+            return [sPivot + ds * cosA, d0 - ds * sinA * 0.34];
+        };
+
+        // (5a) 远侧（东北侧）全动围壳舵
+        {
+            const dRoot = sailTopD + 2.0;
+            const dTip = sailTopD - 10.5;
+            const p0 = pitchPt(826, dRoot);
+            const p1 = pitchPt(818, dTip);
+            const p2 = pitchPt(803, dTip + 0.5);
+            const p3 = pitchPt(800, dRoot);
+
+            ctx.save();
+            ctx.fillStyle = fShade > 0 ? '#27313d' : (fShade < -0.02 ? '#161d25' : '#1f2832');
+            ctx.strokeStyle = '#0c1015';
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.moveTo(p0[0], p0[1]);
+            ctx.lineTo(p1[0], p1[1]);
+            ctx.lineTo(p2[0], p2[1]);
+            ctx.lineTo(p3[0], p3[1]);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(148, 163, 184, ${0.28 + Math.max(0, fShade) * 0.8})`;
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(p0[0] - 0.8, p0[1] - 0.6);
+            ctx.lineTo(p1[0] + 0.4, p1[1] + 0.4);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // (5b) 近侧（西南侧）全动围壳舵 + 固定转轴轴套 + 投影
+        {
+            const dRoot = sailTopD + 9.2;
+            const dTip = sailTopD + 25.0;
+            const p0 = pitchPt(826, dRoot);
+            const p1 = pitchPt(818, dTip);
+            const p2 = pitchPt(803, dTip - 0.6);
+            const p3 = pitchPt(800, dRoot);
+
+            const sh0 = pitchPt(828, sailBaseD + 1.5);
+            const sh1 = pitchPt(820, sailBaseD + 17.5);
+            const sh2 = pitchPt(806, sailBaseD + 17.0);
+            const sh3 = pitchPt(802, sailBaseD + 1.5);
+
+            ctx.save();
+            ctx.fillStyle = 'rgba(4, 8, 13, 0.42)';
+            ctx.beginPath();
+            ctx.moveTo(sh0[0], sh0[1]);
+            ctx.lineTo(sh1[0], sh1[1]);
+            ctx.lineTo(sh2[0], sh2[1]);
+            ctx.lineTo(sh3[0], sh3[1]);
+            ctx.closePath();
+            ctx.fill();
+
+            // 围壳侧壁内嵌转轴弧槽底痕（表现舵根贴壁绕轴转动而不上下挪窝）
+            ctx.strokeStyle = 'rgba(8, 12, 18, 0.55)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(800.5, dRoot);
+            ctx.lineTo(826.5, dRoot);
+            ctx.stroke();
+
+            const nearFairGrad = ctx.createLinearGradient(0, dRoot - 1.5, 0, dTip);
+            nearFairGrad.addColorStop(0.0, fShade > 0 ? '#445363' : (fShade < -0.02 ? '#293440' : '#354250'));
+            nearFairGrad.addColorStop(0.5, fShade > 0 ? '#2e3946' : '#232c37');
+            nearFairGrad.addColorStop(1.0, '#181f27');
+            ctx.fillStyle = nearFairGrad;
+            ctx.strokeStyle = '#0c1015';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath();
+            ctx.moveTo(p0[0], p0[1]);
+            ctx.lineTo(p1[0], p1[1]);
+            ctx.lineTo(p2[0], p2[1]);
+            ctx.lineTo(p3[0], p3[1]);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 前缘高光（随整片舵迎角一同旋转）
+            ctx.strokeStyle = `rgba(186, 198, 210, ${0.34 + Math.max(0, fShade) * 0.8})`;
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            ctx.moveTo(p0[0] - 0.6, p0[1] + 0.6);
+            ctx.lineTo(p1[0] - 0.4, p1[1] - 0.6);
+            ctx.stroke();
+
+            // 固定在围壳侧壁上的圆形转轴护罩（位置纹丝不动，舵面绕此轴旋转）
+            ctx.fillStyle = '#1b232b';
+            ctx.strokeStyle = '#475563';
+            ctx.lineWidth = 0.75;
+            ctx.beginPath();
+            ctx.arc(sPivot, dRoot, 2.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    // 6) 围壳光电/潜望镜桅杆（s=817：涨水后段升起、高水位段单向缓慢旋转扫描、抽水开始后降下收回）
+    {
+        const mS = 817;
+        const mW = 2.0;
+        const baseD = 46.5 + 0.2;
+        const curH = 12.2 * mastExt; // mastExt 0.16..1.0
+        const topD = baseD - curH;
+
+        ctx.save();
+        // 桅杆在围壳顶面上的短影
+        ctx.strokeStyle = 'rgba(5, 9, 14, 0.45)';
+        ctx.lineWidth = mW;
+        ctx.beginPath();
+        ctx.moveTo(mS, baseD);
+        ctx.lineTo(mS + curH * 0.25, baseD + 2.0 * mastExt);
+        ctx.stroke();
+
+        // 桅杆柱身
+        ctx.fillStyle = '#384552';
+        ctx.strokeStyle = '#0f141a';
+        ctx.lineWidth = 0.7;
+        ctx.fillRect(mS - mW * 0.5, topD, mW, curH);
+        ctx.strokeRect(mS - mW * 0.5, topD, mW, curH);
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.35)';
+        ctx.fillRect(mS - mW * 0.5 + 0.3, topD, 0.7, curH);
+
+        // 顶部光电传感头（随 mastScanAngle 单向转动扫描）
+        ctx.fillStyle = '#4b5968';
+        ctx.strokeStyle = '#0f141a';
+        ctx.lineWidth = 0.7;
+        traceRoundRect(ctx, mS - 2.0, topD - 2.6, 4.0, 3.2, 1.0);
+        ctx.fill();
+        ctx.stroke();
+
+        // 光学窗口随旋转角在圆柱表面单向横向扫过（转到背面时隐去）
+        const faceSin = Math.sin(mastScanAngle);
+        const faceCos = Math.cos(mastScanAngle);
+        if (faceSin > -0.25) {
+            const lensW = Math.max(0.6, 1.5 * Math.sqrt(Math.max(0, 1 - faceCos * faceCos * 0.5)));
+            const lensX = mS + faceCos * 1.35 - lensW * 0.5;
+            ctx.fillStyle = '#67a6c2';
+            ctx.fillRect(lensX, topD - 1.7, lensW, 1.3);
+        }
+        ctx.restore();
+    }
+
+    // 7) 压载水舱通气孔与流水孔气泡串/细水流（仅在涨水与抽水段出现，速率越快越密，停留段停止）
+    if (ventRate > 0.03) {
+        const isFlood = (phase === 'flood');
+        const countScale = clamp01(ventRate * 1.15);
+
+        if (isFlood) {
+            // 涨水段：压载水舱通气孔/上壳体排气孔排出气泡串（随水位上升逐渐向甲板两侧溢出小气泡）
+            const ventStations = [265, 345, 435, 525, 615, 705, 795, 885];
+            ventStations.forEach((vs, vi) => {
+                const subFactor = clamp01((level - 0.08) * 1.4);
+                if (subFactor <= 0.02) return;
+                const numBubbles = Math.max(1, Math.round(3 * countScale));
+                for (let b = 0; b < numBubbles; b++) {
+                    const prog = ((time * (0.95 + (vi % 3) * 0.18) + vi * 0.23 + b * 0.31) % 1);
+                    // 西南侧流水孔/通气孔气泡外逸并微浮散
+                    const bxSW = vs + Math.sin(time * 3.1 + b * 2.0 + vi) * 1.3;
+                    const bySW = 81.2 + prog * (6.5 + 3.0 * countScale);
+                    const brSW = (1.35 - prog * 0.75) * (0.75 + 0.25 * countScale);
+                    ctx.fillStyle = `rgba(214, 228, 218, ${(1 - prog) * 0.58 * countScale * subFactor})`;
+                    ctx.beginPath();
+                    ctx.arc(bxSW, bySW, Math.max(0.4, brSW), 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 东北侧对应通气孔微弱气泡（每隔一组绘制，克制不杂乱）
+                    if ((vi + b) % 2 === 0) {
+                        const byNE = 40.2 - prog * (5.0 + 2.0 * countScale);
+                        ctx.fillStyle = `rgba(210, 224, 214, ${(1 - prog) * 0.45 * countScale * subFactor})`;
+                        ctx.beginPath();
+                        ctx.arc(vs + 2, byNE, Math.max(0.35, brSW * 0.85), 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            });
+        } else if (phase === 'drain') {
+            // 抽水段：艇身侧面流水孔（d=81.5）排出细水流与气泡串向下落入退去的水面/坞底
+            const limberStations = [262, 318, 374, 430, 486, 542, 598, 654, 710, 766, 822, 878];
+            limberStations.forEach((ls, li) => {
+                const prog = ((time * (1.25 + (li % 4) * 0.15) + li * 0.19) % 1);
+                const streamLen = 4.5 + countScale * 6.5;
+                const y0 = 82.0 + prog * 2.5;
+                const y1 = Math.min(99.5, y0 + streamLen);
+
+                // 细水流丝
+                ctx.strokeStyle = `rgba(196, 212, 202, ${0.42 * countScale * (1 - prog * 0.45)})`;
+                ctx.lineWidth = 0.85;
+                ctx.beginPath();
+                ctx.moveTo(ls + 2.5, y0);
+                ctx.lineTo(ls + 2.5 + Math.sin(time * 2.2 + li) * 0.4, y1);
+                ctx.stroke();
+
+                // 末端微气泡/水珠
+                ctx.fillStyle = `rgba(218, 232, 222, ${0.52 * countScale * (1 - prog * 0.5)})`;
+                ctx.beginPath();
+                ctx.arc(ls + 2.5, y1, 0.85, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+    }
+}
+
 // =========================================================================
-// 4. 90 秒循环涨落抽水状态机 + 双层动态水体/干湿过渡/挂水滴 + 轻量动态灯光层
-//    全链路无 shadowBlur，水体严格裁切于干船坞 DOCK_POLY_SD 内，绝不漫出坞外、绝不淹过甲板/舱盖/DDS
+// 4. 60 秒统一周期状态机（水体 + 螺旋桨/舵面 + 舱盖/DDS/鱼雷盖 + 沉降 + 桅杆 + 全部灯光）
+//    仅流程四段时长与动作起止时点提前（17s -> 7s -> 23s -> 13s），
+//    全部动态自身速率（螺旋桨转速、舵面摆频、单扇翻盖/滑盖/开门速度、灯闪呼吸频率、水纹流速）均保持原样不倍速！
 // =========================================================================
-function getDrydockWaterState(time) {
+function propSpeedAtCycleT(t) {
+    // 涨水前段 0..6.8s 静止（5.3..6.8s 警示灯先双闪）；6.8s 后水漫过螺旋桨开始慢转加速至 1.0；
+    // 高水位 17..24s 稳定 1.0；抽水 24..40.5s 随水位同步衰减至 0（39.0..40.5s 警示灯双闪后完全停转）
+    if (t < 6.8) return 0;
+    if (t < 17.0) return smoothstep(6.8, 15.5, t);
+    if (t < 24.0) return 1.0;
+    if (t < 40.5) return 1.0 - smoothstep(25.5, 40.5, t);
+    return 0;
+}
+
+// 解析/高精分段积分：保证 60s 周期跨边界角度 100% 连续无跳变，转速保持原低速测试转（~0.53 rev/s）可辨桨叶
+const PROP_MAX_OMEGA = 3.35; // rad/s (~0.53 rev/s，保持原转速不加速，七叶始终清晰)
+const PROP_CYCLE_INTEGRAL = (() => {
+    const N = 360;
+    const dt = WATER_CYCLE.total / N;
+    let sum = 0;
+    for (let i = 0; i < N; i++) {
+        sum += propSpeedAtCycleT((i + 0.5) * dt) * dt;
+    }
+    return sum;
+})();
+const PROP_REV_K = Math.max(1, Math.round((PROP_MAX_OMEGA * PROP_CYCLE_INTEGRAL) / (Math.PI * 2)));
+const PROP_EXACT_OMEGA = (PROP_REV_K * Math.PI * 2) / PROP_CYCLE_INTEGRAL;
+
+function getPropAngleAtCycleT(t) {
+    if (t <= 6.8) return 0;
+    const clampedT = Math.min(40.5, t);
+    const steps = 64;
+    const dt = (clampedT - 6.8) / steps;
+    let sum = 0;
+    for (let i = 0; i < steps; i++) {
+        sum += propSpeedAtCycleT(6.8 + (i + 0.5) * dt) * dt;
+    }
+    return PROP_EXACT_OMEGA * sum;
+}
+
+// 排水泵抽水段闪烁相位连续积分（抽水前段快、后段随水位降低变慢；频率 2.30Hz -> 0.75Hz 保持原节奏）
+function getPumpDrainPhase(dt) {
+    const dur = WATER_CYCLE.drainEnd - WATER_CYCLE.highHoldEnd; // 23s
+    const u = clamp01(dt / dur);
+    const f0 = 2.30;
+    const f1 = 0.75;
+    return 2 * Math.PI * (f0 * dt + ((f1 - f0) * dt * u) * 0.5);
+}
+
+// 双闪辅助：在 1.5s 窗口内先双闪，其余时间熄灭（节奏保持原 1.5s）
+function getDoubleFlashPulse(localT, dur) {
+    if (localT < 0 || localT > dur) return 0;
+    const u = localT / dur;
+    // 第一次闪烁 [0.06 .. 0.38]，第二次闪烁 [0.50 .. 0.84]
+    if (u >= 0.06 && u <= 0.38) {
+        return Math.sin(((u - 0.06) / 0.32) * Math.PI);
+    }
+    if (u >= 0.50 && u <= 0.84) {
+        return Math.sin(((u - 0.50) / 0.34) * Math.PI);
+    }
+    return 0;
+}
+
+export function getDrydockWaterState(time) {
     const t = ((time % WATER_CYCLE.total) + WATER_CYCLE.total) % WATER_CYCLE.total;
     let phase = 'low';
     let level = 0;
@@ -1839,56 +2382,179 @@ function getDrydockWaterState(time) {
     let drainFlow = 0;
     let dripStrength = 0;
     let pumpActive = false;
+    let ventRate = 0; // 水位变化率驱动通气孔气泡/水流密度
 
     if (t < WATER_CYCLE.floodEnd) {
-        // 阶段 1：涨水段 (0..25s)
+        // 阶段 1：涨水段 (0..17s)
         phase = 'flood';
         const u = t / WATER_CYCLE.floodEnd;
         level = smoothstep(0, 1, u);
         wetLevel = level;
-        // 进水涵洞口前 2s 开启、中段稳定涌流、最后 3s 收阀
-        const rampIn = smoothstep(0, 2.0, t);
-        const rampOut = 1 - smoothstep(WATER_CYCLE.floodEnd - 3.0, WATER_CYCLE.floodEnd, t);
+        const rampIn = smoothstep(0, 1.8, t);
+        const rampOut = 1 - smoothstep(WATER_CYCLE.floodEnd - 2.4, WATER_CYCLE.floodEnd, t);
         inflowStrength = rampIn * rampOut;
+        ventRate = clamp01(6 * u * (1 - u) * 0.72);
     } else if (t < WATER_CYCLE.highHoldEnd) {
-        // 阶段 2：高水位停留 (25..35s)
+        // 阶段 2：高水位停留 (17..24s)
         phase = 'high';
         level = 1.0;
         wetLevel = 1.0;
     } else if (t < WATER_CYCLE.drainEnd) {
-        // 阶段 3：抽水段 (35..70s)
+        // 阶段 3：抽水段 (24..47s)
         phase = 'drain';
         const dt = t - WATER_CYCLE.highHoldEnd;
-        const dur = WATER_CYCLE.drainEnd - WATER_CYCLE.highHoldEnd; // 35s
+        const dur = WATER_CYCLE.drainEnd - WATER_CYCLE.highHoldEnd; // 23s
         const u = dt / dur;
         level = 1.0 - smoothstep(0, 1, u);
         pumpActive = true;
-        // 排水流向与集水坑漩涡
-        const pIn = smoothstep(0, 2.5, dt);
-        const pOut = 1 - smoothstep(dur - 4.0, dur, dt) * 0.65;
+        const pIn = smoothstep(0, 2.0, dt);
+        const pOut = 1 - smoothstep(dur - 3.2, dur, dt) * 0.65;
         drainFlow = pIn * pOut;
-        // 干湿过渡：湿润高度滞后于真实水位，绝不立刻变干
         wetLevel = clamp01(Math.max(level, level + 0.34 * (1 - u * 0.12)));
-        // 艇身与鞍座挂水滴：水面自高水位回落后开始滴水，中后段最明显
         const dropOn = smoothstep(0.03, 0.16, 1 - level);
-        const dropOff = 1 - smoothstep(dur - 5.5, dur, dt) * 0.55;
+        const dropOff = 1 - smoothstep(dur - 4.0, dur, dt) * 0.55;
         dripStrength = dropOn * dropOff;
+        ventRate = clamp01(6 * u * (1 - u) * 0.72);
     } else {
-        // 阶段 4：低水位停留 (70..90s)
+        // 阶段 4：低水位停留 (47..60s)
         phase = 'low';
         const lt = t - WATER_CYCLE.drainEnd;
-        const dur = WATER_CYCLE.total - WATER_CYCLE.drainEnd; // 20s
+        const dur = WATER_CYCLE.total - WATER_CYCLE.drainEnd; // 13s
         level = 0.0;
-        // 低水位期间湿润区与湿线缓缓风干变浅，直到归零重新进入涨水段
-        wetLevel = 0.30 * (1 - smoothstep(0, dur - 2.0, lt));
-        // 刚抽完的前几秒仍有极少量余滴
-        dripStrength = 0.35 * (1 - smoothstep(0, 4.5, lt));
+        wetLevel = 0.30 * (1 - smoothstep(0, dur - 1.5, lt));
+        dripStrength = 0.35 * (1 - smoothstep(0, 4.0, lt));
     }
 
-    // 高水位时西南艇腹接触水线 d=93.5（位于艇身中下部弧面 d=80..99 内，淹没龙骨墩与侧鞍座下半部 93.5..110，
-    // 距甲板缘 d=80 保持 13.5px 安全净空，绝不漫及甲板、导弹舱盖或 DDS）
-    // 低水位时水线退至 d=106.5（完全脱离艇身与鞍座斜撑，露出全部龙骨墩与鞍座）
+    // 艇身沉降：抽水时浮力消失压回龙骨墩和鞍座，下沉写死 1.6px (1-2px 内)；涨水反向抬回
+    const hullSinkD = 1.6 * (1 - smoothstep(0.10, 0.72, level));
     const waterHullD = 106.5 - level * 13.0; // level=1 -> 93.5, level=0 -> 106.5
+
+    // 螺旋桨与舵面（有水段：涨水 6.8s 后启动，高水位稳定，抽水衰减并于 40.5s 归零回中锁定；摆动频率与幅度保持原样）
+    const propSpeed = propSpeedAtCycleT(t);
+    const propAngle = getPropAngleAtCycleT(t);
+    let rudderAmp = 0;
+    if (t >= 6.8 && t < 17.0) {
+        rudderAmp = smoothstep(6.8, 16.5, t);
+    } else if (t >= 17.0 && t < 24.0) {
+        rudderAmp = 1.0;
+    } else if (t >= 24.0 && t < 39.5) {
+        rudderAmp = 1.0 - smoothstep(25.5, 39.5, t);
+    }
+    const rudderYaw = rudderAmp * Math.sin(Math.max(0, t - 6.8) * 1.10);
+    const planePitch = rudderAmp * Math.sin(Math.max(0, t - 6.8) * 0.85 + 0.7);
+    const fairPitch = rudderAmp * Math.sin(Math.max(0, t - 6.8) * 0.85 + 1.1);
+
+    // 围壳光电/潜望镜桅杆（涨水后段 11.5..17s 升起 -> 高水位单向旋转扫描 -> 抽水 24..30.5s 降下收回；旋转角速度 0.88rad/s 不变）
+    let mastExt = 0.16;
+    if (t >= 11.5 && t < 17.0) {
+        mastExt = 0.16 + 0.84 * smoothstep(11.5, 17.0, t);
+    } else if (t >= 17.0 && t < 24.0) {
+        mastExt = 1.0;
+    } else if (t >= 24.0 && t < 30.5) {
+        mastExt = 1.0 - 0.84 * smoothstep(24.0, 30.5, t);
+    }
+    const mastScanAngle = (t >= 14.0 && t <= 27.5)
+        ? (0.45 + (t - 14.0) * 0.88)
+        : 0.45;
+
+    // 无水段（47..60s，lt = t - 47，共 13s）靠压缩间隔安排动作，各单扇/单件自身动作速度不变：
+    //   0.00..1.50s : 警示灯双闪 1.5s
+    //   1.50..4.45s : 导弹舱盖两排依次外翻开启（单扇翻盖仍为 1.25s；步进 0.15s、SW 延迟 0.35s，全开约 2.95s）；
+    //                 同步 1.50..3.30s SW DDS 开门（1.8s）+ 2.40..4.20s SDV 探出（1.8s）
+    //   4.60..8.10s : 艇艏鱼雷管盖错开时序做一次依次开启-停留-关闭测试（单盖滑动仍为 1.2s）
+    //   8.10..9.60s : 警示灯再双闪 1.5s
+    //   9.40..12.30s: SDV 收回（1.5s）、导弹舱盖反向依次关闭（1.20s）、SW DDS 关门锁死（1.8s）
+    //  12.30..13.00s: 确认全关锁死，随后进入下一轮涨水
+    const missileOpenNE = new Array(MISSILE_TUBE_COLS).fill(0);
+    const missileOpenSW = new Array(MISSILE_TUBE_COLS).fill(0);
+    let ddsDoorOpen = 0;
+    let ddsMoving = false;
+    let sdvExtend = 0;
+    const torpedoOpen = [0, 0];
+
+    if (t >= WATER_CYCLE.drainEnd) {
+        const lt = t - WATER_CYCLE.drainEnd; // 0 .. 13s
+
+        // 导弹舱盖开启 (1.50..4.45s, 约 2.95s 全开) 与 关闭 (9.60..12.27s)，单扇翻动速度保持原样
+        for (let ci = 0; ci < MISSILE_TUBE_COLS; ci++) {
+            const neOpenStart = 1.50 + ci * 0.15; // 1.50 .. 2.85 -> ends 4.10
+            const swOpenStart = 1.85 + ci * 0.15; // 1.85 .. 3.20 -> ends 4.45 (延迟 0.35s)
+            const openDur = 1.25;
+
+            const revIdx = (MISSILE_TUBE_COLS - 1) - ci;
+            const swCloseStart = 9.60 + revIdx * 0.13; // 9.60 .. 10.77 -> ends 11.97
+            const neCloseStart = 9.90 + revIdx * 0.13; // 9.90 .. 11.07 -> ends 12.27
+            const closeDur = 1.20;
+
+            if (lt < 9.6) {
+                missileOpenNE[ci] = smoothstep(neOpenStart, neOpenStart + openDur, lt);
+                missileOpenSW[ci] = smoothstep(swOpenStart, swOpenStart + openDur, lt);
+            } else {
+                missileOpenNE[ci] = 1 - smoothstep(neCloseStart, neCloseStart + closeDur, lt);
+                missileOpenSW[ci] = 1 - smoothstep(swCloseStart, swCloseStart + closeDur, lt);
+            }
+        }
+
+        // 西南侧 DDS 后门（开/关门各 1.8s 不变）与 SDV（探出 1.8s / 收回 1.5s 不变）
+        if (lt >= 1.5 && lt < 3.3) {
+            ddsDoorOpen = smoothstep(1.5, 3.3, lt);
+            ddsMoving = true;
+        } else if (lt >= 3.3 && lt < 10.5) {
+            ddsDoorOpen = 1.0;
+        } else if (lt >= 10.5 && lt < 12.3) {
+            ddsDoorOpen = 1 - smoothstep(10.5, 12.3, lt);
+            ddsMoving = true;
+        }
+
+        if (lt >= 2.4 && lt < 4.2) {
+            sdvExtend = smoothstep(2.4, 4.2, lt);
+        } else if (lt >= 4.2 && lt < 9.4) {
+            sdvExtend = 1.0;
+        } else if (lt >= 9.4 && lt < 10.9) {
+            sdvExtend = 1 - smoothstep(9.4, 10.9, lt);
+        }
+
+        // 艇艏鱼雷管外盖单次开合测试（与导弹舱盖错开：4.60..8.10s，单盖滑动 1.2s 不变）
+        if (lt >= 4.6 && lt < 6.2) {
+            torpedoOpen[0] = smoothstep(4.6, 5.8, lt);
+        } else if (lt >= 6.2 && lt <= 7.4) {
+            torpedoOpen[0] = 1 - smoothstep(6.2, 7.4, lt);
+        }
+        if (lt >= 5.1 && lt < 6.9) {
+            torpedoOpen[1] = smoothstep(5.1, 6.3, lt);
+        } else if (lt >= 6.9 && lt <= 8.1) {
+            torpedoOpen[1] = 1 - smoothstep(6.9, 8.1, lt);
+        }
+    }
+
+    // 坞边 6 盏工作灯（NE 3 盏、SW 3 盏）：涨/抽水段沿坞边依次明暗流动（流速不变），停留段均匀常亮
+    const workLightLevels = new Array(6).fill(0.42);
+    if (phase === 'flood' || phase === 'drain') {
+        const dir = (phase === 'flood') ? -1 : 1;
+        for (let i = 0; i < 6; i++) {
+            const wave = 0.5 + 0.5 * Math.sin(time * 1.75 + dir * i * 1.08);
+            workLightLevels[i] = 0.16 + 0.56 * Math.pow(wave, 1.35);
+        }
+    } else {
+        for (let i = 0; i < 6; i++) {
+            workLightLevels[i] = 0.40;
+        }
+    }
+
+    // 作业警示灯（围壳 + 坞边）：动作前先双闪约 1.5 秒（闪烁节奏不变，仅按新流程时点提前），动作完成后熄灭
+    const warnWindows = [
+        { start: 5.3, dur: 1.5 },   // 螺旋桨启转前
+        { start: 39.0, dur: 1.5 },  // 螺旋桨停转前
+        { start: 47.0, dur: 1.5 },  // 舱盖与 DDS 开启前
+        { start: 55.1, dur: 1.5 },  // 舱盖与 DDS 关闭复位前
+    ];
+    let sailWarnPulse = 0;
+    let dockWarnPulse = 0;
+    for (let wi = 0; wi < warnWindows.length; wi++) {
+        const w = warnWindows[wi];
+        sailWarnPulse = Math.max(sailWarnPulse, getDoubleFlashPulse(t - w.start, w.dur));
+        dockWarnPulse = Math.max(dockWarnPulse, getDoubleFlashPulse(t - (w.start + 0.08), w.dur));
+    }
 
     return {
         cycleT: t,
@@ -1900,6 +2566,24 @@ function getDrydockWaterState(time) {
         dripStrength,
         pumpActive,
         waterHullD,
+        hullSinkD,
+        ventRate,
+        propSpeed,
+        propAngle,
+        rudderYaw,
+        planePitch,
+        fairPitch,
+        missileOpenNE,
+        missileOpenSW,
+        ddsDoorOpen,
+        ddsMoving,
+        sdvExtend,
+        torpedoOpen,
+        mastExt,
+        mastScanAngle,
+        workLightLevels,
+        sailWarnPulse,
+        dockWarnPulse,
     };
 }
 
@@ -2254,7 +2938,7 @@ function drawDrydockWaterUnderHull(ctx, time, state) {
             });
         }
 
-        // 6) 坞壁 6 盏工作灯在浑浊水面上的微弱模糊摇曳反光（压低清晰度，绝非镜面清澈感）
+        // 6) 坞壁 6 盏工作灯在浑浊水面上的微弱模糊摇曳反光（亮度与各自灯具同步明暗，位置微晃）
         const reflSprite = getSubGlowSprite(
             'sub_water_refl_v1',
             'rgba(232, 212, 152, 0.34)',
@@ -2262,29 +2946,82 @@ function drawDrydockWaterUnderHull(ctx, time, state) {
             'rgba(196, 168, 100, 0)'
         );
         const reflAlpha = clamp01(0.16 + level * 0.42);
+        const wLevels = state.workLightLevels || [0.4, 0.4, 0.4, 0.4, 0.4, 0.4];
         WORK_LIGHT_S.forEach((ls, idx) => {
-            const wob1 = Math.sin(time * 2.4 + idx * 1.7) * 2.0;
-            const wob2 = Math.cos(time * 2.1 + idx * 2.3) * 1.6;
+            const neLvl = wLevels[idx * 2] / 0.42;
+            const swLvl = wLevels[idx * 2 + 1] / 0.42;
+            const wob1 = Math.sin(time * 2.4 + idx * 1.7) * 2.2;
+            const wob2 = Math.cos(time * 2.1 + idx * 2.3) * 1.8;
+
             ctx.save();
-            ctx.globalAlpha = 0.36 * reflAlpha;
+            ctx.globalAlpha = Math.min(0.85, 0.36 * reflAlpha * neLvl);
             ctx.drawImage(reflSprite, ls - 14 + wob1, 18.5, 28, 12);
+            ctx.globalAlpha = Math.min(0.85, 0.36 * reflAlpha * swLvl);
             ctx.drawImage(reflSprite, ls - 14 + wob2, 106.5, 28, 12);
             ctx.restore();
 
-            // 极柔和浑浊波光断条
-            ctx.strokeStyle = `rgba(230, 212, 156, ${0.14 * reflAlpha})`;
-            ctx.lineWidth = 0.85;
             for (let b = 0; b < 2; b++) {
-                const bx = ls + Math.sin(time * 2.9 + idx + b * 2.1) * 3.2;
+                const bx1 = ls + Math.sin(time * 2.9 + idx + b * 2.1) * 3.2;
+                const bx2 = ls + Math.cos(time * 2.6 + idx * 1.3 + b * 1.9) * 3.0;
                 const halfW = 3.2 - b * 0.8;
+
+                ctx.strokeStyle = `rgba(230, 212, 156, ${Math.min(0.35, 0.14 * reflAlpha * neLvl)})`;
+                ctx.lineWidth = 0.85;
                 ctx.beginPath();
-                ctx.moveTo(bx - halfW, 21.8 + b * 2.8);
-                ctx.lineTo(bx + halfW, 21.8 + b * 2.8);
-                ctx.moveTo(bx - halfW, 114.8 - b * 2.8);
-                ctx.lineTo(bx + halfW, 114.8 - b * 2.8);
+                ctx.moveTo(bx1 - halfW, 21.8 + b * 2.8);
+                ctx.lineTo(bx1 + halfW, 21.8 + b * 2.8);
+                ctx.stroke();
+
+                ctx.strokeStyle = `rgba(230, 212, 156, ${Math.min(0.35, 0.14 * reflAlpha * swLvl)})`;
+                ctx.beginPath();
+                ctx.moveTo(bx2 - halfW, 114.8 - b * 2.8);
+                ctx.lineTo(bx2 + halfW, 114.8 - b * 2.8);
                 ctx.stroke();
             }
         });
+
+        // 6B) 螺旋桨高水/涨水/抽水转动时的艉部尾流搅动（旋涡纹理与向艉部推开的泡沫，严格限在船坞水域内）
+        if (state.propSpeed > 0.03 && level > 0.14) {
+            const wakeVis = clamp01(state.propSpeed) * clamp01((level - 0.14) / 0.45);
+            const wakeLen = 22 + 34 * wakeVis;
+            const propS = 99;
+            const propD = 68;
+
+            // 尾流扩散浑浊泡沫带（向 A 端 -s 推开）
+            const wakeGrad = ctx.createLinearGradient(propS, propD, propS - wakeLen, propD);
+            wakeGrad.addColorStop(0.0, `rgba(208, 220, 204, ${0.42 * wakeVis})`);
+            wakeGrad.addColorStop(0.45, `rgba(176, 192, 174, ${0.24 * wakeVis})`);
+            wakeGrad.addColorStop(1.0, 'rgba(130, 148, 132, 0)');
+            ctx.fillStyle = wakeGrad;
+            ctx.beginPath();
+            ctx.moveTo(propS - 2, propD - 9.5);
+            ctx.lineTo(propS - wakeLen, propD - 16.5);
+            ctx.lineTo(propS - wakeLen, propD + 16.5);
+            ctx.lineTo(propS - 2, propD + 9.5);
+            ctx.closePath();
+            ctx.fill();
+
+            // 被推向艉部的旋涡弧线与泡沫条
+            for (let w = 0; w < 6; w++) {
+                const prog = ((time * (0.85 + 0.65 * state.propSpeed) + w * 0.167) % 1);
+                const ws = propS - 4 - prog * (wakeLen - 4);
+                const wd = propD + Math.sin(prog * Math.PI * 3 + w * 1.4) * (3.5 + prog * 6.5);
+                const arcR = 2.2 + prog * 5.0;
+                const spinA = time * 4.5 * (w % 2 ? 1 : -1) + w;
+
+                ctx.strokeStyle = `rgba(226, 236, 222, ${(1 - prog) * 0.45 * wakeVis})`;
+                ctx.lineWidth = 1.0 - prog * 0.35;
+                ctx.beginPath();
+                ctx.arc(ws, wd, arcR, spinA, spinA + Math.PI * 0.85);
+                ctx.stroke();
+
+                // 推向艉部的白色小泡沫点
+                ctx.fillStyle = `rgba(234, 242, 230, ${(1 - prog) * 0.55 * wakeVis})`;
+                ctx.beginPath();
+                ctx.arc(ws - 2.0, wd + ((w % 2 ? 1 : -1) * 2.8), Math.max(0.45, 1.5 - prog * 0.9), 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
 
         ctx.restore(); // end waterPoly clip
 
@@ -2314,7 +3051,8 @@ function drawDrydockWaterUnderHull(ctx, time, state) {
 //     水线严格位于艇身中下部（d=93.5..106.5），绝不淹没甲板（d=42..80）、导弹舱盖或 DDS！
 // -------------------------------------------------------------------------
 function drawDrydockWaterOverLowerHullAndLights(ctx, time, state) {
-    const { level, wetLevel, inflowStrength, drainFlow, dripStrength, waterHullD, pumpActive } = state;
+    const { level, wetLevel, inflowStrength, drainFlow, dripStrength, waterHullD } = state;
+    const sinkD = state.hullSinkD || 0;
     const bilgeStations = [214, 314, 414, 514, 614, 714, 814, 914];
 
     ctx.save();
@@ -2333,7 +3071,7 @@ function drawDrydockWaterOverLowerHullAndLights(ctx, time, state) {
         ctx.clip();
 
         ctx.fillStyle = `rgba(42, 54, 41, ${0.64 * submergeAlpha})`;
-        traceHullOutline(ctx, 0, 0, 1.0);
+        traceHullOutline(ctx, 0, sinkD, 1.0);
         ctx.fill();
 
         bilgeStations.forEach((bs) => {
@@ -2401,10 +3139,10 @@ function drawDrydockWaterOverLowerHullAndLights(ctx, time, state) {
         const hullDryAlpha = clamp01((wetLevel - level) * 2.2) * Math.min(1, wetLevel * 2.4);
         if (waterHullD > wetHullD + 0.5) {
             ctx.save();
-            traceHullOutline(ctx, 0, 0, 1.0);
+            traceHullOutline(ctx, 0, sinkD, 1.0);
             ctx.clip();
             ctx.fillStyle = `rgba(6, 10, 12, ${0.42 * hullDryAlpha})`;
-            ctx.fillRect(110, wetHullD, 965, Math.min(99.5, waterHullD) - wetHullD);
+            ctx.fillRect(110, wetHullD, 965, Math.min(99.5 + sinkD, waterHullD) - wetHullD);
             // 湿润下腹细微水光棱
             ctx.strokeStyle = `rgba(176, 194, 184, ${0.18 * hullDryAlpha})`;
             ctx.lineWidth = 0.9;
@@ -2426,8 +3164,8 @@ function drawDrydockWaterOverLowerHullAndLights(ctx, time, state) {
             const period = 1.15 + (idx % 4) * 0.27;
             const prog = ((time / period) + dockHash(idx * 17.3)) % 1;
             const hb = getHullHalfBeam(ds);
-            const startD = Math.min(68 + hb - 1.5, Math.max(88.5, waterHullD - 2.0));
-            const fallDist = Math.max(4.5, Math.min(15.5, (68 + hb + 9.5) - startD));
+            const startD = Math.min(68 + sinkD + hb - 1.5, Math.max(88.5 + sinkD, waterHullD - 2.0));
+            const fallDist = Math.max(4.5, Math.min(15.5, (68 + sinkD + hb + 9.5) - startD));
 
             if (prog < 0.78) {
                 // 下坠中的细小水滴
@@ -2453,26 +3191,31 @@ function drawDrydockWaterOverLowerHullAndLights(ctx, time, state) {
 
     ctx.restore(); // end DOCK_POLY_SD clip
 
-    // 4) 轻量动态灯光层（含围壳航行灯、DDS 状态灯、6 盏坞壁工作灯、以及抽水段专属排水泵指示灯）
-    drawSubmarineDynamicLights(ctx, time, pumpActive);
+    // 4) 轻量动态灯光层（含围壳航行灯、双 DDS 状态灯、6 盏坞壁工作灯、排水泵指示灯、双作业警示灯）
+    drawSubmarineDynamicLights(ctx, time, state);
 }
 
 // =========================================================================
-// 5. 轻量动态灯光层（围壳顶航行灯、DDS 状态灯、坞壁工作灯、排水泵运行指示灯）
-//    全链路无 shadowBlur
+// 5. 轻量动态灯光层（全灯具状态联动、彼此节奏错开、全链路无 shadowBlur）
 // =========================================================================
-function drawSubmarineDynamicLights(ctx, time, pumpActive) {
+function drawSubmarineDynamicLights(ctx, time, state) {
     const glowWarm = getSubGlowSprite(
         'sub_warm_v1',
         'rgba(255, 248, 225, 0.92)',
         'rgba(253, 215, 130, 0.34)',
         'rgba(253, 215, 130, 0)'
     );
-    const glowStatus = getSubGlowSprite(
+    const glowStatusGreen = getSubGlowSprite(
         'sub_status_v1',
         'rgba(187, 247, 208, 0.90)',
         'rgba(52, 211, 153, 0.30)',
         'rgba(52, 211, 153, 0)'
+    );
+    const glowAmber = getSubGlowSprite(
+        'sub_amber_v1',
+        'rgba(254, 215, 120, 0.92)',
+        'rgba(217, 138, 36, 0.32)',
+        'rgba(217, 138, 36, 0)'
     );
     const glowWork = getSubGlowSprite(
         'sub_work_v1',
@@ -2480,55 +3223,110 @@ function drawSubmarineDynamicLights(ctx, time, pumpActive) {
         'rgba(245, 194, 102, 0.22)',
         'rgba(245, 194, 102, 0)'
     );
-    const glowPump = getSubGlowSprite(
-        'sub_pump_v1',
-        'rgba(254, 215, 120, 0.92)',
-        'rgba(217, 138, 36, 0.32)',
-        'rgba(217, 138, 36, 0)'
-    );
 
-    // 1) 围壳顶部航行/锚泊灯（缓慢平稳闪烁 ~0.40 Hz，克制小光晕）
-    const navCycle = (Math.sin(time * 2.5) + 1) * 0.5;
-    const navPulse = 0.22 + 0.78 * Math.pow(navCycle, 2.2);
+    const sinkD = state.hullSinkD || 0;
+
+    // 1) 围壳顶部航行/锚泊灯（全周期缓慢呼吸式明暗，高水位略亮、低水位略暗，不硬闪）
+    const navCycle = (Math.sin(time * 1.95) + 1) * 0.5;
+    const waterBrightness = 0.62 + 0.38 * state.level; // 低水位 0.62 -> 高水位 1.0
+    const navAlpha = (0.28 + 0.52 * navCycle) * waterBrightness;
     const navS = 785;
-    const navD = 46.5 + 0.2 - 14.5; // 最高通信桅杆顶端 (785, 32.2)
-    drawGlowDot(ctx, glowWarm, navS, navD, 9.5 + navPulse * 3.5, 0.28 + navPulse * 0.42);
-    ctx.fillStyle = `rgba(255, 250, 230, ${0.45 + navPulse * 0.55})`;
+    const navD = 32.2 + sinkD;
+    drawGlowDot(ctx, glowWarm, navS, navD, 10.5, navAlpha * 0.65);
+    ctx.fillStyle = `rgba(255, 250, 230, ${0.35 + navAlpha * 0.65})`;
     ctx.beginPath();
     ctx.arc(navS, navD, 1.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2) 西南侧开启 DDS 后缘状态指示灯（克制慢呼吸，不刺眼）
-    const ddsPulse = 0.55 + 0.45 * Math.sin(time * 1.85 + 1.1);
-    const ddsLampS = 661.5;
-    const ddsLampD = 70.5 - 4.2 - 7.4 + 2.2; // (661.5, 61.1)
-    drawGlowDot(ctx, glowStatus, ddsLampS, ddsLampD, 6.2 + ddsPulse * 1.8, 0.24 + ddsPulse * 0.26);
-    ctx.fillStyle = `rgba(167, 243, 208, ${0.50 + ddsPulse * 0.45})`;
+    // 2) 双 DDS 状态指示灯（东北侧不动作 DDS 保持低亮度绿色常亮；西南侧 DDS 随动作切色/变亮）
+    // (a) 东北侧 DDS（始终关闭锁定：低亮度绿色常亮）
+    const neDdsS = 661.5;
+    const neDdsD = 41.1 + sinkD;
+    drawGlowDot(ctx, glowStatusGreen, neDdsS, neDdsD, 5.2, 0.20);
+    ctx.fillStyle = 'rgba(134, 239, 172, 0.52)';
     ctx.beginPath();
-    ctx.arc(ddsLampS, ddsLampD, 1.25, 0, Math.PI * 2);
+    ctx.arc(neDdsS, neDdsD, 1.15, 0, Math.PI * 2);
     ctx.fill();
 
-    // 3) 干船坞坞壁边缘 6 盏小型工业工作灯（极克制微暖光，无霓虹溢散）
+    // (b) 西南侧 DDS（关闭锁定=低亮绿常亮；开关门动作=琥珀色闪烁；开启到位=高亮绿常亮）
+    const swDdsS = 666.8;
+    const swDdsD = 61.1 + sinkD;
+    if (state.ddsMoving) {
+        const amberBlink = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(time * 14.0));
+        drawGlowDot(ctx, glowAmber, swDdsS, swDdsD, 6.8, 0.52 * amberBlink);
+        ctx.fillStyle = `rgba(251, 191, 36, ${0.40 + 0.60 * amberBlink})`;
+    } else if (state.ddsDoorOpen > 0.95) {
+        drawGlowDot(ctx, glowStatusGreen, swDdsS, swDdsD, 7.2, 0.56);
+        ctx.fillStyle = 'rgba(167, 243, 208, 0.95)';
+    } else {
+        drawGlowDot(ctx, glowStatusGreen, swDdsS, swDdsD, 5.2, 0.20);
+        ctx.fillStyle = 'rgba(134, 239, 172, 0.52)';
+    }
+    ctx.beginPath();
+    ctx.arc(swDdsS, swDdsD, 1.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3) 干船坞坞壁边缘 6 盏小型工业工作灯（涨/抽水段依次明暗流动，停留段恢复均匀常亮）
+    const wLevels = state.workLightLevels || [0.4, 0.4, 0.4, 0.4, 0.4, 0.4];
     for (let i = 0; i < WORK_LIGHT_S.length; i++) {
         const ls = WORK_LIGHT_S[i];
-        const flicker = 0.88 + 0.12 * Math.sin(time * 1.3 + i * 2.1);
-        drawGlowDot(ctx, glowWork, ls, 14.2, 11.5, 0.26 * flicker);
-        drawGlowDot(ctx, glowWork, ls, 121.8, 11.5, 0.26 * flicker);
+        const neA = wLevels[i * 2];
+        const swA = wLevels[i * 2 + 1];
+        drawGlowDot(ctx, glowWork, ls, 14.2, 11.5, neA);
+        ctx.fillStyle = `rgba(254, 243, 199, ${0.35 + neA * 0.95})`;
+        ctx.fillRect(ls - 2.6, 12.7, 5.2, 1.6);
+
+        drawGlowDot(ctx, glowWork, ls, 121.8, 11.5, swA);
+        ctx.fillStyle = `rgba(254, 243, 199, ${0.35 + swA * 0.95})`;
+        ctx.fillRect(ls - 2.6, 121.7, 5.2, 1.6);
     }
 
-    // 4) 排水泵运行状态指示灯（仅在抽水段亮起，其余三段保持熄灭）
-    if (pumpActive) {
-        const pumpPulse = 0.65 + 0.35 * Math.sin(time * 4.2);
-        drawGlowDot(ctx, glowPump, PUMP_LAMP_SD.s, PUMP_LAMP_SD.d, 6.5 + pumpPulse * 1.8, 0.34 + pumpPulse * 0.28);
-        ctx.fillStyle = `rgba(254, 215, 110, ${0.65 + pumpPulse * 0.35})`;
+    // 4) 排水泵状态指示灯（抽水=琥珀闪且前快后慢；涨水=绿色慢闪；停留=极低亮度待机）
+    if (state.phase === 'drain') {
+        const dt = state.cycleT - WATER_CYCLE.highHoldEnd;
+        const pPhase = getPumpDrainPhase(dt);
+        const pBlink = 0.20 + 0.80 * (0.5 + 0.5 * Math.sin(pPhase));
+        drawGlowDot(ctx, glowAmber, PUMP_LAMP_SD.s, PUMP_LAMP_SD.d, 7.2, 0.52 * pBlink);
+        ctx.fillStyle = `rgba(254, 215, 110, ${0.35 + 0.65 * pBlink})`;
         ctx.beginPath();
         ctx.arc(PUMP_LAMP_SD.s, PUMP_LAMP_SD.d, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (state.phase === 'flood') {
+        const gSlow = 0.20 + 0.80 * (0.5 + 0.5 * Math.sin(time * 3.4 + 0.8));
+        drawGlowDot(ctx, glowStatusGreen, PUMP_LAMP_SD.s, PUMP_LAMP_SD.d, 6.5, 0.42 * gSlow);
+        ctx.fillStyle = `rgba(134, 239, 172, ${0.35 + 0.60 * gSlow})`;
+        ctx.beginPath();
+        ctx.arc(PUMP_LAMP_SD.s, PUMP_LAMP_SD.d, 1.45, 0, Math.PI * 2);
+        ctx.fill();
+    } else {
+        // 两个停留段：极低亮度待机微点
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.24)';
+        ctx.beginPath();
+        ctx.arc(PUMP_LAMP_SD.s, PUMP_LAMP_SD.d, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // 5) 作业警示灯（围壳和坞边各 1 处：仅在关键动作前双闪约 1.5s，动作完成后熄灭）
+    if (state.sailWarnPulse > 0.02) {
+        const p = state.sailWarnPulse;
+        drawGlowDot(ctx, glowAmber, SAIL_WARN_LAMP_SD.s, SAIL_WARN_LAMP_SD.d + sinkD, 7.6, 0.58 * p);
+        ctx.fillStyle = `rgba(251, 191, 36, ${0.45 + 0.55 * p})`;
+        ctx.beginPath();
+        ctx.arc(SAIL_WARN_LAMP_SD.s, SAIL_WARN_LAMP_SD.d + sinkD, 1.55, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    if (state.dockWarnPulse > 0.02) {
+        const p = state.dockWarnPulse;
+        drawGlowDot(ctx, glowAmber, DOCK_WARN_LAMP_SD.s, DOCK_WARN_LAMP_SD.d, 7.8, 0.58 * p);
+        ctx.fillStyle = `rgba(251, 191, 36, ${0.45 + 0.55 * p})`;
+        ctx.beginPath();
+        ctx.arc(DOCK_WARN_LAMP_SD.s, DOCK_WARN_LAMP_SD.d, 1.55, 0, Math.PI * 2);
         ctx.fill();
     }
 }
 
 // =========================================================================
-// 导出入口：双层 2x 超采样静态烘焙（坞底 + 潜艇）+ 90s 循环动态水体 + 轻量动态灯光
+// 导出入口：三层 2x 超采样静态烘焙（坞底 + 潜艇本体 + 近侧鞍座）+ 90s 统一状态机动态水体/潜艇/灯光
 // =========================================================================
 export function getEastSubmarineDrydockProp(config) {
     const originX = (config && config.originX !== undefined) ? config.originX : 2140.1;
@@ -2598,11 +3396,12 @@ export function getEastSubmarineDrydockProp(config) {
                 return;
             }
 
-            const cacheKey = '__l8EastOhioSSGNV3_' + Math.round(originX) + '_' + Math.round(originY);
+            const cacheKey = '__l8EastOhioSSGNV5_' + Math.round(originX) + '_' + Math.round(originY);
             if (!window[cacheKey]) {
                 window[cacheKey] = {
                     dockCanvas: bakeLayer(drawDrydockFloorAndUnderSaddles),
                     subCanvas: bakeLayer(drawOhioSSGNStatic),
+                    nearSaddlesCanvas: bakeLayer(drawNearSideBilgeSaddlesOverLowerHull),
                 };
             }
             const layers = window[cacheKey];
@@ -2610,7 +3409,7 @@ export function getEastSubmarineDrydockProp(config) {
             const time = (typeof performance !== 'undefined' && performance.now)
                 ? (performance.now() * 0.001)
                 : ((Date.now() - MODULE_START_MS) * 0.001);
-            const waterState = getDrydockWaterState(time);
+            const opsState = getDrydockWaterState(time);
 
             // 1) 1:1 轴对齐贴图：风化土黄/铁锈红干船坞坞底 + 龙骨墩与远侧鞍座
             ctx.save();
@@ -2618,22 +3417,43 @@ export function getEastSubmarineDrydockProp(config) {
             ctx.drawImage(layers.dockCanvas, minX, minY, boxW, boxH);
             ctx.imageSmoothingEnabled = true;
 
-            // 2) 夹层动态水体：干湿过渡、残留水洼、半透明浑浊水体、进水涌流、抽水漩涡、工作灯摇曳倒影
+            // 2) 夹层动态水体：干湿过渡、残留水洼、半透明浑浊水体、进水涌流、抽水漩涡、工作灯反光、螺旋桨尾流
             ctx.save();
             ctx.translate(originX, originY);
             ctx.rotate(angle);
-            drawDrydockWaterUnderHull(ctx, time, waterState);
+            drawDrydockWaterUnderHull(ctx, time, opsState);
             ctx.restore();
 
-            // 3) 1:1 轴对齐贴图：潜艇本体 + 近侧鞍座上部斜撑 + 台风级式双层舱盖与三枚战斧露头 + 双 DDS + 围壳
+            // 3A) 底层动态推进器与水平艉舵（随艇身沉降 hullSinkD 同步位移）
+            const sinkWorldX = -opsState.hullSinkD * sinA;
+            const sinkWorldY = opsState.hullSinkD * cosA;
+            ctx.save();
+            ctx.translate(originX + sinkWorldX, originY + sinkWorldY);
+            ctx.rotate(angle);
+            drawDynamicSternPlanesAndPropeller(ctx, opsState);
+            ctx.restore();
+
+            // 3B) 1:1 轴对齐贴图：潜艇静态本体（随水位变化产生 0..1.6px 轻微沉降）
             ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(layers.subCanvas, minX, minY, boxW, boxH);
+            ctx.drawImage(layers.subCanvas, minX + sinkWorldX, minY + sinkWorldY, boxW, boxH);
             ctx.imageSmoothingEnabled = true;
 
-            // 4) 艇身下腹水线与鞍座下半部浸水膜、下腹潮湿风干带、抽水挂水滴 + 轻量动态灯光（含抽水泵状态灯）
+            // 3C) 近侧支撑鞍座上部斜撑（固定坐落于坞底，让艇身沉降压回鞍座）
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(layers.nearSaddlesCanvas, minX, minY, boxW, boxH);
+            ctx.imageSmoothingEnabled = true;
+
+            // 3D) 上层动态潜艇细节（导弹舱盖、SW DDS/SDV、鱼雷管盖、垂直艉舵、围壳舵、光电桅杆、通气孔气泡/水流）
+            ctx.save();
+            ctx.translate(originX + sinkWorldX, originY + sinkWorldY);
+            ctx.rotate(angle);
+            drawDynamicSubmarineOverHull(ctx, time, opsState);
+            ctx.restore();
+
+            // 4) 艇身下腹水线与鞍座下半部浸水膜、下腹潮湿风干带、抽水挂水滴 + 全部动态灯光
             ctx.translate(originX, originY);
             ctx.rotate(angle);
-            drawDrydockWaterOverLowerHullAndLights(ctx, time, waterState);
+            drawDrydockWaterOverLowerHullAndLights(ctx, time, opsState);
             ctx.restore();
         },
     };
