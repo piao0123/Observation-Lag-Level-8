@@ -89,6 +89,20 @@ const EQUIP_EDGE_LIGHTS = [
     { s: 665, d: 170.2 },
 ];
 
+// 排水不畅低洼处浑浊灰绿小积水（静态与轻量动态层共享，严格避开钢轨顶面与岸电接口箱）
+const GROUND_PUDDLES = [
+    // 其他区：截水沟堵段旁 (2处)、伸缩缝低洼、轨床低洼 (仅在双轨之间)、两扇装甲门门槛前凹陷
+    { id: 'grate_w', s: 294, d: 155.2, rx: 12.5, ry: 4.4, rot: 0.08, seed: 41, zone: 'other' },
+    { id: 'grate_e', s: 570, d: 155.6, rx: 13.0, ry: 4.5, rot: -0.06, seed: 53, zone: 'other' },
+    { id: 'joint_nw', s: 150, d: 175.8, rx: 9.8, ry: 4.8, rot: 0.14, seed: 67, zone: 'other' },
+    { id: 'rail_low', s: 412, d: 140.0, rx: 12.5, ry: 3.3, rot: 0.02, seed: 79, zone: 'rail' },
+    { id: 'door1_dip', s: 234, d: 170.6, rx: 9.0, ry: 3.3, rot: -0.09, seed: 89, zone: 'other' },
+    { id: 'door2_dip', s: 569, d: 170.8, rx: 8.4, ry: 3.2, rot: 0.07, seed: 97, zone: 'other' },
+    // 小车区：3×2 分块缝低洼角落 2 处（挪入西侧与东南侧绿色空档露出，样式不变）
+    { id: 'bay_sw_seam', s: 304, d: 243.5, rx: 12.2, ry: 4.8, rot: -0.08, seed: 113, zone: 'bay' },
+    { id: 'bay_mid_seam', s: 478, d: 237.5, rx: 9.4, ry: 4.1, rot: 0.11, seed: 127, zone: 'bay' },
+];
+
 function facHash(n) {
     const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
     return x - Math.floor(x);
@@ -157,80 +171,462 @@ function drawWeatheredLine(ctx, x1, y1, x2, y2, color, width, seed, segMin, segM
     }
 }
 
+// 边缘柔和晕开的径向污渍/水迹/泥晕（零硬边色块，零 shadowBlur）
+function drawSoftStain(ctx, x, y, rx, ry, rot, innerRgba, midRgba, outerRgba) {
+    if (rx <= 0.2 || ry <= 0.2) return;
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(rx, ry);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0.0, innerRgba);
+    g.addColorStop(0.55, midRgba);
+    g.addColorStop(1.0, outerRgba || 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+}
+
+// 顺坡流痕（锈水/油污/泥水顺坡向排水沟收窄晕开）
+function drawRunoffStreak(ctx, x1, y1, x2, y2, wStart, wEnd, rgbStr, baseAlpha, seed) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 1.5) return;
+    const steps = Math.max(4, Math.ceil(len / 3.2));
+    const ang = Math.atan2(dy, dx);
+    const nx = -Math.sin(ang);
+    const ny = Math.cos(ang);
+    for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const jitter = (facHash(seed + i * 5.7) - 0.5) * 1.6 * Math.sin(t * Math.PI);
+        const px = x1 + dx * t + nx * jitter;
+        const py = y1 + dy * t + ny * jitter;
+        const w = (wStart + (wEnd - wStart) * t) * (0.82 + facHash(seed + i * 9.3) * 0.36);
+        const a = baseAlpha * (0.65 + 0.35 * Math.sin(t * Math.PI)) * (1 - t * 0.32);
+        drawSoftStain(
+            ctx,
+            px,
+            py,
+            w * 1.45,
+            w * 0.72,
+            ang,
+            `rgba(${rgbStr}, ${a.toFixed(3)})`,
+            `rgba(${rgbStr}, ${(a * 0.42).toFixed(3)})`,
+            `rgba(${rgbStr}, 0)`
+        );
+    }
+}
+
+// 构造不规则有机积水轮廓（杜绝规则椭圆）
+function traceOrganicPuddle(ctx, cx, cy, rx, ry, rot, seed, scaleMul) {
+    const count = 14;
+    const mul = scaleMul || 1;
+    const pts = [];
+    for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        const wobble = 0.76 + facHash(seed + i * 3.9) * 0.38
+            + 0.11 * Math.sin(a * 3 + seed * 0.7)
+            + 0.08 * Math.cos(a * 2 - seed * 0.4);
+        const lx = Math.cos(a) * rx * mul * wobble;
+        const ly = Math.sin(a) * ry * mul * wobble;
+        const cr = Math.cos(rot);
+        const sr = Math.sin(rot);
+        pts.push([cx + lx * cr - ly * sr, cy + lx * sr + ly * cr]);
+    }
+    ctx.beginPath();
+    const last = pts[count - 1];
+    const first = pts[0];
+    ctx.moveTo((last[0] + first[0]) * 0.5, (last[1] + first[1]) * 0.5);
+    for (let i = 0; i < count; i++) {
+        const cur = pts[i];
+        const next = pts[(i + 1) % count];
+        ctx.quadraticCurveTo(cur[0], cur[1], (cur[0] + next[0]) * 0.5, (cur[1] + next[1]) * 0.5);
+    }
+    ctx.closePath();
+}
+
+// 浑浊灰绿工业小积水（与船坞积水同一套色系，边缘湿润浸润晕，不清澈、不亮蓝、不发光）
+function drawTurbidPuddle(ctx, p) {
+    ctx.save();
+    // 1) 外围柔和潮湿混凝土浸润圈
+    drawSoftStain(
+        ctx,
+        p.s,
+        p.d,
+        p.rx * 1.55,
+        p.ry * 1.60,
+        p.rot,
+        'rgba(20, 15, 10, 0.34)',
+        'rgba(24, 18, 12, 0.16)',
+        'rgba(24, 18, 12, 0)'
+    );
+    // 2) 浅层泥浆浸润边
+    traceOrganicPuddle(ctx, p.s, p.d, p.rx, p.ry, p.rot, p.seed, 1.12);
+    ctx.fillStyle = 'rgba(42, 33, 22, 0.36)';
+    ctx.fill();
+
+    // 3) 浑浊灰绿积水主体（干船坞同源 #243025 / rgba(38, 49, 37)）
+    traceOrganicPuddle(ctx, p.s, p.d, p.rx, p.ry, p.rot, p.seed, 1.0);
+    ctx.save();
+    ctx.clip();
+    drawSoftStain(
+        ctx,
+        p.s + p.rx * 0.08,
+        p.d + p.ry * 0.08,
+        p.rx * 1.15,
+        p.ry * 1.15,
+        p.rot,
+        'rgba(29, 39, 30, 0.84)',
+        'rgba(40, 52, 39, 0.70)',
+        'rgba(48, 58, 45, 0.32)'
+    );
+    // 浑浊沉积细淤泥斑（增加浑浊感，绝不透明见底）
+    drawSoftStain(
+        ctx,
+        p.s - p.rx * 0.22,
+        p.d + p.ry * 0.14,
+        p.rx * 0.55,
+        p.ry * 0.45,
+        p.rot + 0.3,
+        'rgba(58, 52, 36, 0.30)',
+        'rgba(58, 52, 36, 0.12)',
+        'rgba(58, 52, 36, 0)'
+    );
+    ctx.restore();
+
+    // 4) 极克制西北受光侧浑浊液面边缘微弱湿反光（非发光、低对比）
+    traceOrganicPuddle(ctx, p.s - 0.3, p.d - 0.3, p.rx, p.ry, p.rot, p.seed, 0.94);
+    ctx.strokeStyle = 'rgba(116, 126, 110, 0.15)';
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+    ctx.restore();
+}
+
+// 单个工装泥脚印（前掌+鞋跟分体，带细微泥浆毛边）
+function drawSingleBootprint(ctx, x, y, angle, side, alpha) {
+    if (alpha <= 0.03) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle + side * 0.08);
+
+    // 极轻泥晕底
+    ctx.fillStyle = `rgba(68, 52, 33, ${(alpha * 0.42).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(0.1, 0, 2.5, 1.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 深褐湿泥前掌（略偏宽圆头）
+    ctx.fillStyle = `rgba(30, 22, 14, ${alpha.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(1.05, side * 0.06, 1.38, 0.84, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 深褐湿泥鞋跟（后方分体小块）
+    ctx.beginPath();
+    ctx.ellipse(-1.25, -side * 0.04, 0.85, 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+}
+
+// 沿路径生成左右交替、朝向行走方向、泥量递减的泥脚印序列
+function drawBootprintTrail(ctx, waypoints, opts) {
+    if (!waypoints || waypoints.length < 2) return;
+    const stepLen = (opts && opts.stepLen) || 7.2;
+    const lateral = (opts && opts.lateral) || 1.35;
+    const startAlpha = (opts && opts.startAlpha) || 0.44;
+    const endAlpha = (opts && opts.endAlpha) || 0.11;
+    const startSide = (opts && opts.startSide) || 1;
+    const seed = (opts && opts.seed) || 1;
+
+    // 预先采样总长度
+    let totalLen = 0;
+    const segLens = [];
+    for (let i = 0; i < waypoints.length - 1; i++) {
+        const d = Math.hypot(waypoints[i + 1][0] - waypoints[i][0], waypoints[i + 1][1] - waypoints[i][1]);
+        segLens.push(d);
+        totalLen += d;
+    }
+    if (totalLen < 2) return;
+
+    const count = Math.max(2, Math.floor(totalLen / stepLen) + 1);
+    for (let k = 0; k < count; k++) {
+        const dist = Math.min(totalLen, k * stepLen + (facHash(seed + k * 7.1) - 0.5) * 0.9);
+        let acc = 0;
+        let segIdx = 0;
+        while (segIdx < segLens.length - 1 && acc + segLens[segIdx] < dist) {
+            acc += segLens[segIdx];
+            segIdx++;
+        }
+        const segL = Math.max(0.001, segLens[segIdx]);
+        const lt = clamp01((dist - acc) / segL);
+        const p0 = waypoints[segIdx];
+        const p1 = waypoints[segIdx + 1];
+        const cx = p0[0] + (p1[0] - p0[0]) * lt;
+        const cy = p0[1] + (p1[1] - p0[1]) * lt;
+        const heading = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
+        const side = (k % 2 === 0) ? startSide : -startSide;
+        const nx = -Math.sin(heading) * side * lateral;
+        const ny = Math.cos(heading) * side * lateral;
+        const prog = count > 1 ? k / (count - 1) : 0;
+        const alpha = (startAlpha + (endAlpha - startAlpha) * Math.pow(prog, 0.85))
+            * (0.86 + facHash(seed + k * 13.7) * 0.24);
+        drawSingleBootprint(ctx, cx + nx, cy + ny, heading, side, alpha);
+    }
+}
+
+// 做旧暗红限制区域虚线（带磨损掉漆与局部泥灰覆盖，不亮红、不发光）
+function drawWeatheredRedDashedSegment(ctx, x1, y1, x2, y2, seed) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const totalLen = Math.hypot(dx, dy);
+    if (totalLen < 2) return;
+    const ux = dx / totalLen;
+    const uy = dy / totalLen;
+
+    const dashLen = 8.6;
+    const gapLen = 5.4;
+    let cur = 0;
+    let idx = 0;
+
+    ctx.save();
+    ctx.lineCap = 'butt';
+    while (cur < totalLen - 0.8) {
+        const end = Math.min(totalLen, cur + dashLen);
+        const wearRoll = facHash(seed + idx * 11.3);
+        const baseAlpha = 0.42 + wearRoll * 0.24; // 压暗做旧，不刺眼
+
+        // 暗红漆底（深氧化铁红 #7e251e，受磨损断续）
+        ctx.strokeStyle = `rgba(134, 38, 30, ${baseAlpha.toFixed(3)})`;
+        ctx.lineWidth = 1.55;
+        ctx.beginPath();
+        ctx.moveTo(x1 + ux * cur, y1 + uy * cur);
+        ctx.lineTo(x1 + ux * end, y1 + uy * end);
+        ctx.stroke();
+
+        // 极细磨损刮痕/泥灰遮盖（部分虚线段局部变淡或出现小掉漆口）
+        if (facHash(seed + idx * 19.7) > 0.56) {
+            const chipT = cur + (end - cur) * (0.25 + facHash(seed + idx * 23.1) * 0.5);
+            const chipLen = 1.1 + facHash(seed + idx * 29.3) * 1.4;
+            ctx.strokeStyle = 'rgba(72, 60, 45, 0.58)';
+            ctx.lineWidth = 1.75;
+            ctx.beginPath();
+            ctx.moveTo(x1 + ux * chipT, y1 + uy * chipT);
+            ctx.lineTo(x1 + ux * Math.min(end, chipT + chipLen), y1 + uy * Math.min(end, chipT + chipLen));
+            ctx.stroke();
+        }
+
+        cur = end + gapLen;
+        idx++;
+    }
+    ctx.restore();
+}
+
+// 工业漏字模板风化地坪喷漆文字（带模板断桥微缝与局部做旧磨损，零发光）
+function drawStenciledFloorText(ctx, text, x, y, opts) {
+    const fontSize = (opts && opts.fontSize) || 6.4;
+    const color = (opts && opts.color) || 'rgba(196, 152, 46, 0.54)';
+    const align = (opts && opts.align) || 'center';
+    const seed = (opts && opts.seed) || 1;
+    const groundTint = (opts && opts.groundTint) || 'rgba(68, 57, 44, 0.62)';
+
+    ctx.save();
+    ctx.font = `bold ${fontSize}px monospace`;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+
+    // 测量范围并叠加漏字模板细缝与风化擦痕
+    const m = ctx.measureText(text);
+    const w = m.width;
+    const left = align === 'left' ? x : (align === 'right' ? x - w : x - w * 0.5);
+
+    ctx.strokeStyle = groundTint;
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(left - 0.5, y - fontSize * 0.12);
+    ctx.lineTo(left + w + 0.5, y - fontSize * 0.12);
+    ctx.stroke();
+
+    // 2~3 处极细混凝土风化泥灰局部遮盖，让字真正“落在地上”
+    for (let i = 0; i < 3; i++) {
+        const sx = left + (0.15 + facHash(seed + i * 7.7) * 0.72) * w;
+        const sy = y + (facHash(seed + i * 11.1) - 0.5) * fontSize * 0.55;
+        drawSoftStain(
+            ctx,
+            sx,
+            sy,
+            3.2 + facHash(seed + i * 13.3) * 3.0,
+            1.4 + facHash(seed + i * 17.9) * 1.1,
+            0.12,
+            groundTint,
+            'rgba(68, 57, 44, 0.18)',
+            'rgba(68, 57, 44, 0)'
+        );
+    }
+    ctx.restore();
+}
+
 // =========================================================================
-// 1. 静态烘焙底层：设备区三大地面分区、伸缩缝、排水沟格栅、龙门架轨道+止挡器、岸电/管线接口站、边缘灯壳
+// 1. 静态烘焙底层：设备区两区真实工业地面（小车区 + 其他区）、排水沟格栅、
+//    做旧暗红限制区域虚线、龙门架轨道+止挡器、岸电/管线接口站、边缘灯壳
 // =========================================================================
 function drawFixedFacilitiesGroundStatic(ctx) {
     ctx.save();
 
-    // --- 1A. 设备区总地坪基底（与干船坞同色系风化土黄褐混凝土，压暗融入夜间蓝图底色） ---
+    // --- 1A. 设备区总地坪基底（与干船坞同色系风化混凝土，删除格子色调块与随机椭圆斑） ---
     ctx.save();
     tracePoly(ctx, EQUIP_POLY_SD);
     ctx.clip();
 
-    // 整体外围轻微暗边收口
-    const baseGrad = ctx.createLinearGradient(0, 128, 0, 264);
-    baseGrad.addColorStop(0.00, '#4c4031'); // 紧邻船坞西南侧作业面土黄褐
-    baseGrad.addColorStop(0.48, '#473c2e'); // 装甲门整排同质作业面混凝土
-    baseGrad.addColorStop(1.00, '#41372a'); // 鱼雷小车区外沿深土褐
+    // 1) 其他区整片连续风化混凝土底面（明暗缓慢大尺度过渡，作为设备背景压在设备之下）
+    const baseGrad = ctx.createLinearGradient(95, 128, 680, 220);
+    baseGrad.addColorStop(0.00, '#493e30');
+    baseGrad.addColorStop(0.35, '#463b2d');
+    baseGrad.addColorStop(0.72, '#43382b');
+    baseGrad.addColorStop(1.00, '#3f3529');
     ctx.fillStyle = baseGrad;
     ctx.fillRect(90, 126, 620, 142);
 
-    // 1) 设备作业面与装甲门整排地面（d=128..194，整排统一延续上方设备区风化混凝土与 58px 分格伸缩缝，无缝衔接）
-    ctx.fillStyle = '#473c2e';
-    ctx.fillRect(95, 128, 605, 66);
+    // 极缓慢的大尺度混凝土干湿/风化明暗起伏（软边径向渐变，杜绝分块格子感）
+    drawSoftStain(ctx, 188, 160, 128, 42, -0.05, 'rgba(182, 154, 114, 0.065)', 'rgba(182, 154, 114, 0.025)', 'rgba(182, 154, 114, 0)');
+    drawSoftStain(ctx, 366, 152, 138, 36, 0.03, 'rgba(20, 15, 10, 0.085)', 'rgba(20, 15, 10, 0.032)', 'rgba(20, 15, 10, 0)');
+    drawSoftStain(ctx, 565, 164, 142, 40, -0.04, 'rgba(164, 138, 102, 0.055)', 'rgba(164, 138, 102, 0.020)', 'rgba(164, 138, 102, 0)');
+    drawSoftStain(ctx, 646, 174, 82, 32, 0.06, 'rgba(18, 13, 9, 0.075)', 'rgba(18, 13, 9, 0.026)', 'rgba(18, 13, 9, 0)');
 
-    // 作业面与装甲门排现浇混凝土连续分格伸缩缝（58px 模数贯通 d=128..194 + 轻微板间明暗差）
-    for (let sx = 104, idx = 0; sx < 698; sx += 58, idx++) {
-        const tone = ((idx * 13) % 5 - 2) * 0.015;
-        if (tone !== 0) {
-            ctx.fillStyle = tone > 0
-                ? `rgba(198, 168, 120, ${tone})`
-                : `rgba(22, 16, 10, ${-tone * 1.15})`;
-            ctx.fillRect(sx, 128, 58, 66);
-        }
-        ctx.strokeStyle = 'rgba(20, 14, 9, 0.44)';
+    // 细微混凝土骨料颗粒与微小风化微裂（低对比、极克制）
+    for (let i = 0; i < 240; i++) {
+        const gs = 100 + facHash(i * 4.7 + 1.3) * 594;
+        const gd = 129 + facHash(i * 8.3 + 5.9) * 63;
+        ctx.fillStyle = (i % 3 === 0)
+            ? 'rgba(184, 160, 124, 0.075)'
+            : 'rgba(18, 13, 9, 0.11)';
+        ctx.fillRect(gs, gd, 1.3, 1.1);
+    }
+
+    // 保留现浇混凝土 58px 模数伸缩缝（无板间格子色调块）与横向伸缩缝 (d=152, d=171)
+    for (let sx = 104; sx < 698; sx += 58) {
+        ctx.strokeStyle = 'rgba(20, 14, 9, 0.42)';
         ctx.lineWidth = 1.0;
         ctx.beginPath();
         ctx.moveTo(sx, 128);
         ctx.lineTo(sx, 194);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(182, 152, 110, 0.08)';
+        ctx.strokeStyle = 'rgba(182, 152, 110, 0.07)';
         ctx.beginPath();
-        ctx.moveTo(sx + 1, 128);
-        ctx.lineTo(sx + 1, 194);
+        ctx.moveTo(sx + 1.0, 128);
+        ctx.lineTo(sx + 1.0, 194);
         ctx.stroke();
     }
-    // 作业面横向伸缩缝（d=152 轨道南缘、d=171 设备/装甲门排接缝）
-    ctx.strokeStyle = 'rgba(20, 14, 9, 0.40)';
+    ctx.strokeStyle = 'rgba(20, 14, 9, 0.38)';
     ctx.lineWidth = 1.0;
     ctx.beginPath();
     ctx.moveTo(106, 152); ctx.lineTo(690, 152);
     ctx.moveTo(118, 171); ctx.lineTo(682, 171);
     ctx.stroke();
 
-    // 作业面与装甲门整排做旧铁锈红斑与机油污渍（自然跨越 d=132..190，与上方设备区浑然一体）
-    for (let i = 0; i < 32; i++) {
-        const rs = 114 + facHash(i * 4.3 + 2.1) * 564;
-        const rd = 132 + facHash(i * 7.7 + 5.3) * 56;
-        const rx = 10 + facHash(i * 9.1 + 1.4) * 20;
-        const ry = 3.5 + facHash(i * 11.9 + 3.8) * 6.5;
-        const rot = (facHash(i * 15.3) - 0.5) * 0.45;
-        const isRust = facHash(i * 19.7 + 2.0) > 0.38;
-        const alpha = 0.12 + facHash(i * 23.1 + 4.4) * 0.15;
-        ctx.save();
-        ctx.translate(rs, rd);
-        ctx.rotate(rot);
-        ctx.fillStyle = isRust
-            ? `rgba(114, 48, 28, ${alpha})`
-            : `rgba(30, 22, 14, ${alpha})`;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-    }
+    // --- 其他区有来路的泥污、锈水与磨损痕迹（全部软边晕开，顺坡向排水沟收） ---
+    // (a) 截水沟 (d=151.2) 与跨轨汇流沟 (s=156, 374, 592) 两侧泥水漫痕（近沟深褐湿泥，外缘土黄干泥）
+    const drainBands = [
+        [118, 156],
+        [208, 323],
+        [361, 430],
+        [482, 602],
+        [654, 678],
+    ];
+    drainBands.forEach(([x1, x2], bi) => {
+        const mid = (x1 + x2) * 0.5;
+        const half = (x2 - x1) * 0.5;
+        // 外层干泥土黄晕
+        drawSoftStain(ctx, mid, 152.0, half + 8, 9.5, 0, 'rgba(104, 83, 52, 0.16)', 'rgba(104, 83, 52, 0.07)', 'rgba(104, 83, 52, 0)');
+        // 近沟湿泥深褐漫痕
+        drawSoftStain(ctx, mid, 151.8, half + 3, 5.2, 0, 'rgba(32, 23, 14, 0.28)', 'rgba(32, 23, 14, 0.11)', 'rgba(32, 23, 14, 0)');
+        // 格栅淤堵段附近略宽的漫水淤泥晕
+        if (bi === 1 || bi === 3) {
+            const clogS = bi === 1 ? 294 : 570;
+            drawSoftStain(ctx, clogS, 154.5, 22, 8.2, 0.04, 'rgba(38, 28, 17, 0.28)', 'rgba(84, 66, 42, 0.14)', 'rgba(84, 66, 42, 0)');
+        }
+    });
+    CROSS_DRAIN_S.forEach((ds) => {
+        drawSoftStain(ctx, ds, 142.0, 9.5, 16.5, 0, 'rgba(34, 24, 15, 0.24)', 'rgba(88, 70, 44, 0.10)', 'rgba(88, 70, 44, 0)');
+        drawSoftStain(ctx, ds, 153.2, 14.5, 6.2, 0, 'rgba(36, 26, 16, 0.26)', 'rgba(92, 74, 48, 0.10)', 'rgba(92, 74, 48, 0)');
+    });
 
-    // 2) 鱼雷装载小车区（s=276..524, d=173.5..262.5，尺寸 248×89，填满两扇装甲门之间空间；绿线以外步行通道已全删）
+    // (b) 3 组岸电接口站阀门汇流排滴漏锈水痕（从右侧阀门区顺坡流向 d=151.2 截水沟及跨轨暗沟）
+    SHORE_STATIONS.forEach((st, idx) => {
+        const valveS = st.s + st.cabinetW + 10.5;
+        const dripEndS = idx === 0 ? 158 : (idx === 1 ? 426 : 596);
+        // 阀门底槽边缘锈水渗透晕
+        drawSoftStain(ctx, valveS, 169.8, 12.5, 5.0, 0.06, 'rgba(110, 46, 26, 0.28)', 'rgba(92, 40, 22, 0.12)', 'rgba(92, 40, 22, 0)');
+        drawSoftStain(ctx, valveS - 2, 152.2, 10.0, 4.2, -0.05, 'rgba(104, 44, 24, 0.24)', 'rgba(42, 30, 18, 0.10)', 'rgba(42, 30, 18, 0)');
+        // 顺坡流向截水沟/跨轨沟的细锈水流痕
+        drawRunoffStreak(ctx, valveS, 153.2, (valveS + dripEndS) * 0.5, 151.4, 3.2, 1.8, '108, 44, 24', 0.24, 301 + idx * 31);
+        drawRunoffStreak(ctx, valveS + 3.5, 169.2, valveS - 5.5, 173.8, 2.4, 1.3, '102, 42, 24', 0.18, 341 + idx * 29);
+    });
+
+    // 吊臂基座外围 (s=327..357, d=133..163) 润滑油污与锈水顺坡向 s=374 跨轨沟收
+    drawSoftStain(ctx, 342, 162.8, 20, 7.5, 0.04, 'rgba(24, 18, 12, 0.30)', 'rgba(98, 44, 26, 0.14)', 'rgba(98, 44, 26, 0)');
+    drawRunoffStreak(ctx, 355, 160.5, 373, 152.0, 3.4, 1.9, '96, 42, 24', 0.22, 409);
+
+    // (c) 两扇装甲门 (D-01: s=215..269, D-02: s=531..585) 门槛踩踏泥浆 + 门扇扫开扇形区混凝土侧磨损泥痕
+    [
+        { openC: 242, hingeS: 212.5, dir: 1, seed: 501 },
+        { openC: 558, hingeS: 587.5, dir: -1, seed: 547 },
+    ].forEach((dm) => {
+        // 内侧门槛高频踩踏泥浆（湿泥核心 + 干泥土黄外晕，顺坡向北侧截水沟轻微衰减）
+        drawSoftStain(ctx, dm.openC, 171.2, 24, 6.8, 0, 'rgba(34, 24, 15, 0.36)', 'rgba(84, 66, 42, 0.18)', 'rgba(84, 66, 42, 0)');
+        drawSoftStain(ctx, dm.openC - dm.dir * 3, 165.5, 19, 6.2, dm.dir * 0.08, 'rgba(94, 74, 46, 0.18)', 'rgba(94, 74, 46, 0.07)', 'rgba(94, 74, 46, 0)');
+        // 门扇底缘在门槛混凝土外沿 (d=186..194) 反复扫擦留下的弧形泥磨痕
+        drawSoftStain(ctx, dm.openC, 192.4, 24, 3.8, 0, 'rgba(30, 21, 13, 0.34)', 'rgba(86, 68, 44, 0.14)', 'rgba(86, 68, 44, 0)');
+        ctx.save();
+        ctx.strokeStyle = 'rgba(26, 19, 12, 0.24)';
+        [24, 38, 50].forEach((rad, ri) => {
+            ctx.lineWidth = ri === 2 ? 2.2 : 1.4;
+            ctx.beginPath();
+            if (dm.dir > 0) {
+                ctx.arc(dm.hingeS, 190.0, rad, -0.06, 0.24);
+            } else {
+                ctx.arc(dm.hingeS, 190.0, rad, Math.PI - 0.24, Math.PI + 0.06);
+            }
+            ctx.stroke();
+        });
+        ctx.restore();
+    });
+
+    // (d) 其他区功能性地坪模板文字（克制、风化漏字喷漆，严格位于小车区之外且避开门洞/机柜）
+    drawStenciledFloorText(ctx, 'RESTRICTED AREA', 166, 185.8, {
+        fontSize: 5.5,
+        color: 'rgba(156, 48, 38, 0.56)',
+        align: 'center',
+        seed: 611,
+        groundTint: 'rgba(69, 58, 45, 0.62)',
+    });
+    drawStenciledFloorText(ctx, 'RESTRICTED AREA', 633, 185.8, {
+        fontSize: 5.5,
+        color: 'rgba(156, 48, 38, 0.56)',
+        align: 'center',
+        seed: 619,
+        groundTint: 'rgba(66, 56, 43, 0.62)',
+    });
+    drawStenciledFloorText(ctx, 'RAIL CLEAR', 397, 162.2, {
+        fontSize: 5.4,
+        color: 'rgba(198, 190, 174, 0.42)',
+        align: 'center',
+        seed: 631,
+        groundTint: 'rgba(68, 57, 44, 0.60)',
+    });
+    drawStenciledFloorText(ctx, 'KEEP CLEAR', 524, 162.5, {
+        fontSize: 5.4,
+        color: 'rgba(198, 190, 174, 0.42)',
+        align: 'center',
+        seed: 643,
+        groundTint: 'rgba(67, 56, 44, 0.60)',
+    });
+
+    // 2) 小车区（严格裁切于 TORPEDO_BAY_RECT：s=276..524, d=173.5..262.5，范围/标线/编号一寸不动）
     ctx.save();
     ctx.beginPath();
     ctx.rect(TORPEDO_BAY_RECT.s, TORPEDO_BAY_RECT.d, TORPEDO_BAY_RECT.w, TORPEDO_BAY_RECT.h);
@@ -241,50 +637,50 @@ function drawFixedFacilitiesGroundStatic(ctx) {
     const bW = TORPEDO_BAY_RECT.w;
     const bH = TORPEDO_BAY_RECT.h;
 
-    // 重载停放区偏深厚重混凝土地坪（明确区别于外侧浅色步行通道）
-    const bayGrad = ctx.createLinearGradient(0, bD, 0, bD + bH);
+    // 保留深一档重载混凝土底色（缓慢大尺度明暗过渡 + 细微骨料，删除随机椭圆斑）
+    const bayGrad = ctx.createLinearGradient(bS, bD, bS + bW * 0.25, bD + bH);
     bayGrad.addColorStop(0.0, '#3e3529');
-    bayGrad.addColorStop(0.5, '#42382b');
-    bayGrad.addColorStop(1.0, '#382f24');
+    bayGrad.addColorStop(0.5, '#41372b');
+    bayGrad.addColorStop(1.0, '#372e23');
     ctx.fillStyle = bayGrad;
     ctx.fillRect(bS, bD, bW, bH);
 
-    // 停放区重载混凝土分块缝（3×2 现浇重型板）
-    ctx.strokeStyle = 'rgba(18, 13, 8, 0.52)';
-    ctx.lineWidth = 1.05;
+    // 柔和重载混凝土明暗过渡与细颗粒
+    drawSoftStain(ctx, bS + bW * 0.52, bD + bH * 0.46, 98, 34, 0.02, 'rgba(20, 15, 10, 0.11)', 'rgba(20, 15, 10, 0.04)', 'rgba(20, 15, 10, 0)');
+    drawSoftStain(ctx, bS + bW * 0.22, bD + bH * 0.30, 62, 24, -0.05, 'rgba(176, 150, 114, 0.055)', 'rgba(176, 150, 114, 0.018)', 'rgba(176, 150, 114, 0)');
+    for (let i = 0; i < 110; i++) {
+        const gs = bS + 4 + facHash(i * 6.1 + 19.3) * (bW - 8);
+        const gd = bD + 4 + facHash(i * 9.7 + 41.2) * (bH - 8);
+        ctx.fillStyle = (i % 3 === 0)
+            ? 'rgba(168, 146, 114, 0.065)'
+            : 'rgba(16, 11, 7, 0.12)';
+        ctx.fillRect(gs, gd, 1.3, 1.1);
+    }
+
+    // 保留 3×2 重载混凝土分块缝（微带缝内沉积暗灰）
+    ctx.strokeStyle = 'rgba(18, 13, 8, 0.54)';
+    ctx.lineWidth = 1.1;
     [bS + bW / 3, bS + (bW * 2) / 3].forEach((bx) => {
         ctx.beginPath();
         ctx.moveTo(bx, bD);
         ctx.lineTo(bx, bD + bH);
         ctx.stroke();
+        ctx.strokeStyle = 'rgba(170, 148, 114, 0.06)';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(bx + 1.0, bD);
+        ctx.lineTo(bx + 1.0, bD + bH);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(18, 13, 8, 0.54)';
+        ctx.lineWidth = 1.1;
     });
     ctx.beginPath();
     ctx.moveTo(bS, bD + bH * 0.5);
     ctx.lineTo(bS + bW, bD + bH * 0.5);
     ctx.stroke();
 
-    // 重型装载小车长期碾压留下的纵向深色轮迹与液压油渍/锈渍（纯地面痕迹，绝不画车体）
-    [bD + 22, bD + 56].forEach((ty) => {
-        ctx.fillStyle = 'rgba(24, 19, 13, 0.24)';
-        ctx.fillRect(bS + 16, ty - 2.8, bW - 32, 5.6);
-        ctx.fillStyle = 'rgba(16, 12, 8, 0.16)';
-        ctx.fillRect(bS + 22, ty - 1.4, bW - 44, 2.8);
-    });
-    for (let i = 0; i < 12; i++) {
-        const ox = bS + 16 + facHash(i * 5.9 + 73) * (bW - 32);
-        const oy = bD + 9 + facHash(i * 11.3 + 29) * (bH - 19);
-        const orx = 6 + facHash(i * 4.1) * 11;
-        const ory = 2.8 + facHash(i * 6.3) * 4.5;
-        ctx.fillStyle = (i % 3 === 0)
-            ? 'rgba(104, 46, 26, 0.20)'
-            : 'rgba(24, 18, 12, 0.22)';
-        ctx.beginPath();
-        ctx.ellipse(ox, oy, orx, ory, 0.12, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // 做旧黄色停车框角标 + 内部停靠对中导向线 + 轮挡线（非整圈亮黄警示带，仅真实功能停放标线）
-    const yellowLine = 'rgba(196, 148, 34, 0.66)';
+    // 保留黄色停车框角标 + 分段边线 + 对中虚线 + 轮位横刻度（位置不动）
+    const yellowLine = 'rgba(196, 148, 34, 0.64)';
     const cornerL = 24;
     const xL = bS + 4.5;
     const xR = bS + bW - 4.5;
@@ -293,32 +689,26 @@ function drawFixedFacilitiesGroundStatic(ctx) {
     ctx.strokeStyle = yellowLine;
     ctx.lineWidth = 1.9;
     ctx.beginPath();
-    // NW
     ctx.moveTo(xL, yT + cornerL * 0.65); ctx.lineTo(xL, yT); ctx.lineTo(xL + cornerL, yT);
-    // NE
     ctx.moveTo(xR - cornerL, yT); ctx.lineTo(xR, yT); ctx.lineTo(xR, yT + cornerL * 0.65);
-    // SW
     ctx.moveTo(xL, yB - cornerL * 0.65); ctx.lineTo(xL, yB); ctx.lineTo(xL + cornerL, yB);
-    // SE
     ctx.moveTo(xR - cornerL, yB); ctx.lineTo(xR, yB); ctx.lineTo(xR, yB - cornerL * 0.65);
     ctx.stroke();
 
-    // 停放位分段边线（磨损断续黄线）与车轮对中基准线
-    drawWeatheredLine(ctx, xL + 32, yT, xR - 32, yT, 'rgba(196, 148, 34, 0.42)', 1.3, 211, 18, 32, 6);
-    drawWeatheredLine(ctx, xL + 32, yB, xR - 32, yB, 'rgba(196, 148, 34, 0.42)', 1.3, 223, 18, 32, 6);
+    drawWeatheredLine(ctx, xL + 32, yT, xR - 32, yT, 'rgba(196, 148, 34, 0.40)', 1.3, 211, 18, 32, 6);
+    drawWeatheredLine(ctx, xL + 32, yB, xR - 32, yB, 'rgba(196, 148, 34, 0.40)', 1.3, 223, 18, 32, 6);
 
-    // 中心纵向对中基准虚线与双侧轮挡横标
     ctx.save();
     ctx.setLineDash([8, 6]);
-    ctx.strokeStyle = 'rgba(198, 152, 38, 0.45)';
+    ctx.strokeStyle = 'rgba(198, 152, 38, 0.44)';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(bS + 28, bD + 39);
     ctx.lineTo(bS + bW - 28, bD + 39);
     ctx.stroke();
     ctx.restore();
-    // 轮位横刻度（供后续小车精准停靠对齐）
-    ctx.strokeStyle = 'rgba(218, 212, 198, 0.42)';
+
+    ctx.strokeStyle = 'rgba(218, 212, 198, 0.40)';
     ctx.lineWidth = 1.4;
     [bS + 46, bS + bW - 46].forEach((ws) => {
         ctx.beginPath();
@@ -327,20 +717,191 @@ function drawFixedFacilitiesGroundStatic(ctx) {
         ctx.stroke();
     });
 
-    // 小车区地面功能编号（ORD-BAY 01 / MAX 12T，随新停放区整组迁移）
-    ctx.font = 'bold 6.8px monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(206, 158, 44, 0.56)';
-    ctx.fillText('ORD-BAY 01', bS + 10, bD + 11.5);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(212, 206, 192, 0.36)';
-    ctx.fillText('MAX 12T', bS + bW - 10, bD + 11.5);
+    // 小车区专属模板编号（ORD-BAY 01 / MAX 12T / RESTRICTED，严格位于小车区内）
+    drawStenciledFloorText(ctx, 'ORD-BAY 01', bS + 10, bD + 11.5, {
+        fontSize: 6.8,
+        color: 'rgba(206, 158, 44, 0.56)',
+        align: 'left',
+        seed: 701,
+        groundTint: 'rgba(60, 51, 39, 0.62)',
+    });
+    drawStenciledFloorText(ctx, 'MAX 12T', bS + bW - 10, bD + 11.5, {
+        fontSize: 6.8,
+        color: 'rgba(212, 206, 192, 0.38)',
+        align: 'right',
+        seed: 709,
+        groundTint: 'rgba(60, 51, 39, 0.62)',
+    });
+    drawStenciledFloorText(ctx, 'RESTRICTED', bS + 34, bD + bH - 13.5, {
+        fontSize: 5.4,
+        color: 'rgba(154, 48, 38, 0.52)',
+        align: 'center',
+        seed: 719,
+        groundTint: 'rgba(56, 47, 36, 0.64)',
+    });
+
+    // --- 小车区真实碾压轮迹（替代笔直色带：宽窄深浅变化 + 进出弧形转向痕 + 轮挡压痕与橡胶黑印 + 灰尘遮盖） ---
+    const trackYs = [bD + 22, bD + 56];
+    // (1) 进出停放位的弧形转向痕（由西南入口 s=350..450 转向切入主轮迹，柔和淡出）
+    ctx.save();
+    ctx.lineCap = 'round';
+    const steerArcs = [
+        // 驶入向西切入两条主轮迹
+        { p0: [386, bD + bH + 1], c1: [376, bD + 66], p2: [316, bD + 56], a: 0.16, w: 4.4 },
+        { p0: [414, bD + bH + 1], c1: [392, bD + 44], p2: [324, bD + 22], a: 0.14, w: 4.1 },
+        // 驶入向东切入两条主轮迹
+        { p0: [412, bD + bH + 1], c1: [426, bD + 66], p2: [484, bD + 56], a: 0.15, w: 4.2 },
+        { p0: [388, bD + bH + 1], c1: [412, bD + 44], p2: [478, bD + 22], a: 0.12, w: 3.8 },
+    ];
+    steerArcs.forEach((arc) => {
+        ctx.strokeStyle = `rgba(20, 15, 10, ${arc.a})`;
+        ctx.lineWidth = arc.w;
+        ctx.beginPath();
+        ctx.moveTo(arc.p0[0], arc.p0[1]);
+        ctx.quadraticCurveTo(arc.c1[0], arc.c1[1], arc.p2[0], arc.p2[1]);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(12, 9, 6, ${(arc.a * 0.65).toFixed(3)})`;
+        ctx.lineWidth = arc.w * 0.48;
+        ctx.beginPath();
+        ctx.moveTo(arc.p0[0], arc.p0[1]);
+        ctx.quadraticCurveTo(arc.c1[0], arc.c1[1], arc.p2[0], arc.p2[1]);
+        ctx.stroke();
+    });
+    ctx.restore();
+
+    // (2) 两条纵向主碾压轮迹（宽窄深浅分段变化 + 胎面橡胶微暗印 + 边缘浮尘半遮）
+    trackYs.forEach((ty, ti) => {
+        const startS = bS + 24;
+        const endS = bS + bW - 24;
+        const steps = 38;
+        for (let i = 0; i < steps; i++) {
+            const t = i / (steps - 1);
+            const sx = startS + (endS - startS) * t;
+            const env = Math.sin(t * Math.PI); // 两端渐轻，停放段深
+            const wobbleY = Math.sin(t * 7.5 + ti * 2.1) * 0.75 + (facHash(i * 5.3 + ti * 31) - 0.5) * 0.65;
+            const halfW = (2.2 + env * 1.45) * (0.85 + facHash(i * 8.9 + ti * 17) * 0.34);
+            const alpha = (0.11 + env * 0.16) * (0.76 + facHash(i * 11.7 + ti * 23) * 0.42);
+            drawSoftStain(
+                ctx,
+                sx,
+                ty + wobbleY,
+                5.4,
+                halfW,
+                (facHash(i * 3.1 + ti) - 0.5) * 0.08,
+                `rgba(18, 14, 10, ${alpha.toFixed(3)})`,
+                `rgba(24, 18, 12, ${(alpha * 0.45).toFixed(3)})`,
+                'rgba(24, 18, 12, 0)'
+            );
+            // 细橡胶双胎纹暗痕
+            if (i % 2 === 0 && env > 0.25) {
+                ctx.fillStyle = `rgba(12, 9, 6, ${(alpha * 0.52).toFixed(3)})`;
+                ctx.fillRect(sx - 2.0, ty + wobbleY - halfW * 0.45, 3.6, 0.85);
+                ctx.fillRect(sx - 1.6, ty + wobbleY + halfW * 0.22, 3.2, 0.85);
+            }
+        }
+
+        // (3) 轮挡位置橡胶黑印与止挡压痕（位于 bS+46 与 bS+bW-46 四处停轮点）
+        [bS + 46, bS + bW - 46].forEach((ws, wi) => {
+            drawSoftStain(
+                ctx,
+                ws + (wi === 0 ? 1.5 : -1.5),
+                ty,
+                9.5,
+                4.1,
+                0,
+                'rgba(12, 10, 8, 0.42)',
+                'rgba(18, 14, 10, 0.18)',
+                'rgba(18, 14, 10, 0)'
+            );
+            // 轮挡铁楔压痕微凹暗线
+            ctx.strokeStyle = 'rgba(10, 8, 6, 0.52)';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(ws + (wi === 0 ? -2.2 : 2.2), ty - 3.6);
+            ctx.lineTo(ws + (wi === 0 ? -2.2 : 2.2), ty + 3.6);
+            ctx.stroke();
+            // 轮迹旁锈水顺坡向南渗流
+            drawRunoffStreak(
+                ctx,
+                ws + (wi === 0 ? 4 : -4),
+                ty + 3.5,
+                ws + (wi === 0 ? 6 : -6),
+                Math.min(bD + bH - 6, ty + 16),
+                2.6,
+                1.4,
+                '102, 44, 24',
+                0.22,
+                751 + ti * 41 + wi * 17
+            );
+        });
+
+        // (4) 边缘被干混凝土浮尘盖住一部分（破除机械感）
+        [0.18, 0.46, 0.77].forEach((ft, fi) => {
+            const dx = startS + (endS - startS) * ft;
+            const sideSign = (fi + ti) % 2 === 0 ? -1 : 1;
+            drawSoftStain(
+                ctx,
+                dx,
+                ty + sideSign * 3.1,
+                13.5,
+                3.6,
+                sideSign * 0.06,
+                'rgba(104, 88, 66, 0.22)',
+                'rgba(104, 88, 66, 0.09)',
+                'rgba(104, 88, 66, 0)'
+            );
+        });
+    });
+
+    // --- 小车区有位置逻辑的油渍/泥水/积水（仅在绿色空档内挪位露出，样式与内容不变） ---
+    // (1) 液压油滴漏（挪至中上绿空档 s≈406 与东南绿空档 s≈468，完全露出）
+    drawSoftStain(ctx, 408, bD + 26.5, 9.2, 6.2, 0.08, 'rgba(14, 11, 8, 0.44)', 'rgba(20, 16, 11, 0.22)', 'rgba(20, 16, 11, 0)');
+    drawSoftStain(ctx, 466, bD + 50.5, 11.5, 6.4, -0.10, 'rgba(12, 9, 7, 0.38)', 'rgba(18, 14, 10, 0.16)', 'rgba(18, 14, 10, 0)');
+    drawSoftStain(ctx, 488, bD + 57.5, 6.8, 3.8, 0.16, 'rgba(14, 11, 8, 0.32)', 'rgba(20, 16, 11, 0.12)', 'rgba(20, 16, 11, 0)');
+    // 液压油微弱顺坡南渗流痕（位于东南绿空档内，流向南侧集水沟）
+    drawRunoffStreak(ctx, 468, bD + 54.0, 470, bD + 76.0, 3.2, 1.5, '24, 18, 12', 0.22, 811);
+
+    // (2) 南侧集水沟 (d=258.5) 向小车区内漫的泥水边（干泥外晕 + 湿泥深褐漫边）
+    drawSoftStain(ctx, 400, 256.8, 118, 10.5, 0, 'rgba(30, 22, 14, 0.32)', 'rgba(84, 67, 44, 0.14)', 'rgba(84, 67, 44, 0)');
+    [288, 355, 448, 512].forEach((ms, mi) => {
+        drawSoftStain(
+            ctx,
+            ms,
+            254.2,
+            18 + (mi % 2) * 5,
+            7.2,
+            (mi - 1.5) * 0.05,
+            'rgba(28, 20, 12, 0.30)',
+            'rgba(78, 62, 40, 0.12)',
+            'rgba(78, 62, 40, 0)'
+        );
+    });
+
+    // (3) 小车区分块缝低洼角落 2 处浑浊灰绿小积水（与船坞积水同色系，不清澈不发光）
+    GROUND_PUDDLES.filter((p) => p.zone === 'bay').forEach((p) => drawTurbidPuddle(ctx, p));
+
+    // (4) 小车区周边绕车检查、挂钩作业的泥脚印（仅在绿色空档与北缘通道内露出，左右交替、深浅递减）
+    // 北侧绕车巡检步道 (d≈bD+8.5，位于上排小车北侧空档)
+    drawBootprintTrail(ctx, [[304, bD + 8.6], [356, bD + 8.3], [408, bD + 9.0]], {
+        stepLen: 9.2, lateral: 1.25, startAlpha: 0.34, endAlpha: 0.11, startSide: 1, seed: 841,
+    });
+    // 西端挂钩作业绕行 (s≈bS+17..22，完全位于西侧绿空档 s=276..330)
+    drawBootprintTrail(ctx, [[bS + 20, bD + 72], [bS + 17, bD + 44], [bS + 21, bD + 24]], {
+        stepLen: 9.4, lateral: 1.2, startAlpha: 0.36, endAlpha: 0.13, startSide: -1, seed: 857,
+    });
+    // 东端挂钩作业绕行 (s≈bS+bW-19，完全位于东侧绿空档 s=497..524)
+    drawBootprintTrail(ctx, [[bS + bW - 21, bD + 72], [bS + bW - 17, bD + 46], [bS + bW - 20, bD + 26]], {
+        stepLen: 9.6, lateral: 1.2, startAlpha: 0.34, endAlpha: 0.12, startSide: 1, seed: 877,
+    });
+    // 东南绿空档绕车检查余痕 (s=454..496, d≈bD+73.0，完全避开下排三叉戟占位)
+    drawBootprintTrail(ctx, [[454, bD + 73.2], [496, bD + 72.4]], {
+        stepLen: 9.0, lateral: 1.25, startAlpha: 0.32, endAlpha: 0.12, startSide: -1, seed: 887,
+    });
 
     ctx.restore(); // end torpedo bay clip
 
-    // --- 1B. 设备区地坪排水沟系统（与船坞集水坑 s=156, 374, 592 衔接的静态铸铁格栅槽与集水口） ---
-    // 1) 设备区作业南缘纵向集水沟（d=169.0，避开接口站底座仅在空档/前缘切槽并连通三条北向跨轨暗沟）
+    // --- 1B. 设备区地坪排水沟系统（与船坞集水坑 s=156, 374, 592 衔接的静态铸铁格栅槽与集水口，走向不变） ---
     const drawGrateSegment = (x1, y1, x2, y2, width) => {
         const isHoriz = Math.abs(x2 - x1) >= Math.abs(y2 - y1);
         const minX = Math.min(x1, x2);
@@ -381,7 +942,7 @@ function drawFixedFacilitiesGroundStatic(ctx) {
         ctx.restore();
     };
 
-    // 沿 d=152 轨道南缘的防积水截水浅沟（分段避让接口站前检修垫块及 s=327..357 吊臂基座）
+    // 沿 d=151.2 轨道南缘的防积水截水浅沟（分段避让接口站前检修垫块及 s=327..357 吊臂基座）
     drawGrateSegment(118, 151.2, 156, 151.2, 3.6);
     drawGrateSegment(208, 151.2, 323, 151.2, 3.6);
     drawGrateSegment(361, 151.2, 430, 151.2, 3.6);
@@ -399,7 +960,7 @@ function drawFixedFacilitiesGroundStatic(ctx) {
         ctx.strokeRect(ds - 4.2, 128.0, 8.4, 3.6);
     });
 
-    // 鱼雷小车区南侧横向集水沟（随小车区迁至 d=258.5, s=282..518）与两端小型方形地漏集水口
+    // 鱼雷小车区南侧横向集水沟（d=258.5, s=282..518）与两端小型方形地漏集水口
     drawGrateSegment(282, 258.5, 518, 258.5, 4.0);
     [286, 514].forEach((sx) => {
         ctx.fillStyle = '#241b14';
@@ -415,11 +976,51 @@ function drawFixedFacilitiesGroundStatic(ctx) {
         ctx.stroke();
     });
 
-    // --- 1C. 作业区边缘做旧黄安全标线（沿 d=129.4 坞沿与 d=170.8 分界线，非整圈高亮警示带） ---
-    drawWeatheredLine(ctx, 100, 129.4, 696, 129.4, 'rgba(196, 148, 34, 0.62)', 1.5, 301, 22, 44, 6);
-    drawWeatheredLine(ctx, 120, 170.8, 678, 170.8, 'rgba(196, 148, 34, 0.56)', 1.4, 317, 24, 48, 6);
+    // --- 1C. 坞沿做旧黄安全线 (d=129.0) + 其他区低洼小积水与沿路线泥脚印 ---
+    drawWeatheredLine(ctx, 100, 129.0, 696, 129.0, 'rgba(196, 148, 34, 0.56)', 1.35, 301, 22, 44, 6);
 
-    // --- 1D. 龙门架轨道带（严格 s=110..694, d=128..152，总长 584px，轨距 12px：d=134 & d=146） ---
+    // 其他区低洼小积水（格栅堵段旁、伸缩缝低洼、门槛前凹陷；绝不漫轨顶/不淹接口箱）
+    GROUND_PUDDLES.filter((p) => p.zone === 'other').forEach((p) => drawTurbidPuddle(ctx, p));
+
+    // 其他区沿路线泥脚印（装甲门前进出、接口站操作位前、跨轨沟跨越处；左右交替、泥量递减）
+    // (1) D-01 装甲门进出脚印（从门槛外步入设备区并转向西侧作业道）
+    drawBootprintTrail(ctx, [[245, 192.5], [242, 173.5], [234, 165.5], [218, 159.5]], {
+        stepLen: 6.6, lateral: 1.3, startAlpha: 0.44, endAlpha: 0.12, startSide: 1, seed: 1009,
+    });
+    // (2) D-02 装甲门进出脚印（从门槛外步入并转向东侧作业道/SP-03）
+    drawBootprintTrail(ctx, [[555, 192.5], [558, 173.5], [566, 165.5], [582, 159.5]], {
+        stepLen: 6.6, lateral: 1.3, startAlpha: 0.44, endAlpha: 0.12, startSide: -1, seed: 1019,
+    });
+    // (3) 岸电接口站操作位前脚印（面向机柜/阀门操作面 -d 方向站立与侧移）
+    [
+        [174, 174.4, -Math.PI * 0.52, -1, 0.34],
+        [178.2, 174.1, -Math.PI * 0.48, 1, 0.30],
+        [191, 173.8, -Math.PI * 0.54, -1, 0.36],
+        [195.2, 174.2, -Math.PI * 0.46, 1, 0.28],
+        // SP-02 紧贴 d=171.6 侧向操作站位（严守小车区 d=173.5 以北）
+        [448, 171.5, -Math.PI * 0.44, -1, 0.32],
+        [453, 171.4, -Math.PI * 0.52, 1, 0.28],
+        [466, 171.6, -Math.PI * 0.48, -1, 0.34],
+        // SP-03 前方操作站位
+        [618, 174.2, -Math.PI * 0.50, -1, 0.34],
+        [622.2, 173.9, -Math.PI * 0.47, 1, 0.28],
+        [635, 173.8, -Math.PI * 0.53, -1, 0.36],
+        [639.2, 174.3, -Math.PI * 0.48, 1, 0.26],
+    ].forEach(([bx, by, bang, bside, balpha]) => {
+        drawSingleBootprint(ctx, bx, by, bang, bside, balpha);
+    });
+    // (4) 跨轨汇流沟跨越处脚印（s=156, 374, 592 附近沿作业步道跨越）
+    drawBootprintTrail(ctx, [[146, 160.5], [156, 159.0], [166, 161.2]], {
+        stepLen: 6.8, lateral: 1.25, startAlpha: 0.36, endAlpha: 0.14, startSide: 1, seed: 1031,
+    });
+    drawBootprintTrail(ctx, [[363, 159.5], [374, 158.2], [386, 159.8]], {
+        stepLen: 7.2, lateral: 1.25, startAlpha: 0.35, endAlpha: 0.14, startSide: -1, seed: 1039,
+    });
+    drawBootprintTrail(ctx, [[581, 159.8], [592, 158.4], [603, 160.2]], {
+        stepLen: 7.0, lateral: 1.25, startAlpha: 0.36, endAlpha: 0.14, startSide: 1, seed: 1049,
+    });
+
+    // --- 1D. 龙门架轨道带（严格 s=110..694, d=128..152，总长 584px，轨距 12px：d=134 & d=146，原结构不动） ---
     ctx.save();
     // 1) 嵌入式混凝土/碎石道砟轨床（与周围地面齐平，仅以压暗道床色与两侧埋入式钢护边区分）
     ctx.fillStyle = '#372e24';
@@ -434,6 +1035,12 @@ function drawFixedFacilitiesGroundStatic(ctx) {
             : 'rgba(128, 108, 84, 0.16)';
         ctx.fillRect(gs, gd, 1.4, 1.2);
     }
+
+    // 轨间油泥与轨床低洼小积水（严格绘于轨床内部、双钢轨之下，绝不覆盖钢轨顶面）
+    drawSoftStain(ctx, 262, 140.0, 44, 5.2, 0, 'rgba(18, 14, 10, 0.34)', 'rgba(26, 20, 14, 0.14)', 'rgba(26, 20, 14, 0)');
+    drawSoftStain(ctx, 342, 140.0, 22, 5.0, 0, 'rgba(22, 16, 11, 0.32)', 'rgba(92, 42, 24, 0.12)', 'rgba(92, 42, 24, 0)');
+    drawSoftStain(ctx, 515, 140.0, 32, 4.6, 0, 'rgba(20, 15, 10, 0.24)', 'rgba(20, 15, 10, 0.08)', 'rgba(20, 15, 10, 0)');
+    GROUND_PUDDLES.filter((p) => p.zone === 'rail').forEach((p) => drawTurbidPuddle(ctx, p));
 
     // 轨床两侧嵌入式钢护沿槽边
     ctx.strokeStyle = '#221a12';
@@ -557,6 +1164,38 @@ function drawFixedFacilitiesGroundStatic(ctx) {
     drawRailEndStop(115, 1);  // 西端止挡（s=112..118）
     drawRailEndStop(689, -1); // 东端止挡（s=686..692）
     ctx.restore();
+
+    // --- 1D-bis. 两区无缝衔接的做旧暗红限制区域虚线（绘于轨床之后、接口站之前，绝不压盖钢轨/盖板/止挡） ---
+    // 1) 其他区作业范围外缘：北侧近坞沿 (d=129.6，在止挡/跨轨沟/电缆盖板处留断口)、西北斜边、西南边 (两扇装甲门前留断口)、东南斜边
+    drawWeatheredRedDashedSegment(ctx, 98.5, 129.6, 109.5, 129.6, 901);
+    drawWeatheredRedDashedSegment(ctx, 120.0, 129.6, 150.5, 129.6, 903);
+    drawWeatheredRedDashedSegment(ctx, 161.5, 129.6, 175.5, 129.6, 907);
+    drawWeatheredRedDashedSegment(ctx, 188.5, 129.6, 368.5, 129.6, 911);
+    drawWeatheredRedDashedSegment(ctx, 379.5, 129.6, 458.5, 129.6, 913);
+    drawWeatheredRedDashedSegment(ctx, 471.5, 129.6, 586.5, 129.6, 917);
+    drawWeatheredRedDashedSegment(ctx, 597.5, 129.6, 629.5, 129.6, 919);
+    drawWeatheredRedDashedSegment(ctx, 642.5, 129.6, 684.5, 129.6, 923);
+    drawWeatheredRedDashedSegment(ctx, 693.0, 129.6, 697.0, 129.6, 925);
+    // 西北斜边 & 西南边西段（在 D-01 装甲门洞与铰链端 s=201.5..275.0 留完整断口）
+    drawWeatheredRedDashedSegment(ctx, 98.5, 129.6, 132.5, 192.2, 929);
+    drawWeatheredRedDashedSegment(ctx, 132.5, 192.2, 201.5, 192.2, 937);
+    // 西南边东段（在 D-02 装甲门洞与铰链端 s=525.0..598.5 留完整断口）& 东南斜边
+    drawWeatheredRedDashedSegment(ctx, 598.5, 192.2, 670.5, 192.2, 941);
+    drawWeatheredRedDashedSegment(ctx, 670.5, 192.2, 697.0, 129.6, 947);
+
+    // 2) 小车区外缘一圈（西/东纵线穿过 (275, 192.2) / (525, 192.2) 与其他区衔接；南侧留进车口 s=350..450；北侧留装吊通道口 s=376..424）
+    drawWeatheredRedDashedSegment(ctx, 275.0, 173.8, 275.0, 262.2, 953);
+    drawWeatheredRedDashedSegment(ctx, 525.0, 173.8, 525.0, 262.2, 967);
+    drawWeatheredRedDashedSegment(ctx, 275.0, 262.2, 350.0, 262.2, 971);
+    drawWeatheredRedDashedSegment(ctx, 450.0, 262.2, 525.0, 262.2, 977);
+    drawWeatheredRedDashedSegment(ctx, 275.0, 173.8, 376.0, 173.8, 983);
+    drawWeatheredRedDashedSegment(ctx, 424.0, 173.8, 525.0, 173.8, 991);
+
+    // 限制区虚线局部泥污覆盖（门前转角与进车口边缘）
+    drawSoftStain(ctx, 200, 192.2, 6.5, 3.2, 0, 'rgba(62, 48, 32, 0.34)', 'rgba(62, 48, 32, 0.12)', 'rgba(62, 48, 32, 0)');
+    drawSoftStain(ctx, 600, 192.2, 6.5, 3.2, 0, 'rgba(62, 48, 32, 0.34)', 'rgba(62, 48, 32, 0.12)', 'rgba(62, 48, 32, 0)');
+    drawSoftStain(ctx, 349, 262.0, 8.5, 3.6, 0, 'rgba(46, 36, 24, 0.38)', 'rgba(46, 36, 24, 0.14)', 'rgba(46, 36, 24, 0)');
+    drawSoftStain(ctx, 451, 262.0, 8.5, 3.6, 0, 'rgba(46, 36, 24, 0.38)', 'rgba(46, 36, 24, 0.14)', 'rgba(46, 36, 24, 0)');
 
     // --- 1E. 3 组贴边岸电/管线接口站（d=152..170，48×18，高细节岸电双门配电柜 + 双管阀汇流排 + 表盘 + 跨轨接线桩） ---
     SHORE_STATIONS.forEach((st, stIdx) => {
@@ -843,18 +1482,54 @@ function drawFixedFacilitiesGroundStatic(ctx) {
         ctx.fillRect(el.s - 2.8, el.d - 0.9, 5.6, 1.8);
     });
 
-    // --- 1G. 设备区地面整圈隐蔽风化混凝土收边细线（非高亮边框） ---
+    // --- 1G. 设备区地面整圈隐蔽风化混凝土收边细线（非高亮边框） + 两扇装甲门门外 90° 扫开扇形区极克制磨痕 ---
     ctx.restore(); // end equipPoly clip
     tracePoly(ctx, EQUIP_POLY_SD);
     ctx.strokeStyle = 'rgba(22, 16, 10, 0.72)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
+    // 两扇装甲门西南外侧 90° 扫开扇形区磨损泥痕（严格避开小车区，柔和融入外侧地坪）
+    [
+        { hingeS: 212.5, dir: 1, clipX: 204, clipW: 69 },
+        { hingeS: 587.5, dir: -1, clipX: 527, clipW: 69 },
+    ].forEach((sw) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sw.clipX, 194.2, sw.clipW, 56);
+        ctx.clip();
+        // 门外扫开扇面柔和灰泥微晕
+        ctx.beginPath();
+        ctx.moveTo(sw.hingeS, 190.0);
+        if (sw.dir > 0) {
+            ctx.arc(sw.hingeS, 190.0, 56, 0.02, Math.PI * 0.5);
+        } else {
+            ctx.arc(sw.hingeS, 190.0, 56, Math.PI * 0.5, Math.PI - 0.02);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(72, 58, 42, 0.14)';
+        ctx.fill();
+
+        // 门扇底密封边反复扫擦形成的 3 道同心淡弧磨损线
+        [24, 39, 53].forEach((rad, ri) => {
+            ctx.strokeStyle = ri === 2 ? 'rgba(92, 74, 52, 0.22)' : 'rgba(26, 20, 14, 0.18)';
+            ctx.lineWidth = ri === 2 ? 1.8 : 1.1;
+            ctx.beginPath();
+            if (sw.dir > 0) {
+                ctx.arc(sw.hingeS, 190.0, rad, 0.06, Math.PI * 0.48);
+            } else {
+                ctx.arc(sw.hingeS, 190.0, rad, Math.PI * 0.52, Math.PI - 0.06);
+            }
+            ctx.stroke();
+        });
+        ctx.restore();
+    });
+
     ctx.restore();
 }
 
 // =========================================================================
-// 2. 动态层：排水沟抽水汇流/低水位湿痕、4 盏设备区边缘灯、6 颗接口站状态灯、4 枚压力表动态指针
+// 2. 动态层：排水沟抽水汇流/低水位湿痕与积水微动、4 盏设备区边缘灯、6 颗接口站状态灯、4 枚压力表动态指针
 // =========================================================================
 function drawFixedFacilitiesDynamic(ctx, time, state) {
     const { phase, wetLevel, drainFlow } = state;
@@ -893,7 +1568,7 @@ function drawFixedFacilitiesDynamic(ctx, time, state) {
                 ctx.fillRect(ds - 3.4, 128.5, 6.8, 23.0);
             });
 
-            // 鱼雷小车区排水平行暗槽与集水口湿痕（随小车区迁至 d=258.5, s=282..518）
+            // 鱼雷小车区排水平行暗槽与集水口湿痕（d=258.5, s=282..518）
             ctx.fillStyle = `rgba(38, 49, 37, ${dampAlpha * 0.70})`;
             ctx.fillRect(282, 257.0, 236, 3.0);
             [286, 514].forEach((sx) => {
@@ -901,6 +1576,25 @@ function drawFixedFacilitiesDynamic(ctx, time, state) {
                 ctx.beginPath();
                 ctx.ellipse(sx, 258.5, 7.5, 5.0, 0, 0, Math.PI * 2);
                 ctx.fill();
+            });
+
+            // 静态低洼小积水随船坞湿度/抽水的极微弱液面暗反光（同干船坞浑浊灰绿，绝不亮蓝不发光）
+            GROUND_PUDDLES.forEach((p, pi) => {
+                const ripple = 0.5 + 0.5 * Math.sin(time * 1.4 + pi * 1.3);
+                const shAlpha = dampAlpha * (0.10 + ripple * 0.08);
+                ctx.strokeStyle = `rgba(128, 140, 122, ${shAlpha.toFixed(3)})`;
+                ctx.lineWidth = 0.6;
+                ctx.beginPath();
+                ctx.ellipse(
+                    p.s - p.rx * 0.14,
+                    p.d - p.ry * 0.12,
+                    p.rx * (0.45 + ripple * 0.12),
+                    p.ry * (0.36 + ripple * 0.10),
+                    p.rot,
+                    Math.PI * 1.05,
+                    Math.PI * 1.75
+                );
+                ctx.stroke();
             });
         }
 
@@ -1551,7 +2245,7 @@ function drawDockBoardingGangwayStatic(ctx) {
 export function getEastDockGroundAndFixedFacilitiesProp(config) {
     return createLocalBakedProp({
         type: 'east_dock_fixed_facilities_ground',
-        cacheKeyPrefix: '__l8EastDockFixedGroundV3',
+        cacheKeyPrefix: '__l8EastDockFixedGroundV5',
         originX: config && config.originX,
         originY: config && config.originY,
         angle: config && config.angle,

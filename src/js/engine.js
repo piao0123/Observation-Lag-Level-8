@@ -4311,8 +4311,12 @@ function canSee(fromX, fromY, toX, toY) {
         for (let p of props) {
             const isHeavyDoor = (p.type === 'heavy_auto_door' || (p.label && (p.label.includes('HEAVY AUTO DOOR') || p.label.includes('FIREPROOF') || p.label.includes('HEAVY DOOR'))));
             if (isHeavyDoor && (p.openProgress === undefined || p.openProgress <= 0.4)) {
-                if (p.x + p.w < minX || p.x > maxX || p.y + p.h < minY || p.y > maxY) continue;
-                if (lineIntersectsRect(fromX, fromY, toX, toY, p)) return false;
+                if (p.points && Array.isArray(p.points) && p.points.length >= 3) {
+                    if (lineIntersectsPolygon(fromX, fromY, toX, toY, p.points)) return false;
+                } else {
+                    if (p.x + p.w < minX || p.x > maxX || p.y + p.h < minY || p.y > maxY) continue;
+                    if (lineIntersectsRect(fromX, fromY, toX, toY, p)) return false;
+                }
             }
         }
     }
@@ -7255,13 +7259,18 @@ function update() {
                 }
 
                 const triggerDist = (p.topX !== undefined) ? 80 : (p.cx !== undefined ? 115 : 65);
+                const hasCustomUpdater = (typeof p.updateDoorByTime === 'function');
+                const playerOccupyDist = ((player && player.radius) ? player.radius : 16) + 14;
+                let doorwayOccupied = hasCustomUpdater && (distPlayer < playerOccupyDist);
                 if (distPlayer < triggerDist) {
                     nearEntity = true;
-                } else if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
-                    // Detect alive enemies proximity
+                }
+                if ((!nearEntity || hasCustomUpdater) && typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+                    // Detect alive enemies proximity (and doorway occupancy for timed marine doors)
                     // 2026-11-29：敌人扫描降到每 3 帧一次，结果缓存到门上（开合平滑 ±0.08/0.05，至多晚 2 帧）
-                    if (currentFrameCount % 3 === 0 || p._enemyNear === undefined) {
+                    if (hasCustomUpdater || currentFrameCount % 3 === 0 || p._enemyNear === undefined) {
                         p._enemyNear = false;
+                        p._enemyOccupied = false;
                         for (let e of enemies) {
                             if (e.hp > 0) {
                                 let distE = 9999;
@@ -7279,22 +7288,36 @@ function update() {
                                 }
                                 if (distE < triggerDist) {
                                     p._enemyNear = true;
+                                }
+                                if (hasCustomUpdater && distE < ((e.radius || 16) + 14)) {
+                                    p._enemyOccupied = true;
+                                }
+                                if (!hasCustomUpdater && p._enemyNear) {
+                                    break;
+                                }
+                                if (p._enemyNear && p._enemyOccupied) {
                                     break;
                                 }
                             }
                         }
                     }
                     if (p._enemyNear) nearEntity = true;
+                    if (p._enemyOccupied) doorwayOccupied = true;
                 }
 
-                if (nearEntity) {
-                    p.openProgress = Math.min(1.0, p.openProgress + 0.08); // Smooth opening
+                if (hasCustomUpdater) {
+                    const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+                    p.updateDoorByTime(nearEntity, nowMs, doorwayOccupied);
                 } else {
-                    p.openProgress = Math.max(0.0, p.openProgress - 0.05); // Smooth closing
-                }
+                    if (nearEntity) {
+                        p.openProgress = Math.min(1.0, p.openProgress + 0.08); // Smooth opening
+                    } else {
+                        p.openProgress = Math.max(0.0, p.openProgress - 0.05); // Smooth closing
+                    }
 
-                // Disables collision when open enough so entities pass through smoothly
-                p.noCollision = (p.openProgress > 0.4);
+                    // Disables collision when open enough so entities pass through smoothly
+                    p.noCollision = (p.openProgress > 0.4);
+                }
             }
         });
 

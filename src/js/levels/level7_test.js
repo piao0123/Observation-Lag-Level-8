@@ -9,6 +9,8 @@ import { getEastHelipadTiltrotorProp } from './level7_test/level7_test_helipad.j
 import { getEastSubmarineDrydockProp } from './level7_test/level7_test_submarine.js';
 import { getEastDockBoardingGangwayProp, getEastDockGroundAndFixedFacilitiesProp, getEastDockUmbilicalConnectionsProp } from './level7_test/level7_test_dock_facilities.js';
 import { getEastDockCranesProp } from './level7_test/level7_test_cranes.js';
+import { getEastDockArmoredDoorsProps } from './level7_test/level7_test_armored_doors.js';
+import { getEastDockTomahawkTrolleyObstacle, getEastDockTorpedoAndTridentTrolleysProp } from './level7_test/level7_test_trolleys.js';
 
 // =========================================================================
 // LEVEL 8: 测试关卡 · 指挥中心全图 (COMMAND CENTER - FULL MAP TEST LEVEL)
@@ -392,7 +394,14 @@ const LEVEL_7_TEST = {
             // R2. 图2 · 右下角空档正中（6号试验台东端与缓冲通道2西墙间，上下颠倒：主体朝下、立柱朝上）
             getEyewashStationStandaloneObstacle(1114, 1781, -2.141, true),
             // R3. 图3 · 五联培养舱南侧与缓冲北墙角正中（朝西南向下面向房间中央）
-            getEyewashStationStandaloneObstacle(1048, 855, 2.256)
+            getEyewashStationStandaloneObstacle(1048, 855, 2.256),
+
+            // S. 东侧房间 · 战斧三联装弹药装载小车（样板车：等比缩放 0.60，右上正对装填吊臂，实体碰撞 69.6×24.0px）
+            getEastDockTomahawkTrolleyObstacle({
+                originX: 2140.1,
+                originY: 496.3,
+                angle: Math.atan2(1206.3 - 496.3, 3045.1 - 2140.1),
+            })
         ];
 
         // =====================================================================
@@ -1109,59 +1118,21 @@ const LEVEL_7_TEST = {
                 angle: Math.atan2(1206.3 - 496.3, 3045.1 - 2140.1),
             }),
 
-            // 橙色：两处紧贴龙门架轨道/设备区下缘的最小单扇装甲门占位（删除原蓝色长带，其余地面释出为正式步行通道）
-            {
-                type: 'east_armored_door_placeholders',
-                x: 2176,
-                y: 751,
-                w: 332,
-                h: 271,
-                noCollision: true,
-                hideLabel: true,
-                draw: (ctx) => {
-                    const camX = Math.max(0, window.cameraX || 0);
-                    const camY = Math.max(0, window.cameraY || 0);
-                    const vw = window.innerWidth || 1920;
-                    const vh = window.innerHeight || 1080;
-                    if (2508 < camX || 2176 > camX + vw || 1022 < camY || 751 > camY + vh) return;
+            // 1B2b. 东侧房间 · 鱼雷小车（2×Mk 48 + 2×Mk 54）& 三叉戟重型小车（1×D5 + 2×Mk 54，纯视觉本轮无碰撞无联动）
+            getEastDockTorpedoAndTridentTrolleysProp({
+                originX: 2140.1,
+                originY: 496.3,
+                angle: Math.atan2(1206.3 - 496.3, 3045.1 - 2140.1),
+            }),
 
-                    ctx.save();
-                    ctx.translate(2140.1, 496.3);
-                    ctx.rotate(Math.atan2(1206.3 - 496.3, 3045.1 - 2140.1));
-
-                    const doorSlots = [
-                        { s: 210, d: 172.5, w: 64, h: 20 },
-                        { s: 526, d: 172.5, w: 64, h: 20 },
-                    ];
-
-                    doorSlots.forEach((slot) => {
-                        ctx.fillStyle = 'rgba(249, 115, 22, 0.22)';
-                        ctx.fillRect(slot.s, slot.d, slot.w, slot.h);
-                        ctx.strokeStyle = '#fb923c';
-                        ctx.lineWidth = 2.0;
-                        ctx.strokeRect(slot.s, slot.d, slot.w, slot.h);
-
-                        // 最小单扇门框与中心门缝示意线
-                        ctx.save();
-                        ctx.setLineDash([4, 3]);
-                        ctx.strokeStyle = 'rgba(254, 215, 170, 0.65)';
-                        ctx.lineWidth = 0.9;
-                        ctx.beginPath();
-                        ctx.moveTo(slot.s + 3, slot.d + slot.h * 0.5);
-                        ctx.lineTo(slot.s + slot.w - 3, slot.d + slot.h * 0.5);
-                        ctx.stroke();
-                        ctx.restore();
-
-                        ctx.textAlign = 'center';
-                        ctx.textBaseline = 'middle';
-                        ctx.font = 'bold 8.5px sans-serif';
-                        ctx.fillStyle = '#ffedd5';
-                        ctx.fillText('装甲门（待做）', slot.s + slot.w * 0.5, slot.d + slot.h * 0.5);
-                    });
-
-                    ctx.restore();
-                },
-            },
+            // =========================================================
+            // 1B3. 东侧房间 · 两扇船用水密/防火重型装甲门 (D-01 西北扇 / D-02 东南扇，替换原橙色占位)
+            // =========================================================
+            ...getEastDockArmoredDoorsProps({
+                originX: 2140.1,
+                originY: 496.3,
+                angle: Math.atan2(1206.3 - 496.3, 3045.1 - 2140.1),
+            }),
 
             // =========================================================
             // 1C. 东侧房间 · 俄亥俄级 SSGN 巡航导弹核潜艇 + 干船坞坞底/支撑鞍座（正式美术，第一次落地）
