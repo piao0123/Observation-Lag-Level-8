@@ -15,6 +15,8 @@
 //       4) 三台控制台与三张座椅底部的接地接触阴影，保证设备沉稳落在钢板上不漂浮。
 // =========================================================================
 
+import { EAST_CONTROL_ROOM_CONSOLES_ROT_DEG } from './level7_test_control_room.js';
+
 const DEG2RAD = Math.PI / 180;
 
 export const EAST_CONTROL_ROOM_FLOOR_SPEC = {
@@ -24,6 +26,7 @@ export const EAST_CONTROL_ROOM_FLOOR_SPEC = {
     corYTop: 1135.0,
     corYBot: 1221.0,
     entryDoorX: 2498.0,
+    consoleRotDeg: EAST_CONTROL_ROOM_CONSOLES_ROT_DEG,
 };
 
 // 确定性哈希（保证多帧/重载纹路、锈迹、污渍、划痕完全稳定）
@@ -101,6 +104,15 @@ function drawOrganicStain(ctx, cx, cy, rx, ry, rot, seed, stops, lobes = 3) {
 // -------------------------------------------------------------------------
 function renderControlRoomFloorHiRes(ctx, spec) {
     const { crCx, crCy, rIn, corYTop, corYBot, entryDoorX } = spec;
+    const consoleRotDeg = spec.consoleRotDeg ?? EAST_CONTROL_ROOM_CONSOLES_ROT_DEG;
+    const consoleRotRad = consoleRotDeg * DEG2RAD;
+    const cosR = Math.cos(consoleRotRad);
+    const sinR = Math.sin(consoleRotRad);
+    const rotPt = (x, y) => ({
+        x: x * cosR - y * sinR,
+        y: x * sinR + y * cosR,
+    });
+
     const dyTop = corYTop - crCy;       // -33.9
     const dyBot = corYBot - crCy;       // +52.1
     const dxEntry = entryDoorX - crCx;  // -102.4
@@ -111,19 +123,22 @@ function renderControlRoomFloorHiRes(ctx, spec) {
     const colBounds = [dxEntry - 2, ...seamXs, rIn + 2];
     const rowBounds = [-rIn - 2, ...seamYs, rIn + 2];
 
-    // 三张座椅局部中心坐标（北台 / 东台 / 南台，与各控制台 seatDist = 34.0 一致）
+    // 三张座椅局部中心坐标（随三台控制台同步绕圆心旋转 consoleRotDeg，与各控制台 seatDist = 34.0 严格对齐）
     const chairCenters = [
-        { x: 0, y: -34.0 },
-        { x: 34.0, y: 0 },
-        { x: 0, y: 34.0 },
+        rotPt(0, -34.0),
+        rotPt(34.0, 0),
+        rotPt(0, 34.0),
     ];
 
-    // 常走动动线（入口喉道 -> 中央枢纽 -> 三台座椅位）
+    // 常走动动线（入口喉道 -> 中央枢纽 -> 旋转后的三台座椅位）
+    const nApproach = rotPt(0, -24);
+    const eApproach = rotPt(24, 0);
+    const sApproach = rotPt(0, 24);
     const trafficPaths = [
         [-96, 8, -20, 6],
-        [-20, 6, 0, -24],
-        [-20, 6, 24, 0],
-        [-20, 6, 0, 24],
+        [-20, 6, nApproach.x, nApproach.y],
+        [-20, 6, eApproach.x, eApproach.y],
+        [-20, 6, sApproach.x, sApproach.y],
         [-8, -12, 16, -2],
         [-8, 12, 16, 4],
     ];
@@ -259,13 +274,16 @@ function renderControlRoomFloorHiRes(ctx, spec) {
     // =====================================================================
     // 4. 磨损底光（旧化要素二·前半：常走动区氧化层磨亮 + 座椅脚轮弧形磨亮，绝无脚印）
     // =====================================================================
+    const bNorth = rotPt(-3, -16);
+    const bEast = rotPt(14, 2);
+    const bSouth = rotPt(-4, 19);
     const burnishBlobs = [
         { x: -76, y: 8, rx: 17, ry: 10, rot: 0.08, a: 0.10 },
         { x: -45, y: 7, rx: 21, ry: 12, rot: -0.06, a: 0.12 },
         { x: -16, y: 4, rx: 19, ry: 14, rot: 0.12, a: 0.11 },
-        { x: -3, y: -16, rx: 11, ry: 14, rot: -0.22, a: 0.09 },
-        { x: 14, y: 2, rx: 15, ry: 11, rot: 0.05, a: 0.10 },
-        { x: -4, y: 19, rx: 12, ry: 13, rot: 0.28, a: 0.09 },
+        { x: bNorth.x, y: bNorth.y, rx: 11, ry: 14, rot: -0.22 + consoleRotRad, a: 0.09 },
+        { x: bEast.x, y: bEast.y, rx: 15, ry: 11, rot: 0.05 + consoleRotRad, a: 0.10 },
+        { x: bSouth.x, y: bSouth.y, rx: 12, ry: 13, rot: 0.28 + consoleRotRad, a: 0.09 },
     ];
     for (const b of burnishBlobs) {
         ctx.save();
@@ -589,18 +607,22 @@ function renderControlRoomFloorHiRes(ctx, spec) {
     // =====================================================================
     // 8. 污渍（旧化要素四：工作台/座椅下与边角有机油污暗痕与积灰，柔边无硬切、绝无脚印）
     // =====================================================================
+    const rotGrime = (x, y, rx, ry, rot, seed, oil) => {
+        const p = rotPt(x, y);
+        return { x: p.x, y: p.y, rx, ry, rot: rot + consoleRotRad, seed, oil };
+    };
     const grimeSpots = [
-        // 三张座椅下方与前侧机油污 + 灰尘沉积
-        { x: 2, y: -35, rx: 16, ry: 13, rot: 0.2, seed: 11.2, oil: 0.32 },
-        { x: 35, y: 2, rx: 14, ry: 17, rot: -0.15, seed: 12.7, oil: 0.30 },
-        { x: -2, y: 35, rx: 17, ry: 13, rot: 0.35, seed: 13.4, oil: 0.34 },
-        // 三台工作台前沿落脚区与暗角积灰油渍
-        { x: -28, y: -44, rx: 15, ry: 9.5, rot: -0.45, seed: 14.1, oil: 0.28 },
-        { x: 28, y: -44, rx: 14, ry: 9.5, rot: 0.45, seed: 15.8, oil: 0.30 },
-        { x: 46, y: -24, rx: 11, ry: 14, rot: -0.25, seed: 16.3, oil: 0.26 },
-        { x: 46, y: 26, rx: 12, ry: 15, rot: 0.28, seed: 17.6, oil: 0.28 },
-        { x: 26, y: 46, rx: 15, ry: 10, rot: -0.4, seed: 18.2, oil: 0.30 },
-        { x: -26, y: 46, rx: 14, ry: 10, rot: 0.42, seed: 19.5, oil: 0.28 },
+        // 三张座椅下方与前侧机油污 + 灰尘沉积（随座椅同步旋转）
+        rotGrime(2, -35, 16, 13, 0.2, 11.2, 0.32),
+        rotGrime(35, 2, 14, 17, -0.15, 12.7, 0.30),
+        rotGrime(-2, 35, 17, 13, 0.35, 13.4, 0.34),
+        // 三台工作台前沿落脚区与暗角积灰油渍（随三台同步旋转，绝不遗留在西南/西北空档）
+        rotGrime(-28, -44, 15, 9.5, -0.45, 14.1, 0.28),
+        rotGrime(28, -44, 14, 9.5, 0.45, 15.8, 0.30),
+        rotGrime(46, -24, 11, 14, -0.25, 16.3, 0.26),
+        rotGrime(46, 26, 12, 15, 0.28, 17.6, 0.28),
+        rotGrime(26, 46, 15, 10, -0.4, 18.2, 0.30),
+        rotGrime(-26, 46, 14, 10, 0.42, 19.5, 0.28),
         // 入口喉道上下墙根柔化积灰污渍（用有机椭圆渐变替代硬矩形，绝无硬直边）
         { x: -82, y: -28, rx: 22, ry: 9.5, rot: 0.04, seed: 20.1, oil: 0.30 },
         { x: -80, y: 46, rx: 25, ry: 10.5, rot: -0.05, seed: 21.4, oil: 0.32 },
@@ -621,6 +643,10 @@ function renderControlRoomFloorHiRes(ctx, spec) {
     // =====================================================================
     // 9. 磨损细节（旧化要素二·后半：细微金属拖曳划痕与锐利亮刻线）
     // =====================================================================
+    const rotScratch = (x, y, len, ang, a) => {
+        const p = rotPt(x, y);
+        return { x: p.x, y: p.y, len, ang: ang + consoleRotRad, a };
+    };
     const scratches = [
         { x: -84, y: 2, len: 9.5, ang: 0.14, a: 0.36 },
         { x: -76, y: 15, len: 7.2, ang: -0.22, a: 0.32 },
@@ -632,15 +658,15 @@ function renderControlRoomFloorHiRes(ctx, spec) {
         { x: -5, y: -2, len: 7.5, ang: -0.32, a: 0.34 },
         { x: 8, y: 6, len: 8.2, ang: 0.22, a: 0.36 },
         { x: 16, y: -9, len: 6.5, ang: -0.52, a: 0.30 },
-        { x: -11, y: -26, len: 6.2, ang: 0.72, a: 0.34 },
-        { x: 11, y: -28, len: 5.8, ang: -0.84, a: 0.32 },
-        { x: 24, y: -11, len: 6.0, ang: 0.42, a: 0.32 },
-        { x: 25, y: 12, len: 6.6, ang: -0.38, a: 0.34 },
-        { x: -10, y: 27, len: 6.8, ang: -0.68, a: 0.34 },
-        { x: 12, y: 28, len: 5.5, ang: 0.78, a: 0.30 },
+        rotScratch(-11, -26, 6.2, 0.72, 0.34),
+        rotScratch(11, -28, 5.8, -0.84, 0.32),
+        rotScratch(24, -11, 6.0, 0.42, 0.32),
+        rotScratch(25, 12, 6.6, -0.38, 0.34),
+        rotScratch(-10, 27, 6.8, -0.68, 0.34),
+        rotScratch(12, 28, 5.5, 0.78, 0.30),
         { x: -61, y: -20, len: 5.2, ang: 1.15, a: 0.28 },
-        { x: -20, y: 31, len: 6.4, ang: -0.95, a: 0.30 },
-        { x: 24, y: -33, len: 5.6, ang: 0.65, a: 0.28 },
+        rotScratch(-20, 31, 6.4, -0.95, 0.30),
+        rotScratch(24, -33, 5.6, 0.65, 0.28),
         { x: -72, y: 26, len: 6.0, ang: -0.12, a: 0.30 },
     ];
     for (const sc of scratches) {
@@ -662,10 +688,10 @@ function renderControlRoomFloorHiRes(ctx, spec) {
     }
 
     // =====================================================================
-    // 10. 协调与接地接触阴影（三台控制台底座、三张座椅、四周墙缘压实落地不漂浮）
+    // 10. 协调与接地接触阴影（三台控制台底座、三张座椅、四周墙缘压实落地不漂浮，与旋转角 consoleRotDeg 严密对齐）
     // =====================================================================
-    const aoArcStart = -125.5 * DEG2RAD;
-    const aoArcEnd = 125.5 * DEG2RAD;
+    const aoArcStart = (-125.5 + consoleRotDeg) * DEG2RAD;
+    const aoArcEnd = (125.5 + consoleRotDeg) * DEG2RAD;
     const consoleAo = ctx.createRadialGradient(0, 0, 44.5, 0, 0, 54.0);
     consoleAo.addColorStop(0.0, 'rgba(6, 9, 14, 0)');
     consoleAo.addColorStop(0.50, 'rgba(6, 9, 14, 0.24)');
@@ -678,7 +704,7 @@ function renderControlRoomFloorHiRes(ctx, spec) {
     ctx.fillStyle = consoleAo;
     ctx.fill();
 
-    [-125.0, 125.0].forEach((deg) => {
+    [-125.0 + consoleRotDeg, 125.0 + consoleRotDeg].forEach((deg) => {
         const rad = deg * DEG2RAD;
         const p0 = { x: Math.cos(rad) * 51.0, y: Math.sin(rad) * 51.0 };
         const p1 = { x: Math.cos(rad) * 87.5, y: Math.sin(rad) * 87.5 };
@@ -738,6 +764,7 @@ export function drawEastControlRoomFloor(ctx, opts = {}) {
         corYTop: opts.corYTop ?? EAST_CONTROL_ROOM_FLOOR_SPEC.corYTop,
         corYBot: opts.corYBot ?? EAST_CONTROL_ROOM_FLOOR_SPEC.corYBot,
         entryDoorX: opts.entryDoorX ?? EAST_CONTROL_ROOM_FLOOR_SPEC.entryDoorX,
+        consoleRotDeg: opts.consoleRotDeg ?? EAST_CONTROL_ROOM_FLOOR_SPEC.consoleRotDeg,
     };
 
     const pad = 2;
@@ -748,7 +775,7 @@ export function drawEastControlRoomFloor(ctx, opts = {}) {
     const boxW = maxX - minX;                                    // 195
     const boxH = maxY - minY;                                    // 180
 
-    const cacheKey = `__l8EastControlRoomFloor_v3_${spec.crCx.toFixed(1)}_${spec.crCy.toFixed(1)}`;
+    const cacheKey = `__l8EastControlRoomFloor_v4_${spec.crCx.toFixed(1)}_${spec.crCy.toFixed(1)}_${spec.consoleRotDeg.toFixed(2)}`;
     if (!window[cacheKey]) {
         const SS = 2;
         const hi = document.createElement('canvas');

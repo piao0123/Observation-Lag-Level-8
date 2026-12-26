@@ -19,6 +19,7 @@
 
 import { getDrydockWaterState } from './level7_test_submarine.js';
 import { getGantryCraneCycleState, getLoadingCraneCycleState } from './level7_test_cranes.js';
+import { EAST_CONTROL_ROOM_CONSOLES_ROT_DEG } from './level7_test_control_room.js';
 
 const MODULE_START_MS = Date.now();
 const DEG2RAD = Math.PI / 180;
@@ -86,8 +87,9 @@ export const EAST_CURVED_CONSOLE_SPEC = {
     crCy: 1168.9,
     rIn: 51.0,
     rOut: 87.0,
-    halfAngleDeg: 55.0,     // 旋转 +90° 后对应世界 -55°..+55°（跨度 110°，与北/南两台严丝合缝共边）
-    seatDist: 34.0,         // 座椅中心世界坐标 (2634.4, 1168.9)，前缘距台面内缘 9.5px
+    halfAngleDeg: 55.0,     // 旋转 +90° + (-6.82°) 后对应世界 -61.82°..+48.18°（与北/南两台严丝合缝共边）
+    rotDeg: EAST_CONTROL_ROOM_CONSOLES_ROT_DEG,
+    seatDist: 34.0,         // 座椅中心距圆心 34.0px（随整体同步绕圆心旋转）
     seatWidth: 21.2,
     seatDepth: 19.0,
 };
@@ -2002,22 +2004,22 @@ function drawEastConsoleDynamic(ctx, time) {
 export function getEastControlRoomEastConsoleProp(opts = {}) {
     const crCx = opts.crCx ?? EAST_CURVED_CONSOLE_SPEC.crCx;
     const crCy = opts.crCy ?? EAST_CURVED_CONSOLE_SPEC.crCy;
-    const cacheKey = `__l8EastCurvedConsoleStatic_v8_${crCx.toFixed(1)}_${crCy.toFixed(1)}`;
+    const rotDeg = opts.rotDeg ?? EAST_CURVED_CONSOLE_SPEC.rotDeg;
+    const rotRad = rotDeg * DEG2RAD;
+    const cacheKey = `__l8EastCurvedConsoleStatic_v9_${crCx.toFixed(1)}_${crCy.toFixed(1)}_${rotDeg.toFixed(2)}`;
 
-    // 旋转 +90° 后：
-    //   局部 x ∈ [-75, +75] -> 世界 y ∈ [-75, +75]
-    //   局部 y ∈ [-92, -18] -> 世界 x ∈ [+18, +92]
-    const boxMinX = 18;
-    const boxMaxX = 92;
-    const boxMinY = -78;
-    const boxMaxY = 78;
-    const boxW = boxMaxX - boxMinX; // 74
-    const boxH = boxMaxY - boxMinY; // 156
+    // 旋转 +90° + (-6.82°) 后覆盖东台与座椅及阴影，四周余量 >= 5px
+    const boxMinX = 14;
+    const boxMaxX = 94;
+    const boxMinY = -86;
+    const boxMaxY = 76;
+    const boxW = boxMaxX - boxMinX; // 80
+    const boxH = boxMaxY - boxMinY; // 162
 
     return {
         type: 'east_control_room_east_console',
-        cx: crCx + 60,
-        cy: crCy,
+        cx: crCx + Math.cos(rotRad) * 60,
+        cy: crCy + Math.sin(rotRad) * 60,
         x: crCx + boxMinX,
         y: crCy + boxMinY,
         w: boxW,
@@ -2036,7 +2038,7 @@ export function getEastControlRoomEastConsoleProp(opts = {}) {
                 hctx.save();
                 hctx.scale(SS, SS);
                 hctx.translate(-boxMinX, -boxMinY);
-                hctx.rotate(Math.PI * 0.5);
+                hctx.rotate(Math.PI * 0.5 + rotRad);
                 drawEastConsoleStatic(hctx);
                 hctx.restore();
 
@@ -2056,13 +2058,13 @@ export function getEastControlRoomEastConsoleProp(opts = {}) {
             ctx.drawImage(window[cacheKey], crCx + boxMinX, crCy + boxMinY);
             ctx.restore();
 
-            // 2. 绘制每帧动态层（围绕圆心旋转 +90° 与静态本体严格重合）
+            // 2. 绘制每帧动态层（围绕圆心旋转 +90° + rotRad 与静态本体严格重合）
             const time = (typeof performance !== 'undefined' && performance.now)
                 ? (performance.now() * 0.001)
                 : ((Date.now() - MODULE_START_MS) * 0.001);
             ctx.save();
             ctx.translate(crCx, crCy);
-            ctx.rotate(Math.PI * 0.5);
+            ctx.rotate(Math.PI * 0.5 + rotRad);
             drawEastConsoleDynamic(ctx, time);
             ctx.restore();
         },

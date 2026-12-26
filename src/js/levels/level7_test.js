@@ -13,9 +13,16 @@ import { getEastDockArmoredDoorsProps } from './level7_test/level7_test_armored_
 import { getEastDockTomahawkTrolleyObstacle, getEastDockTorpedoAndTridentTrolleysProp } from './level7_test/level7_test_trolleys.js';
 import { getEastControlRoomGlassInterlayerProp, getEastControlRoomNorthConsoleProp, getEastControlRoomSouthConsoleProp } from './level7_test/level7_test_control_room.js';
 import { getEastControlRoomEastConsoleProp } from './level7_test/level7_test_east_console.js';
+import { getEastControlRoomFireExtinguisherProp, getEastControlRoomFlareGunProp, getEastControlRoomSafetyHammerProp } from './level7_test/level7_test_control_room_props.js';
 import { drawEastControlRoomFloor } from './level7_test/level7_test_control_room_floor.js';
 import { getEastCorridorGpuCartProp, getEastCorridorHydraulicCartProp } from './level7_test/level7_test_corridor_carts.js';
-import { getEastCorridorFlightGearRackProp, getEastCorridorNitrogenCartProp } from './level7_test/level7_test_corridor_east_props.js';
+import { getEastCorridorFlightSuitRackProp, getEastCorridorHelmetRackProp, getEastCorridorNitrogenCartProp } from './level7_test/level7_test_corridor_east_props.js';
+import { getEastCorridorGlassProp } from './level7_test/level7_test_corridor_glass.js';
+import { drawEastCorridorFloor } from './level7_test/level7_test_corridor_floor.js';
+import { getEastCorridorMidGlassDoorProp } from './level7_test/level7_test_corridor_mid_door.js';
+import { getEastCorridorEntryArmoredDoorProp } from './level7_test/level7_test_corridor_entry_door.js';
+import { getEastArmoredTrainProp } from './level7_test/level7_test_armored_train.js';
+import { getEastStationSidingTrackProp } from './level7_test/level7_test_station_track.js';
 
 // =========================================================================
 // LEVEL 8: 测试关卡 · 指挥中心全图 (COMMAND CENTER - FULL MAP TEST LEVEL)
@@ -1046,37 +1053,90 @@ const LEVEL_7_TEST = {
                     // 5A. 潜艇基地：干船坞/潜艇 (1C) 与设备区/轨道/岸电/通道/小车停放地面 (1B2) 已由正式美术替换；
                     //     蓝色装甲门预留带 (3c) 独立叠加于正式地面之上，装填吊臂占位 (1D) 叠加于最上层，待第三次替换。
 
-                    // 5B. 车站&列车（沿东南外墙贴边长条 920x135，中心 2413.8, 1514.2；内含 6 节编组列车占位 852x56）
+                    // 5B. 车站&列车：6 节满编装甲列车与主轨已由 1F 独立道具层 getEastArmoredTrainProp 实装，
+                    //     北侧额外铁道已由 1E 独立道具层 getEastStationSidingTrackProp 实装（替代原红色额外铁轨占位）；
+                    //     以下保留黄色站台 / 绿色控制台 / 蓝色站台门三处俯视平面占位（纯视觉无碰撞，不做透视收分）。
                     ctx.save();
                     ctx.translate(2413.8, 1514.2);
-                    ctx.rotate(-0.5824); // -33.37° 平行东南外墙，局部 +y 指向外墙、-y 指向房间内部
-                    ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
-                    ctx.strokeStyle = '#f59e0b';
-                    ctx.lineWidth = 2.5;
-                    ctx.fillRect(-460, -67.5, 920, 135);
-                    ctx.strokeRect(-460, -67.5, 920, 135);
+                    ctx.rotate(-0.5824); // -33.37° 与现有列车走向严格一致
 
-                    // 6 节编组列车占位条带（靠墙一侧：总长 852×56，6 节 × 136px + 5 × 7.2px 车钩间隙）
-                    const carCount = 6;
-                    const carLen = 136;
-                    const carGap = 7.2;
-                    const trainStartXLocal = -(carCount * carLen + (carCount - 1) * carGap) / 2;
-                    ctx.fillStyle = 'rgba(251, 146, 60, 0.28)';
-                    ctx.strokeStyle = '#fdba74';
-                    ctx.lineWidth = 1.8;
-                    ctx.font = 'bold 13px sans-serif';
-                    for (let ci = 0; ci < carCount; ci++) {
-                        const cxCar = trainStartXLocal + ci * (carLen + carGap);
-                        ctx.fillRect(cxCar, 2, carLen, 56);
-                        ctx.strokeRect(cxCar, 2, carLen, 56);
-                        ctx.fillStyle = '#ffedd5';
-                        ctx.fillText(`车厢 ${ci + 1}`, cxCar + carLen / 2, 30);
-                        ctx.fillStyle = 'rgba(251, 146, 60, 0.28)';
-                    }
+                    // 5B 边界辅助函数（与 SW 斜墙内缘、NE 潜艇干船坞西南边严格对齐）
+                    const getStWallSWX = (y) => -592.35 - 0.94296 * y;
+                    const getStDockNEX = (y) => 529.30 + 0.33481 * y;
 
-                    ctx.font = 'bold 20px sans-serif';
-                    ctx.fillStyle = '#fef3c7';
-                    ctx.fillText('车站&列车', 0, -33);
+                    // 圆形主控室 (2600.4, 1168.9, R=115.6) 在本局部坐标系下圆心 (+345.77, -185.73)，底缘切线 y = -70.13
+                    const yPlatTop   = -69.0; // 紧贴圆形主控室底缘，不卡入主控室范围
+                    const yPlatBotNE = -29.5; // NE 半段让开红色额外铁轨北沿 (y = -26.30)，留 3.2px 净空不压轨
+                    const yPlatBotSW =  10.5; // SW 无额外铁轨半段贴近现有列车车厢北沿 (eave y = +13.23)
+                    const xPlatStep  = -51.0; // 站台下沿折退位（让开列车中点 x = -44.0 处起始的红色额外铁轨）
+
+                    // (1) 黄色占位：站台地面层（俯视平铺六边形阶梯轮廓，无透视收分）
+                    const xTopSW = getStWallSWX(yPlatTop);
+                    const xTopNE = getStDockNEX(yPlatTop) - 3.0;
+                    const xBotNE = getStDockNEX(yPlatBotNE) - 3.0;
+                    const xBotSW = getStWallSWX(yPlatBotSW);
+
+                    ctx.beginPath();
+                    ctx.moveTo(xTopSW, yPlatTop);
+                    ctx.lineTo(xTopNE, yPlatTop);
+                    ctx.lineTo(xBotNE, yPlatBotNE);
+                    ctx.lineTo(xPlatStep, yPlatBotNE);
+                    ctx.lineTo(xPlatStep, yPlatBotSW);
+                    ctx.lineTo(xBotSW, yPlatBotSW);
+                    ctx.closePath();
+                    ctx.fillStyle = 'rgba(250, 204, 21, 0.16)';
+                    ctx.fill();
+                    ctx.strokeStyle = '#facc15';
+                    ctx.lineWidth = 2.2;
+                    ctx.lineJoin = 'miter';
+                    ctx.stroke();
+
+                    // (2) 原红色额外铁轨占位已由独立道具层 getEastStationSidingTrackProp 正式实装（纯视觉无碰撞）
+
+                    // (3) 绿色占位：长条调度台型站台控制台（俯视平铺，沿站台方向，北半部探出黄色站台上沿 y = -69.0 之外）
+                    const conX = -68.0;
+                    const conY = -98.0; // 探出黄色站台上沿 (-69.0) 外侧 29px，内收站台内 19px
+                    const conW = 160.0;
+                    const conH = 48.0;
+                    const conR = 6.0;
+                    ctx.beginPath();
+                    ctx.moveTo(conX + conR, conY);
+                    ctx.lineTo(conX + conW - conR, conY);
+                    ctx.quadraticCurveTo(conX + conW, conY, conX + conW, conY + conR);
+                    ctx.lineTo(conX + conW, conY + conH - conR);
+                    ctx.quadraticCurveTo(conX + conW, conY + conH, conX + conW - conR, conY + conH);
+                    ctx.lineTo(conX + conR, conY + conH);
+                    ctx.quadraticCurveTo(conX, conY + conH, conX, conY + conH - conR);
+                    ctx.lineTo(conX, conY + conR);
+                    ctx.quadraticCurveTo(conX, conY, conX + conR, conY);
+                    ctx.closePath();
+                    ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+                    ctx.fill();
+                    ctx.strokeStyle = '#22c55e';
+                    ctx.lineWidth = 2.2;
+                    ctx.stroke();
+
+                    // (4) 蓝色占位：两扇站台门（俯视平铺，设在 SW 无额外铁轨侧靠近车厢，门位正对 01 客舱前双开门与 02/03 登车门区）
+                    const doorY = -4.5; // 紧贴黄色站台 SW 临轨沿 (y = +10.5 内退 3px)，门厚 12px
+                    const doorH = 12.0;
+                    const doorW = 96.0;
+                    [
+                        -442.0 - doorW * 0.5, // 门 1：正对 01 客舱前双开登车门 (x = -447.8)
+                        -232.0 - doorW * 0.5, // 门 2：正对 02 餐车右登车门 (-254.5) / 03 VIP 左登车门 (-211.4)
+                    ].forEach((dx) => {
+                        ctx.fillStyle = 'rgba(59, 130, 246, 0.28)';
+                        ctx.fillRect(dx, doorY, doorW, doorH);
+                        ctx.strokeStyle = '#3b82f6';
+                        ctx.lineWidth = 2.2;
+                        ctx.strokeRect(dx, doorY, doorW, doorH);
+                        // 中缝示意线（区分双开站台门）
+                        ctx.beginPath();
+                        ctx.moveTo(dx + doorW * 0.5, doorY);
+                        ctx.lineTo(dx + doorW * 0.5, doorY + doorH);
+                        ctx.lineWidth = 1.4;
+                        ctx.stroke();
+                    });
+
                     ctx.restore();
 
                     // 5D. 主控室主体双圈（内圈主控室 + 玻璃夹层环带）、水平连接通道、西侧切口留空、两扇门占位与内部控制台/座椅占位
@@ -1113,30 +1173,34 @@ const LEVEL_7_TEST = {
                     const inCutAngTop = Math.atan2(corYTop - crCy, inEastTopX - crCx);
                     const inCutAngBot = Math.atan2(corYBot - crCy, inEastBotX - crCx);
 
-                    // 两扇门占位参数（仅占位无逻辑无碰撞，高度严格匹配通道净宽 86.0px）
-                    const midDoorX = 2368.0;
-                    const midDoorW = 15.0;
+                    // 门槽几何参数（中门已实装双开自动玻璃门，入口门仍为占位；净高严格匹配通道净宽 86.0px）
                     const entryDoorX = 2498.0; // 严格位于外圈西交点(2497.2)与内圈西交点(2519.2)之间的西侧切口喉道内
                     const entryDoorW = 16.0;
 
-                    // 通道地面占位填充（停机坪东侧折边 → 入口门占位西侧，与主控室内部填充无缝衔接）
-                    ctx.beginPath();
-                    ctx.moveTo(corWestTopX, corYTop);
-                    ctx.lineTo(entryDoorX, corYTop);
-                    ctx.lineTo(entryDoorX, corYBot);
-                    ctx.lineTo(corWestBotX, corYBot);
-                    ctx.lineTo(hpApex.x, hpApex.y);
-                    ctx.closePath();
-                    ctx.fillStyle = 'rgba(132, 204, 22, 0.18)';
-                    ctx.fill();
+                    // 通道室内地砖地面（与停机坪同模数同相位 27.456×27.456px 方格，无系留点，连续穿过中门与整备道具下方）
+                    drawEastCorridorFloor(ctx, {
+                        corYTop,
+                        corYBot,
+                        entryDoorX,
+                        hpCx,
+                        hpCy,
+                        hpScale,
+                    });
 
-                    // (b) 夹层环带折中铺色（位于第 2 层深色地面与第 4–9 层玻璃之间，R=88.0..115.6 且排除西侧入口切口）：
+                    // (b) 夹层环带折中铺色（位于第 2 层深色地面与第 4–9 层玻璃之间，R=88.0..115.6，仅保留入口门东沿 x>=2514.0 主环带，西侧余角直接删除）：
                     //     在已确认的透亮浅银明度上微调加入克制暖黄/香槟色调，呈柔和偏黄银色（不过黄、不发绿）
+                    const entryDoorEnd = entryDoorX + entryDoorW; // 2514.0
+                    const dyOutDoorE = Math.sqrt(crROut * crROut - (entryDoorEnd - crCx) * (entryDoorEnd - crCx));
+                    const outAngTopE = Math.atan2(-dyOutDoorE, entryDoorEnd - crCx);
+                    const outAngBotE = Math.atan2(+dyOutDoorE, entryDoorEnd - crCx);
+
                     ctx.beginPath();
-                    ctx.moveTo(corEastTopX, corYTop);
-                    ctx.arc(crCx, crCy, crROut, corAngTop, corAngBot, false);
+                    ctx.moveTo(entryDoorEnd, crCy - dyOutDoorE);
+                    ctx.arc(crCx, crCy, crROut, outAngTopE, outAngBotE, false);
+                    ctx.lineTo(entryDoorEnd, corYBot);
                     ctx.lineTo(inEastBotX, corYBot);
                     ctx.arc(crCx, crCy, crRIn, inCutAngBot, inCutAngTop, true);
+                    ctx.lineTo(entryDoorEnd, corYTop);
                     ctx.closePath();
                     ctx.fillStyle = 'rgba(255, 238, 200, 0.62)';
                     ctx.fill();
@@ -1151,47 +1215,7 @@ const LEVEL_7_TEST = {
                         entryDoorX,
                     });
 
-                    // 通道严格水平上下边线（2.5px，西起停机坪东侧折边、东止入口门西侧）与西端接缝细线
-                    ctx.strokeStyle = '#a3e635';
-                    ctx.lineWidth = 2.5;
-                    ctx.beginPath();
-                    ctx.moveTo(corWestTopX, corYTop);
-                    ctx.lineTo(entryDoorX, corYTop);
-                    ctx.moveTo(corWestBotX, corYBot);
-                    ctx.lineTo(entryDoorX, corYBot);
-                    ctx.stroke();
-
-                    ctx.strokeStyle = 'rgba(163, 230, 53, 0.55)';
-                    ctx.lineWidth = 1.5;
-                    ctx.beginPath();
-                    ctx.moveTo(corWestTopX, corYTop);
-                    ctx.lineTo(hpApex.x, hpApex.y);
-                    ctx.lineTo(corWestBotX, corYBot);
-                    ctx.stroke();
-
-                    // 通道文字标签（置于通道中段门与入口门正中，无重叠）
-                    ctx.font = 'bold 16px sans-serif';
-                    ctx.fillStyle = '#ecfccb';
-                    ctx.fillText('通道', (midDoorX + midDoorW + entryDoorX) * 0.5, corYMid);
-
-                    // (d) 两扇门占位（橙色半透明填充 + 描边 + 标签，纯占位无开合逻辑）
-                    const drawDoorPlaceholder = (dx, dw, label) => {
-                        ctx.fillStyle = 'rgba(249, 115, 22, 0.30)';
-                        ctx.strokeStyle = '#f97316';
-                        ctx.lineWidth = 2.0;
-                        ctx.fillRect(dx, corYTop, dw, corH);
-                        ctx.strokeRect(dx, corYTop, dw, corH);
-
-                        ctx.save();
-                        ctx.translate(dx + dw * 0.5, corYMid);
-                        ctx.rotate(-Math.PI * 0.5);
-                        ctx.font = 'bold 10px sans-serif';
-                        ctx.fillStyle = '#ffedd5';
-                        ctx.fillText(label, 0, 0);
-                        ctx.restore();
-                    };
-                    drawDoorPlaceholder(midDoorX, midDoorW, '通道门占位');
-                    drawDoorPlaceholder(entryDoorX, entryDoorW, '入口门占位');
+                    // 通道中门与主控室入口门均已正式实装，原两处橙色门占位与占位文字已全部移除
 
                     // (d2) 水平通道 · 停机坪整备区四件设备（地面电源车、液压油源车、氮气充填车、飞行装具架）均已正式实装，
                     //      由独立道具层 1E2 绘制，原蓝色占位全部移除。
@@ -1294,29 +1318,69 @@ const LEVEL_7_TEST = {
                 crCx: 2600.4,
                 crCy: 1168.9,
             }),
+            // 1E-props. 主控室北侧空档单具红灭火器 & 南侧空档壁挂橙色信号枪与红柄双头安全锤（纯视觉无碰撞）
+            getEastControlRoomFireExtinguisherProp({
+                crCx: 2600.4,
+                crCy: 1168.9,
+            }),
+            getEastControlRoomFlareGunProp({
+                crCx: 2600.4,
+                crCy: 1168.9,
+            }),
+            getEastControlRoomSafetyHammerProp({
+                crCx: 2600.4,
+                crCy: 1168.9,
+            }),
+            getEastCorridorGlassProp(),
+            getEastCorridorMidGlassDoorProp(),
             getEastControlRoomGlassInterlayerProp({
                 crCx: 2600.4,
                 crCy: 1168.9,
             }),
+            getEastCorridorEntryArmoredDoorProp(),
 
             // =========================================================
-            // 1E2. 东侧房间 · 水平通道整备区正式设备（西段 GPU + 液压车；东段 氮气充填车 + 飞行装具架，纯视觉无碰撞）
+            // 1E2. 东侧房间 · 水平通道整备区正式设备（西段 GPU + 液压车；东段 氮气充填车 + 独立头盔架 + 独立飞行服架，纯视觉无碰撞）
             // =========================================================
             getEastCorridorGpuCartProp({
                 cx: 2326.0,
-                cy: 1147.0,
+                cy: 1148.0,
             }),
             getEastCorridorHydraulicCartProp({
                 cx: 2328.0,
-                cy: 1210.75,
+                cy: 1209.25,
             }),
             getEastCorridorNitrogenCartProp({
                 cx: 2440.5,
-                cy: 1211.5,
+                cy: 1208.25,
             }),
-            getEastCorridorFlightGearRackProp({
-                cx: 2440.5,
-                cy: 1144.25,
+            getEastCorridorHelmetRackProp({
+                cx: 2411.5,
+                cy: 1145.5,
+            }),
+            getEastCorridorFlightSuitRackProp({
+                cx: 2461.0,
+                cy: 1147.5,
+            }),
+
+            // =========================================================
+            // 1E. 东侧房间 · 车站区冬日实装铁道（北侧尽头支线，含道岔/信号灯/车挡/积雪冰面融化，纯视觉无碰撞）
+            //     置于装甲列车之前，确保列车上层车体与观测顶自然遮挡铁道南侧道岔边缘
+            // =========================================================
+            getEastStationSidingTrackProp({
+                originX: 2413.8,
+                originY: 1514.2,
+                angle: -0.5824,
+            }),
+
+            // =========================================================
+            // 1F. 东侧房间 · 列车区 6 节满编蓝灰迷彩装甲列车（BP-1 重甲 + 现代改装，纯视觉无碰撞）
+            //     顺序 SW→NE：01 防空车 / 02 人员车 / 03 通信车 / 04 控制舱 / 05 动力舱 / 06 货舱(车头)
+            // =========================================================
+            getEastArmoredTrainProp({
+                originX: 2413.8,
+                originY: 1514.2,
+                angle: -0.5824,
             }),
 
             // =========================================================

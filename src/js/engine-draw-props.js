@@ -2,6 +2,7 @@
 // 共享状态（ctx/width/height/levelManager/props/isObjectRevealed）仍由 engine.js 持有，
 // 这里通过 import  live binding 读取，engine.js 改值后这里自动看到最新值。
 import { ctx, width, height, levelManager, props, isObjectRevealed } from './engine.js';
+import { drawStationNorthArmoredTrain } from './levels/level7_test/level7_test_armored_train.js';
 function drawPropTagLabel(p) {
     if (p.hideLabel) return;
     const text = p.displayName !== undefined ? p.displayName : p.label;
@@ -2363,212 +2364,194 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && (p.type === 'conveyor' || lbl.includes('TRAIN') || p.type === 'train')) {
-            // === 关卡 5 地铁列车：高辨识度现代不锈钢客运地铁 (Clean & Recognizable Subway Train) ===
-            ctx.save();
             const isNorthbound = (p.y < ((typeof height !== 'undefined' ? height : 700) * 0.5) || lbl.includes('NORTHBOUND'));
+            if (isNorthbound) {
+                // === 关卡 5 中央车站北侧列车：同步 L8 东侧房间 6 节满编蓝灰迷彩装甲列车（编组/配色/迷彩/部件/动态完全一致） ===
+                drawStationNorthArmoredTrain(ctx, p);
+                drawPropTagLabel(p);
+            } else {
+                // === 关卡 5 地铁南侧列车：恢复改动前原版现代不锈钢客运地铁 (Original Southbound Subway Train) ===
+                ctx.save();
 
-            // 1. 轨道与枕木道床 (Clean Steel Rails & Sleepers Track Bed)
-            const trackX = p.x - 12;
-            const trackW = p.w + 24;
-            const trackY = p.y;
-            const trackH = p.h;
+                // 1. 轨道与枕木道床 (Clean Steel Rails & Sleepers Track Bed)
+                const trackX = p.x - 12;
+                const trackW = p.w + 24;
+                const trackY = p.y;
+                const trackH = p.h;
 
-            // 深色道床底座
-            ctx.fillStyle = '#0f172a';
-            ctx.fillRect(trackX, trackY + 2, trackW, trackH - 4);
+                // 深色道床底座
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(trackX, trackY + 2, trackW, trackH - 4);
 
-            // 轨枕 (Sleepers)
-            ctx.fillStyle = '#334155';
-            for (let sx = trackX + 2; sx < trackX + trackW - 2; sx += 12) {
-                ctx.fillRect(sx, trackY + 2, 4, trackH - 4);
-            }
-
-            // 两根平行的明亮钢轨 (Parallel Silver Steel Rails)
-            ctx.fillStyle = '#94a3b8';
-            ctx.fillRect(trackX, trackY + 4, trackW, 2);
-            ctx.fillRect(trackX, trackY + trackH - 6, trackW, 2);
-            ctx.fillStyle = '#f8fafc';
-            ctx.fillRect(trackX, trackY + 4.5, trackW, 0.8);
-            ctx.fillRect(trackX, trackY + trackH - 5.5, trackW, 0.8);
-
-            // 站台侧黄色安全警示盲道线
-            const platEdgeY = isNorthbound ? (p.y + p.h + 1) : (p.y - 3);
-            ctx.fillStyle = '#f59e0b';
-            ctx.fillRect(p.x - 6, platEdgeY, p.w + 12, 2);
-
-            // 2. 双节编组车体结构 (2-Car Articulated Train Body)
-            const midX = p.x + p.w / 2;
-            const gangwayW = 12;
-            const carW = (p.w - gangwayW - 8) / 2;
-            const car1X = p.x + 4;
-            const car2X = midX + gangwayW / 2;
-            const carY = p.y + 3;
-            const carH = p.h - 6;
-
-            // 车底深色投影
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-            ctx.fillRect(car1X + 2, carY + 2, carW, carH);
-            ctx.fillRect(car2X + 2, carY + 2, carW, carH);
-
-            // 中央黑色铰接折棚风挡 (Gangway Connection)
-            ctx.fillStyle = '#111827';
-            ctx.fillRect(midX - gangwayW / 2, carY + 2, gangwayW, carH - 4);
-            ctx.strokeStyle = '#475569';
-            ctx.lineWidth = 1;
-            for (let gx = midX - gangwayW / 2 + 2; gx < midX + gangwayW / 2; gx += 3) {
-                ctx.beginPath();
-                ctx.moveTo(gx, carY + 2);
-                ctx.lineTo(gx, carY + carH - 2);
-                ctx.stroke();
-            }
-
-            // 3. 绘制两节高辨识度车厢 (Car 1 and Car 2)
-            const cars = [
-                {
-                    x: car1X, w: carW,
-                    isLeading: !isNorthbound, // 南行车西端为车头
-                    isTrailing: isNorthbound
-                },
-                {
-                    x: car2X, w: carW,
-                    isLeading: isNorthbound,  // 北行车东端为车头
-                    isTrailing: !isNorthbound
-                }
-            ];
-
-            cars.forEach((car) => {
-                // 车体亮银/拉丝不锈钢底色 (Bright Silver-Grey Metro Car Body)
-                const bodyGrad = ctx.createLinearGradient(car.x, carY, car.x, carY + carH);
-                bodyGrad.addColorStop(0.0, '#cbd5e1');
-                bodyGrad.addColorStop(0.2, '#f1f5f9');
-                bodyGrad.addColorStop(0.5, '#e2e8f0');
-                bodyGrad.addColorStop(0.8, '#f1f5f9');
-                bodyGrad.addColorStop(1.0, '#94a3b8');
-                ctx.fillStyle = bodyGrad;
-
-                // 车头车尾圆角区分
-                let noseRadius = 3;
-                if (car.isLeading) {
-                    const isFacingRight = isNorthbound;
-                    ctx.beginPath();
-                    ctx.roundRect(car.x, carY, car.w, carH, isFacingRight ? [3, 8, 8, 3] : [8, 3, 3, 8]);
-                    ctx.fill();
-                } else if (car.isTrailing) {
-                    const isFacingRight = !isNorthbound;
-                    ctx.beginPath();
-                    ctx.roundRect(car.x, carY, car.w, carH, isFacingRight ? [3, 6, 6, 3] : [6, 3, 3, 6]);
-                    ctx.fill();
-                } else {
-                    ctx.beginPath();
-                    ctx.roundRect(car.x, carY, car.w, carH, 3);
-                    ctx.fill();
+                // 轨枕 (Sleepers)
+                ctx.fillStyle = '#334155';
+                for (let sx = trackX + 2; sx < trackX + trackW - 2; sx += 12) {
+                    ctx.fillRect(sx, trackY + 2, 4, trackH - 4);
                 }
 
-                // 车身边框 (Clean Outline)
-                ctx.strokeStyle = '#334155';
-                ctx.lineWidth = 1.2;
-                ctx.stroke();
-
-                // 标志性 2 号线亮蓝涂装腰线 (Iconic Blue Metro Livery Stripe)
-                const stripeH = 3.5;
-                const stripeY = carY + (carH - stripeH) / 2;
-                ctx.fillStyle = '#0284c7';
-                ctx.fillRect(car.x + (car.isLeading && !isNorthbound ? 6 : 2), stripeY, car.w - 8, stripeH);
-                ctx.fillStyle = '#38bdf8';
-                ctx.fillRect(car.x + (car.isLeading && !isNorthbound ? 6 : 2), stripeY + 1, car.w - 8, 1.2);
-
-                // 车顶空调散热机组 (Rooftop AC Units)
-                const acW = car.w * 0.35;
-                const acX = car.x + (car.w - acW) / 2;
+                // 两根平行的明亮钢轨 (Parallel Silver Steel Rails)
                 ctx.fillStyle = '#94a3b8';
-                ctx.fillRect(acX, carY + 3, acW, carH - 6);
+                ctx.fillRect(trackX, trackY + 4, trackW, 2);
+                ctx.fillRect(trackX, trackY + trackH - 6, trackW, 2);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(trackX, trackY + 4.5, trackW, 0.8);
+                ctx.fillRect(trackX, trackY + trackH - 5.5, trackW, 0.8);
+
+                // 站台侧黄色安全警示盲道线
+                const platEdgeY = p.y - 3;
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(p.x - 6, platEdgeY, p.w + 12, 2);
+
+                // 2. 双节编组车体结构 (2-Car Articulated Train Body)
+                const midX = p.x + p.w / 2;
+                const gangwayW = 12;
+                const carW = (p.w - gangwayW - 8) / 2;
+                const car1X = p.x + 4;
+                const car2X = midX + gangwayW / 2;
+                const carY = p.y + 3;
+                const carH = p.h - 6;
+
+                // 车底深色投影
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+                ctx.fillRect(car1X + 2, carY + 2, carW, carH);
+                ctx.fillRect(car2X + 2, carY + 2, carW, carH);
+
+                // 中央黑色铰接折棚风挡 (Gangway Connection)
+                ctx.fillStyle = '#111827';
+                ctx.fillRect(midX - gangwayW / 2, carY + 2, gangwayW, carH - 4);
                 ctx.strokeStyle = '#475569';
-                ctx.lineWidth = 0.8;
-                ctx.strokeRect(acX, carY + 3, acW, carH - 6);
-                // 散热格栅
-                ctx.fillStyle = '#475569';
-                for (let ax = acX + 3; ax < acX + acW - 3; ax += 4) {
-                    ctx.fillRect(ax, carY + 4.5, 2, carH - 9);
+                ctx.lineWidth = 1;
+                for (let gx = midX - gangwayW / 2 + 2; gx < midX + gangwayW / 2; gx += 3) {
+                    ctx.beginPath();
+                    ctx.moveTo(gx, carY + 2);
+                    ctx.lineTo(gx, carY + carH - 2);
+                    ctx.stroke();
                 }
 
-                // 车窗排布：清晰易认的深色客室侧窗 (Clear Rhythmic Passenger Windows)
-                const numWins = 6;
-                const winW = 10;
-                const winH = 3.2;
-                const winSpacing = (car.w - 24) / (numWins - 1);
+                // 3. 绘制两节高辨识度车厢 (Car 1 and Car 2 - 南行车西端为车头)
+                const cars = [
+                    { x: car1X, w: carW, isLeading: true,  isTrailing: false },
+                    { x: car2X, w: carW, isLeading: false, isTrailing: true  },
+                ];
 
-                for (let wi = 0; wi < numWins; wi++) {
-                    const wx = car.x + 12 + wi * winSpacing - winW / 2;
-                    // 上排窗 (North Windows)
-                    ctx.fillStyle = '#0f172a';
-                    ctx.fillRect(wx, carY + 1.2, winW, winH);
+                cars.forEach((car) => {
+                    // 车体亮银/拉丝不锈钢底色 (Bright Silver-Grey Metro Car Body)
+                    const bodyGrad = ctx.createLinearGradient(car.x, carY, car.x, carY + carH);
+                    bodyGrad.addColorStop(0.0, '#cbd5e1');
+                    bodyGrad.addColorStop(0.2, '#f1f5f9');
+                    bodyGrad.addColorStop(0.5, '#e2e8f0');
+                    bodyGrad.addColorStop(0.8, '#f1f5f9');
+                    bodyGrad.addColorStop(1.0, '#94a3b8');
+                    ctx.fillStyle = bodyGrad;
+
+                    if (car.isLeading) {
+                        ctx.beginPath();
+                        ctx.roundRect(car.x, carY, car.w, carH, [8, 3, 3, 8]);
+                        ctx.fill();
+                    } else if (car.isTrailing) {
+                        ctx.beginPath();
+                        ctx.roundRect(car.x, carY, car.w, carH, [3, 6, 6, 3]);
+                        ctx.fill();
+                    } else {
+                        ctx.beginPath();
+                        ctx.roundRect(car.x, carY, car.w, carH, 3);
+                        ctx.fill();
+                    }
+
+                    // 车身边框 (Clean Outline)
+                    ctx.strokeStyle = '#334155';
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+
+                    // 标志性 2 号线亮蓝涂装腰线 (Iconic Blue Metro Livery Stripe)
+                    const stripeH = 3.5;
+                    const stripeY = carY + (carH - stripeH) / 2;
+                    ctx.fillStyle = '#0284c7';
+                    ctx.fillRect(car.x + (car.isLeading ? 6 : 2), stripeY, car.w - 8, stripeH);
                     ctx.fillStyle = '#38bdf8';
-                    ctx.fillRect(wx + 1, carY + 1.5, winW - 2, 0.8);
+                    ctx.fillRect(car.x + (car.isLeading ? 6 : 2), stripeY + 1, car.w - 8, 1.2);
 
-                    // 下排窗 (South Windows)
-                    ctx.fillStyle = '#0f172a';
-                    ctx.fillRect(wx, carY + carH - winH - 1.2, winW, winH);
-                    ctx.fillStyle = '#38bdf8';
-                    ctx.fillRect(wx + 1, carY + carH - 2.3, winW - 2, 0.8);
-                }
+                    // 车顶空调散热机组 (Rooftop AC Units)
+                    const acW = car.w * 0.35;
+                    const acX = car.x + (car.w - acW) / 2;
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillRect(acX, carY + 3, acW, carH - 6);
+                    ctx.strokeStyle = '#475569';
+                    ctx.lineWidth = 0.8;
+                    ctx.strokeRect(acX, carY + 3, acW, carH - 6);
+                    ctx.fillStyle = '#475569';
+                    for (let ax = acX + 3; ax < acX + acW - 3; ax += 4) {
+                        ctx.fillRect(ax, carY + 4.5, 2, carH - 9);
+                    }
 
-                // 客室双开车门 (Passenger Sliding Doors with Yellow Safety Edge)
-                const doorPositions = [car.x + car.w * 0.28, car.x + car.w * 0.72];
-                doorPositions.forEach((dx) => {
-                    const doorY = isNorthbound ? (carY + carH - 3.5) : carY;
-                    ctx.fillStyle = '#f59e0b';
-                    ctx.fillRect(dx - 6, doorY, 12, 3.5);
-                    ctx.fillStyle = '#0f172a';
-                    ctx.fillRect(dx - 5, isNorthbound ? doorY + 0.8 : doorY, 10, 2.7);
-                    // 门缝
-                    ctx.fillStyle = '#f1f5f9';
-                    ctx.fillRect(dx - 0.5, doorY, 1, 3.5);
+                    // 车窗排布：清晰易认的深色客室侧窗 (Clear Rhythmic Passenger Windows)
+                    const numWins = 6;
+                    const winW = 10;
+                    const winH = 3.2;
+                    const winSpacing = (car.w - 24) / (numWins - 1);
+
+                    for (let wi = 0; wi < numWins; wi++) {
+                        const wx = car.x + 12 + wi * winSpacing - winW / 2;
+                        ctx.fillStyle = '#0f172a';
+                        ctx.fillRect(wx, carY + 1.2, winW, winH);
+                        ctx.fillStyle = '#38bdf8';
+                        ctx.fillRect(wx + 1, carY + 1.5, winW - 2, 0.8);
+
+                        ctx.fillStyle = '#0f172a';
+                        ctx.fillRect(wx, carY + carH - winH - 1.2, winW, winH);
+                        ctx.fillStyle = '#38bdf8';
+                        ctx.fillRect(wx + 1, carY + carH - 2.3, winW - 2, 0.8);
+                    }
+
+                    // 客室双开车门 (Passenger Sliding Doors with Yellow Safety Edge)
+                    const doorPositions = [car.x + car.w * 0.28, car.x + car.w * 0.72];
+                    doorPositions.forEach((dx) => {
+                        const doorY = carY;
+                        ctx.fillStyle = '#f59e0b';
+                        ctx.fillRect(dx - 6, doorY, 12, 3.5);
+                        ctx.fillStyle = '#0f172a';
+                        ctx.fillRect(dx - 5, doorY, 10, 2.7);
+                        ctx.fillStyle = '#f1f5f9';
+                        ctx.fillRect(dx - 0.5, doorY, 1, 3.5);
+                    });
+
+                    // 车头驾驶室与车灯 (Cab Windshield & Headlights / Taillights)
+                    if (car.isLeading) {
+                        const noseX = car.x;
+                        ctx.fillStyle = '#0f172a';
+                        ctx.beginPath();
+                        ctx.roundRect(noseX + 3, carY + 3, 5, carH - 6, [2, 2, 2, 2]);
+                        ctx.fill();
+                        ctx.fillStyle = '#38bdf8';
+                        ctx.fillRect(noseX + 4, carY + 4, 3, carH - 8);
+
+                        const hlX = car.x + 0.5;
+                        ctx.fillStyle = '#ffffff';
+                        ctx.shadowColor = '#38bdf8';
+                        ctx.shadowBlur = 6;
+                        ctx.fillRect(hlX, carY + 3.5, 2.5, 3.5);
+                        ctx.fillRect(hlX, carY + carH - 7, 2.5, 3.5);
+                        ctx.shadowBlur = 0;
+                    } else if (car.isTrailing) {
+                        const tlX = car.x + car.w - 3;
+                        ctx.fillStyle = '#ef4444';
+                        ctx.shadowColor = '#ef4444';
+                        ctx.shadowBlur = 5;
+                        ctx.fillRect(tlX, carY + 3.5, 2.5, 3.5);
+                        ctx.fillRect(tlX, carY + carH - 7, 2.5, 3.5);
+                        ctx.shadowBlur = 0;
+                    }
                 });
 
-                // 车头驾驶室与车灯 (Cab Windshield & Headlights / Taillights)
-                if (car.isLeading) {
-                    const isFacingRight = isNorthbound;
-                    const noseX = isFacingRight ? (car.x + car.w - 9) : car.x;
-                    
-                    // 挡风玻璃 (Windshield)
-                    ctx.fillStyle = '#0f172a';
-                    ctx.beginPath();
-                    ctx.roundRect(isFacingRight ? noseX + 1 : noseX + 3, carY + 3, 5, carH - 6, [2, 2, 2, 2]);
-                    ctx.fill();
-                    ctx.fillStyle = '#38bdf8';
-                    ctx.fillRect(isFacingRight ? noseX + 2 : noseX + 4, carY + 4, 3, carH - 8);
+                // 4. 清晰的车身路线编号标识 (Clean Train Livery Text)
+                ctx.font = 'bold 8px monospace';
+                ctx.fillStyle = '#0369a1';
+                ctx.textAlign = 'center';
+                ctx.fillText('METRO LINE 2 ➔ SOUTHBOUND', p.x + p.w / 2, carY + carH / 2 + 2.8);
 
-                    // 前照大灯 (Bright White/Cyan Headlights)
-                    const hlX = isFacingRight ? (car.x + car.w - 3) : car.x + 0.5;
-                    ctx.fillStyle = '#ffffff';
-                    ctx.shadowColor = '#38bdf8';
-                    ctx.shadowBlur = 6;
-                    ctx.fillRect(hlX, carY + 3.5, 2.5, 3.5);
-                    ctx.fillRect(hlX, carY + carH - 7, 2.5, 3.5);
-                    ctx.shadowBlur = 0;
-
-                } else if (car.isTrailing) {
-                    const isFacingRight = !isNorthbound;
-                    const tlX = isFacingRight ? (car.x + car.w - 3) : car.x + 0.5;
-                    // 红色车尾灯 (Ruby Red Taillights)
-                    ctx.fillStyle = '#ef4444';
-                    ctx.shadowColor = '#ef4444';
-                    ctx.shadowBlur = 5;
-                    ctx.fillRect(tlX, carY + 3.5, 2.5, 3.5);
-                    ctx.fillRect(tlX, carY + carH - 7, 2.5, 3.5);
-                    ctx.shadowBlur = 0;
-                }
-            });
-
-            // 4. 清晰的车身路线编号标识 (Clean Train Livery Text)
-            const routeText = isNorthbound ? "METRO LINE 2 ➔ NORTHBOUND" : "METRO LINE 2 ➔ SOUTHBOUND";
-            ctx.font = 'bold 8px monospace';
-            ctx.fillStyle = '#0369a1';
-            ctx.textAlign = 'center';
-            ctx.fillText(routeText, p.x + p.w / 2, carY + carH / 2 + 2.8);
-
-            ctx.restore();
-            drawPropTagLabel(p);
+                ctx.restore();
+                drawPropTagLabel(p);
+            }
 
         } else if (lbl.includes('TV') || lbl.includes('TELEVISION')) {
             // High-fidelity wall-mounted TV

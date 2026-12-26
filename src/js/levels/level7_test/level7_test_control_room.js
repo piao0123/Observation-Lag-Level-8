@@ -49,14 +49,21 @@ const PAL = {
     ledRedDim: '#5c1414',
 };
 
+// 三台控制台（北/东/南）及三把座椅绕主控室圆心整体逆时针旋转角：
+// 西侧入口切口在内圈 R=88.0 上对应世界角 -157.3421°（北）与 +143.6977°（南）；
+// 旋转前北/南台西沿为 -125.0° / +125.0°，北空档 32.3421°、南空档 18.6977°；
+// 整体逆时针旋转 6.8222°（Canvas 坐标系 -6.8222°）后，南北空档严格均为 25.5199°（弧长 39.20px / 弦距 38.66px）。
+export const EAST_CONTROL_ROOM_CONSOLES_ROT_DEG = -6.8222;
+
 // 严格对齐已铺好的北侧扇形占位与北侧座椅占位几何
 export const EAST_NORTH_CONSOLE_SPEC = {
     crCx: 2600.4,
     crCy: 1168.9,
     rIn: 51.0,
     rOut: 87.0,
-    halfAngleDeg: 35.0,     // 局部 -35°..+35° => 世界 -125°..-55°（跨度 70°）
-    seatDist: 34.0,         // 座椅中心距圆心 34.0px => (2600.4, 1134.9)
+    halfAngleDeg: 35.0,     // 局部 -35°..+35° => 逆时针转 6.82° 后世界 -131.82°..-61.82°（跨度 70°）
+    rotDeg: EAST_CONTROL_ROOM_CONSOLES_ROT_DEG,
+    seatDist: 34.0,         // 座椅中心距圆心 34.0px（随整体同步绕圆心旋转）
     seatWidth: 21.2,
     seatDepth: 19.0,
 };
@@ -1478,20 +1485,22 @@ function drawNorthConsoleDynamic(ctx, time) {
 export function getEastControlRoomNorthConsoleProp(opts = {}) {
     const crCx = opts.crCx ?? EAST_NORTH_CONSOLE_SPEC.crCx;
     const crCy = opts.crCy ?? EAST_NORTH_CONSOLE_SPEC.crCy;
-    const cacheKey = `__l8EastNorthConsoleStatic_v2_${crCx.toFixed(1)}_${crCy.toFixed(1)}`;
+    const rotDeg = opts.rotDeg ?? EAST_NORTH_CONSOLE_SPEC.rotDeg;
+    const rotRad = rotDeg * DEG2RAD;
+    const cacheKey = `__l8EastNorthConsoleStatic_v3_${crCx.toFixed(1)}_${crCy.toFixed(1)}_${rotDeg.toFixed(2)}`;
 
-    // 静态离屏缓存逻辑包围盒（局部原点为 (crCx, crCy)，需完整覆盖北侧控制台 y:-89..-49 与座椅 y:-46..-22，x:-56..+56）
-    const boxMinX = -60;
+    // 静态离屏缓存逻辑包围盒（覆盖逆时针旋转 6.82° 后的北台与座椅及阴影，四周余量 >= 5px）
+    const boxMinX = -70;
     const boxMaxX = 60;
-    const boxMinY = -92;
-    const boxMaxY = -18;
-    const boxW = boxMaxX - boxMinX; // 120
-    const boxH = boxMaxY - boxMinY; // 74
+    const boxMinY = -94;
+    const boxMaxY = -14;
+    const boxW = boxMaxX - boxMinX; // 130
+    const boxH = boxMaxY - boxMinY; // 80
 
     return {
         type: 'east_control_room_north_console',
-        cx: crCx,
-        cy: crCy - 60,
+        cx: crCx + Math.sin(rotRad) * 60,
+        cy: crCy - Math.cos(rotRad) * 60,
         x: crCx + boxMinX,
         y: crCy + boxMinY,
         w: boxW,
@@ -1510,6 +1519,7 @@ export function getEastControlRoomNorthConsoleProp(opts = {}) {
                 hctx.save();
                 hctx.scale(SS, SS);
                 hctx.translate(-boxMinX, -boxMinY);
+                hctx.rotate(rotRad);
                 drawNorthConsoleStatic(hctx);
                 hctx.restore();
 
@@ -1529,12 +1539,13 @@ export function getEastControlRoomNorthConsoleProp(opts = {}) {
             ctx.drawImage(window[cacheKey], crCx + boxMinX, crCy + boxMinY);
             ctx.restore();
 
-            // 2. 绘制每帧动态层（与干船坞/吊车共用同一高精度时钟，零漂移）
+            // 2. 绘制每帧动态层（与干船坞/吊车共用同一高精度时钟，绕圆心同步旋转，零漂移）
             const time = (typeof performance !== 'undefined' && performance.now)
                 ? (performance.now() * 0.001)
                 : ((Date.now() - MODULE_START_MS) * 0.001);
             ctx.save();
             ctx.translate(crCx, crCy);
+            ctx.rotate(rotRad);
             drawNorthConsoleDynamic(ctx, time);
             ctx.restore();
         },
@@ -1590,8 +1601,9 @@ export const EAST_SOUTH_CONSOLE_SPEC = {
     crCy: 1168.9,
     rIn: 51.0,
     rOut: 87.0,
-    halfAngleDeg: 35.0,     // 旋转 180° 后对应世界 +55°..+125°（东侧 +55° 与东侧弧形占位共边）
-    seatDist: 34.0,         // 座椅中心世界坐标 (2600.4, 1202.9)，前缘距台面内缘 9.8px
+    halfAngleDeg: 35.0,     // 旋转 180° + (-6.82°) 后对应世界 +48.18°..+118.18°（东侧 +48.18° 与东台共边）
+    rotDeg: EAST_CONTROL_ROOM_CONSOLES_ROT_DEG,
+    seatDist: 34.0,         // 座椅中心距圆心 34.0px（随整体同步绕圆心旋转）
     seatWidth: 21.2,
     seatDepth: 19.0,
 };
@@ -2970,20 +2982,22 @@ function drawSouthConsoleDynamic(ctx, time) {
 export function getEastControlRoomSouthConsoleProp(opts = {}) {
     const crCx = opts.crCx ?? EAST_SOUTH_CONSOLE_SPEC.crCx;
     const crCy = opts.crCy ?? EAST_SOUTH_CONSOLE_SPEC.crCy;
-    const cacheKey = `__l8EastSouthConsoleStatic_v4_${crCx.toFixed(1)}_${crCy.toFixed(1)}`;
+    const rotDeg = opts.rotDeg ?? EAST_SOUTH_CONSOLE_SPEC.rotDeg;
+    const rotRad = rotDeg * DEG2RAD;
+    const cacheKey = `__l8EastSouthConsoleStatic_v5_${crCx.toFixed(1)}_${crCy.toFixed(1)}_${rotDeg.toFixed(2)}`;
 
-    // 旋转 180° 后局部 y:-92..-18 映射到世界 y:+18..+92
+    // 旋转 180° + (-6.82°) 后覆盖南台与座椅及阴影，四周余量 >= 5px
     const boxMinX = -60;
-    const boxMaxX = 60;
-    const boxMinY = 18;
-    const boxMaxY = 92;
-    const boxW = boxMaxX - boxMinX; // 120
-    const boxH = boxMaxY - boxMinY; // 74
+    const boxMaxX = 70;
+    const boxMinY = 14;
+    const boxMaxY = 94;
+    const boxW = boxMaxX - boxMinX; // 130
+    const boxH = boxMaxY - boxMinY; // 80
 
     return {
         type: 'east_control_room_south_console',
-        cx: crCx,
-        cy: crCy + 60,
+        cx: crCx - Math.sin(rotRad) * 60,
+        cy: crCy + Math.cos(rotRad) * 60,
         x: crCx + boxMinX,
         y: crCy + boxMinY,
         w: boxW,
@@ -3002,7 +3016,7 @@ export function getEastControlRoomSouthConsoleProp(opts = {}) {
                 hctx.save();
                 hctx.scale(SS, SS);
                 hctx.translate(-boxMinX, -boxMinY);
-                hctx.rotate(Math.PI);
+                hctx.rotate(Math.PI + rotRad);
                 drawSouthConsoleStatic(hctx);
                 hctx.restore();
 
@@ -3022,13 +3036,13 @@ export function getEastControlRoomSouthConsoleProp(opts = {}) {
             ctx.drawImage(window[cacheKey], crCx + boxMinX, crCy + boxMinY);
             ctx.restore();
 
-            // 2. 绘制每帧动态层（围绕圆心旋转 180° 与静态本体严格重合）
+            // 2. 绘制每帧动态层（围绕圆心旋转 180° + rotRad 与静态本体严格重合）
             const time = (typeof performance !== 'undefined' && performance.now)
                 ? (performance.now() * 0.001)
                 : ((Date.now() - MODULE_START_MS) * 0.001);
             ctx.save();
             ctx.translate(crCx, crCy);
-            ctx.rotate(Math.PI);
+            ctx.rotate(Math.PI + rotRad);
             drawSouthConsoleDynamic(ctx, time);
             ctx.restore();
         },
@@ -3053,11 +3067,13 @@ export const EAST_GLASS_INTERLAYER_SPEC = {
     bandWidth: 27.6,
     corYTop: 1135.0,
     corYBot: 1221.0,
+    entryDoorX: 2498.0,
+    entryDoorW: 16.0,
     paneCount: 12,
 };
 
 function drawGlassInterlayerStatic(ctx) {
-    const { rIn, rOut, corYTop, corYBot, crCy, paneCount } = EAST_GLASS_INTERLAYER_SPEC;
+    const { crCx, crCy, rIn, rOut, corYTop, corYBot, entryDoorX, entryDoorW, paneCount } = EAST_GLASS_INTERLAYER_SPEC;
     const dyTop = corYTop - crCy; // -33.9
     const dyBot = corYBot - crCy; // +52.1
 
@@ -3071,13 +3087,23 @@ function drawGlassInterlayerStatic(ctx) {
     const inAngTop = Math.atan2(dyTop, inTopX);   // -157.33°
     const inAngBot = Math.atan2(dyBot, inBotX);   // +143.71°
 
-    // 统一闭合玻璃环带裁切路径（西侧通道切口 y=1135..1221 完全留空）
+    // 入口门留空东沿（严格对齐入口门占位东沿 x = 2514.0，门西侧角块直接删除，由完整蓝银通道玻璃替代）
+    const dxDoorE = entryDoorX + entryDoorW - crCx;  // -86.4
+    const dyOutDoorE = Math.sqrt(rOut * rOut - dxDoorE * dxDoorE); // ~76.801
+    const dyOutTopE = -dyOutDoorE;
+    const dyOutBotE = +dyOutDoorE;
+    const outAngTopE = Math.atan2(dyOutTopE, dxDoorE); // -138.37°
+    const outAngBotE = Math.atan2(dyOutBotE, dxDoorE); // +138.37°
+
+    // 统一闭合玻璃环带裁切路径（仅保留入口门东沿 x >= 2514.0 主环带，入口门槽 x = 2498..2514 与西侧通道切口完全留空）
     const traceGlassBand = () => {
         ctx.beginPath();
-        ctx.moveTo(outTopX, dyTop);
-        ctx.arc(0, 0, rOut, outAngTop, outAngBot, false);
+        ctx.moveTo(dxDoorE, dyOutTopE);
+        ctx.arc(0, 0, rOut, outAngTopE, outAngBotE, false);
+        ctx.lineTo(dxDoorE, dyBot);
         ctx.lineTo(inBotX, dyBot);
         ctx.arc(0, 0, rIn, inAngBot, inAngTop, true);
+        ctx.lineTo(dxDoorE, dyTop);
         ctx.closePath();
     };
 
@@ -3289,23 +3315,23 @@ function drawGlassInterlayerStatic(ctx) {
     // =====================================================================
     // 5. 细而压暗的分格压条与内外封边（保持现状：细压条、压暗颜色，亮线只留在玻璃截面处）
     // =====================================================================
-    // 1) 外圈细暗压边 (R = 115.6)
+    // 1) 外圈细暗压边 (R = 115.6，仅保留入口门东沿 x >= 2514.0 主环带)
     ctx.strokeStyle = 'rgba(12, 16, 22, 0.86)';
     ctx.lineWidth = 1.65;
     ctx.beginPath();
-    ctx.arc(0, 0, rOut, outAngTop, outAngBot, false);
+    ctx.arc(0, 0, rOut, outAngTopE, outAngBotE, false);
     ctx.stroke();
 
     ctx.strokeStyle = '#3f4a56';
     ctx.lineWidth = 0.95;
     ctx.beginPath();
-    ctx.arc(0, 0, rOut, outAngTop, outAngBot, false);
+    ctx.arc(0, 0, rOut, outAngTopE, outAngBotE, false);
     ctx.stroke();
 
     ctx.strokeStyle = 'rgba(154, 178, 192, 0.30)';
     ctx.lineWidth = 0.38;
     ctx.beginPath();
-    ctx.arc(0, 0, rOut - 0.35, outAngTop, outAngBot, false);
+    ctx.arc(0, 0, rOut - 0.35, outAngTopE, outAngBotE, false);
     ctx.stroke();
 
     // 2) 内圈细暗压边 (R = 88.0，不压控制台 r<=87.0)
@@ -3358,38 +3384,51 @@ function drawGlassInterlayerStatic(ctx) {
         ctx.stroke();
     }
 
-    // 4) 西侧切口留空处的上下两道细暗端头收口压条（入口完全留空无玻璃）
-    [
-        { x0: outTopX, x1: inTopX, y: dyTop },
-        { x0: outBotX, x1: inBotX, y: dyBot },
-    ].forEach((jb) => {
+    // 4) 西侧切口与入口门留空（x = 2498..2514）的细暗端头收口压条
+    const strokeJambCap = (x0, y0, x1, y1, hx0, hy0, hx1, hy1) => {
         ctx.strokeStyle = 'rgba(12, 16, 22, 0.88)';
         ctx.lineWidth = 1.85;
         ctx.beginPath();
-        ctx.moveTo(jb.x0, jb.y);
-        ctx.lineTo(jb.x1, jb.y);
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
         ctx.stroke();
 
         ctx.strokeStyle = '#485460';
         ctx.lineWidth = 1.05;
         ctx.beginPath();
-        ctx.moveTo(jb.x0, jb.y);
-        ctx.lineTo(jb.x1, jb.y);
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
         ctx.stroke();
 
         ctx.strokeStyle = 'rgba(166, 188, 202, 0.34)';
         ctx.lineWidth = 0.4;
         ctx.beginPath();
-        ctx.moveTo(jb.x0 + 0.8, jb.y - 0.35);
-        ctx.lineTo(jb.x1 - 0.8, jb.y - 0.35);
+        ctx.moveTo(hx0, hy0);
+        ctx.lineTo(hx1, hy1);
         ctx.stroke();
+    };
+
+    // 4a) 通道上下沿水平封边（仅入口门东沿 x = 2514.0 至内圈之间）
+    [
+        { x0: dxDoorE, x1: inTopX, y: dyTop },
+        { x0: dxDoorE, x1: inBotX, y: dyBot },
+    ].forEach((jb) => {
+        strokeJambCap(jb.x0, jb.y, jb.x1, jb.y, jb.x0 + 0.4, jb.y - 0.35, jb.x1 - 0.4, jb.y - 0.35);
+    });
+
+    // 4b) 入口门留空东侧（x = 2514.0）垂直端头收口压条（西侧由蓝银通道玻璃在 x = 2498.0 垂直收口）
+    [
+        { x: dxDoorE, y0: dyOutTopE, y1: dyTop },
+        { x: dxDoorE, y0: dyBot,     y1: dyOutBotE },
+    ].forEach((vj) => {
+        strokeJambCap(vj.x, vj.y0, vj.x, vj.y1, vj.x - 0.35, vj.y0 + 0.4, vj.x - 0.35, vj.y1 - 0.4);
     });
 }
 
 export function getEastControlRoomGlassInterlayerProp(opts = {}) {
     const crCx = opts.crCx ?? EAST_GLASS_INTERLAYER_SPEC.crCx;
     const crCy = opts.crCy ?? EAST_GLASS_INTERLAYER_SPEC.crCy;
-    const cacheKey = `__l8EastGlassInterlayerStatic_v10_${crCx.toFixed(1)}_${crCy.toFixed(1)}`;
+    const cacheKey = `__l8EastGlassInterlayerStatic_v12_${crCx.toFixed(1)}_${crCy.toFixed(1)}`;
     const halfBox = 124;
     const boxSize = halfBox * 2; // 248
 

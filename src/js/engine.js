@@ -2539,6 +2539,7 @@ function getVisionBlockingSegments() {
             props.forEach(p => {
                 if (p.noCollision) return;
                 if (p.type === 'heavy_auto_door') return; // 已由重型门分支处理
+                if (p.type === 'auto_glass_door' || p.type === 'glass_sliding_door') return; // 玻璃自动门透视不遮挡视野
                 // 2026-11-10 重组 V6：圆形控制台用 48 边形逼近（与中央圆桌的 obs.circle 一致，视觉无棱角）——
                 // 之前直接用 16 边形碰撞点，视锥扫过圆形控制台后边缘明显是多边形，与渲染的标准圆对不上
                 if (p.type === 'circular_pod_workstation' && typeof p.cx === 'number' && typeof p.cy === 'number' && p.points && Array.isArray(p.points) && p.points.length >= 3) {

@@ -74,11 +74,11 @@ function isCartVisible(x, y, w, h) {
 // =========================================================================
 export const EAST_GPU_CART_SPEC = {
     cx: 2326.0,
-    cy: 1147.0,
+    cy: 1148.0,
     bodyW: 46.0,
     bodyH: 21.0,
-    // 局部坐标系原点在主车体中心 (2326.0, 1147.0)：
-    // 车体占 x=[-23..+23], y=[-10.5..+10.5]
+    // 局部坐标系原点在主车体中心 (2326.0, 1148.0)：
+    // 车体占 x=[-23..+23], y=[-10.5..+10.5]，北轮外沿 y=1136.55 严格贴于北划线内沿(1136.25)内侧不重合
     // 电缆向西延展至 x=-41.5，收起牵引杆向东延展至 x=+29.0
     boxLeft: -44,
     boxTop: -15,
@@ -128,18 +128,18 @@ function drawGpuStatic(ctx) {
         { x:  13.8, y:  hh - 1.75, w: 7.8, h: 2.4, front: false, side:  1 },
     ];
     for (const wh of wheels) {
-        // 轮胎灰尘印迹
-        ctx.fillStyle = 'rgba(42, 48, 54, 0.24)';
-        ctx.fillRect(wh.x - wh.w * 0.5 - 0.8, wh.y + (wh.side < 0 ? -0.5 : 0.4), wh.w + 1.6, wh.h + 0.4);
-        // 轮胎主体
-        ctx.fillStyle = '#1b2026';
-        ctx.strokeStyle = '#0a0e13';
-        ctx.lineWidth = 0.6;
+        // 轮胎灰尘印迹（北侧收紧避免探出上划线）
+        ctx.fillStyle = 'rgba(72, 80, 88, 0.24)';
+        ctx.fillRect(wh.x - wh.w * 0.5 - 0.6, wh.y + (wh.side < 0 ? -0.1 : 0.35), wh.w + 1.2, wh.h + 0.2);
+        // 轮胎主体（带轻微轮胎灰质感）
+        ctx.fillStyle = '#252b33';
+        ctx.strokeStyle = '#0c1016';
+        ctx.lineWidth = 0.55;
         traceRoundRect(ctx, wh.x - wh.w * 0.5, wh.y, wh.w, wh.h, 0.8);
         ctx.fill();
         ctx.stroke();
-        // 胎面花纹横槽（每胎 5 条）
-        ctx.strokeStyle = '#313942';
+        // 胎面花纹横槽（每胎 5 条，微灰胎尘）
+        ctx.strokeStyle = '#47515c';
         ctx.lineWidth = 0.42;
         for (let t = -2; t <= 2; t++) {
             const tx = wh.x + t * 1.25;
@@ -150,15 +150,15 @@ function drawGpuStatic(ctx) {
         }
         // 外露轮毂盖与螺栓点
         const hubY = wh.side < 0 ? wh.y + 0.45 : wh.y + wh.h - 0.45;
-        ctx.fillStyle = '#8b98a6';
+        ctx.fillStyle = '#bcc6d0';
         ctx.fillRect(wh.x - 1.6, hubY - 0.35, 3.2, 0.7);
         ctx.fillStyle = '#1a2028';
         ctx.fillRect(wh.x - 1.0, hubY - 0.2, 0.45, 0.4);
         ctx.fillRect(wh.x + 0.55, hubY - 0.2, 0.45, 0.4);
-        // 轮拱/挡泥板折边
-        ctx.fillStyle = '#475569';
-        ctx.strokeStyle = '#11161d';
-        ctx.lineWidth = 0.45;
+        // 轮拱/挡泥板折边（低调哑光白机身同色）
+        ctx.fillStyle = '#c4cdd6';
+        ctx.strokeStyle = '#1f2937';
+        ctx.lineWidth = 0.42;
         const archY = wh.side < 0 ? -hh - 0.15 : hh - 1.05;
         ctx.fillRect(wh.x - wh.w * 0.5 - 0.9, archY, wh.w + 1.8, 1.2);
         ctx.strokeRect(wh.x - wh.w * 0.5 - 0.9, archY, wh.w + 1.8, 1.2);
@@ -228,15 +228,15 @@ function drawGpuStatic(ctx) {
     ctx.restore();
 
     // -----------------------------------------------------------------
-    // D. 主车体与高机身裙边（现代停机坪浅灰白系，顶面收进凸显高大机箱立面）
+    // D. 主车体与高机身裙边（低调哑光白航空地勤漆面，明度高不刺眼，带轻度使用质感）
     // -----------------------------------------------------------------
-    // 1) 下部底盘外裙边（金属中灰 + 下沿黄黑斜纹警示条）
+    // 1) 下部底盘外裙边（哑光浅灰白金属裙边 + 下沿黄黑斜纹警示条）
     const skirtGrad = ctx.createLinearGradient(0, -hh, 0, hh);
-    skirtGrad.addColorStop(0, '#aeb9c4');
-    skirtGrad.addColorStop(0.5, '#92a0ad');
-    skirtGrad.addColorStop(1, '#6f7e8d');
+    skirtGrad.addColorStop(0, '#d8dfe5');
+    skirtGrad.addColorStop(0.5, '#c7d0d8');
+    skirtGrad.addColorStop(1, '#aeb9c4');
     ctx.fillStyle = skirtGrad;
-    ctx.strokeStyle = '#0d131a';
+    ctx.strokeStyle = '#141c24';
     ctx.lineWidth = 0.9;
     traceRoundRect(ctx, -hw, -hh, hw * 2, hh * 2, 2.2);
     ctx.fill();
@@ -268,24 +268,24 @@ function drawGpuStatic(ctx) {
     drawHazardStrip(-hw + 3.2, -hh + 0.45, hw * 2 - 6.4, 1.35);
     drawHazardStrip(-hw + 3.2,  hh - 1.80, hw * 2 - 6.4, 1.35);
 
-    // 2) 上层主罩壳顶盖（浅灰白现代航空地勤涂装，微向西北受光）
+    // 2) 上层主罩壳顶盖（略低调的哑光白漆面，微向西北受光，不刺眼不发死灰）
     const topL = -hw + 1.6;
     const topT = -hh + 2.1;
     const topW = hw * 2 - 3.2;
     const topH = hh * 2 - 6.2; // 留出南侧 4.1px 作为朝向通道的操作面板斜面/凹槽区
     const bodyGrad = ctx.createLinearGradient(topL, topT, topL + topW * 0.4, topT + topH);
-    bodyGrad.addColorStop(0.0, '#dde5ec');
-    bodyGrad.addColorStop(0.45, '#ccd6df');
-    bodyGrad.addColorStop(1.0, '#b3c0cb');
+    bodyGrad.addColorStop(0.0, '#eef1f4');
+    bodyGrad.addColorStop(0.48, '#e2e7ec');
+    bodyGrad.addColorStop(1.0, '#cfd7df');
     ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = '#334155';
+    ctx.strokeStyle = '#475569';
     ctx.lineWidth = 0.65;
     traceRoundRect(ctx, topL, topT, topW, topH, 1.4);
     ctx.fill();
     ctx.stroke();
 
-    // 顶盖西北受光高光棱线
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+    // 顶盖西北受光柔和棱线
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
     ctx.lineWidth = 0.55;
     ctx.beginPath();
     ctx.moveTo(topL + 1.2, topT + 0.45);
@@ -503,20 +503,24 @@ function drawGpuStatic(ctx) {
         ctx.fillRect(bx + 0.5, by + 0.4, bw - 1.0, 0.35);
     }
 
-    // 10) 轻微实用做旧（边角轻微磨白 + 顶面浅指纹油污，不锈蚀不破败）
-    ctx.fillStyle = 'rgba(30, 36, 44, 0.11)';
+    // 10) 哑光白漆面使用痕迹与质感（边角轻掉漆露底灰 + 检修盖/面板边浅油污，不锈蚀不发脏）
+    ctx.fillStyle = 'rgba(38, 32, 24, 0.14)';
     ctx.beginPath();
-    ctx.ellipse(-8.5, 2.4, 3.2, 1.4, 0.2, 0, TWO_PI);
+    ctx.ellipse(-8.5, 2.3, 3.4, 1.3, 0.18, 0, TWO_PI);
     ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(4.5, -1.8, 2.5, 1.1, -0.3, 0, TWO_PI);
+    ctx.ellipse(4.6, -1.7, 2.7, 1.15, -0.28, 0, TWO_PI);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(241, 245, 249, 0.45)';
-    ctx.lineWidth = 0.4;
+    ctx.fillStyle = 'rgba(32, 26, 18, 0.16)';
     ctx.beginPath();
-    ctx.moveTo(-21.0, -7.8); ctx.lineTo(-18.6, -7.8);
-    ctx.moveTo(19.5, -7.8); ctx.lineTo(21.2, -7.8);
-    ctx.stroke();
+    ctx.ellipse(11.8, 2.5, 2.2, 0.85, 0.1, 0, TWO_PI);
+    ctx.fill();
+    // 边角微露底漆灰痕
+    ctx.fillStyle = 'rgba(71, 85, 105, 0.42)';
+    ctx.fillRect(-21.1, -8.1, 1.8, 0.55);
+    ctx.fillRect(19.2, -8.1, 1.9, 0.55);
+    ctx.fillRect(-20.8, 2.4, 1.4, 0.5);
+    ctx.fillRect(19.6, 2.3, 1.5, 0.5);
 
     // -----------------------------------------------------------------
     // F. 朝向通道侧（南侧 y=+3.2..+9.1）操作面板区（≥45 图元！）
@@ -912,7 +916,7 @@ export function getEastCorridorGpuCartProp(opts = {}) {
     const cx = opts.cx ?? EAST_GPU_CART_SPEC.cx;
     const cy = opts.cy ?? EAST_GPU_CART_SPEC.cy;
     const { boxLeft, boxTop, boxW, boxH } = EAST_GPU_CART_SPEC;
-    const cacheKey = `__l8CorridorGpuStatic_v1_${cx.toFixed(1)}_${cy.toFixed(1)}`;
+    const cacheKey = `__l8CorridorGpuStatic_v2_${cx.toFixed(1)}_${cy.toFixed(1)}`;
     const worldX = cx + boxLeft;
     const worldY = cy + boxTop;
 
@@ -976,11 +980,11 @@ export function getEastCorridorGpuCartProp(opts = {}) {
 // =========================================================================
 export const EAST_HYD_CART_SPEC = {
     cx: 2328.0,
-    cy: 1210.75,
+    cy: 1209.25,
     bodyW: 40.0,
     bodyH: 17.5,
-    // 局部坐标系原点在主车体中心 (2328.0, 1210.75)：
-    // 车体占 x=[-20..+20], y=[-8.75..+8.75]
+    // 局部坐标系原点在主车体中心 (2328.0, 1209.25)：
+    // 车体占 x=[-20..+20], y=[-8.75..+8.75]，南后轮外沿 y=1219.08 严格贴于南划线内沿(1219.75)内侧不重合
     // 接油盘探至北侧 y=-10.2，双软管向西延展至 x=-42，U 形扶手向东延展至 x=+25.2
     boxLeft: -45,
     boxTop: -13,
@@ -993,11 +997,11 @@ function drawHydraulicStatic(ctx) {
     const hh = 8.75;  // 半宽 8.75px (全宽 17.5px，比 GPU 矮一截且更纤长)
 
     // -----------------------------------------------------------------
-    // A. 低矮接地暗影（影偏比 GPU 更短浅，直观区分矮推车 vs 高拖车）
+    // A. 低矮接地暗影（南缘收紧不越过通道下划线，影偏比 GPU 更短浅）
     // -----------------------------------------------------------------
     ctx.save();
     ctx.fillStyle = 'rgba(2, 6, 10, 0.34)';
-    traceRoundRect(ctx, -hw + 1.0, -hh + 1.3, hw * 2 + 0.6, hh * 2 + 0.5, 2.0);
+    traceRoundRect(ctx, -hw + 1.0, -hh + 0.7, hw * 2 + 0.6, hh * 2 + 0.35, 2.0);
     ctx.fill();
     ctx.restore();
 
@@ -1052,18 +1056,18 @@ function drawHydraulicStatic(ctx) {
         ctx.fillRect(-15.0, wy + 0.55, 0.9, 0.55);
     }
 
-    // 2) 东侧后大轮（更宽大的实心工业轮 + 胎纹 + 轮毂）
+    // 2) 东侧后大轮（更宽大的实心工业轮 + 胎灰 + 轮毂，南侧胎灰收紧不压线）
     for (const side of [-1, 1]) {
         const wy = side < 0 ? -hh - 0.85 : hh - 1.45;
-        ctx.fillStyle = 'rgba(42, 48, 54, 0.22)';
-        ctx.fillRect(9.2, wy + (side < 0 ? -0.3 : 0.3), 8.2, 2.4);
-        ctx.fillStyle = '#1a1f25';
-        ctx.strokeStyle = '#090d12';
-        ctx.lineWidth = 0.55;
+        ctx.fillStyle = 'rgba(72, 80, 88, 0.22)';
+        ctx.fillRect(9.4, wy + (side < 0 ? -0.25 : 0.05), 7.8, 2.25);
+        ctx.fillStyle = '#252b33';
+        ctx.strokeStyle = '#0a0e14';
+        ctx.lineWidth = 0.52;
         traceRoundRect(ctx, 9.8, wy, 7.2, 2.25, 0.8);
         ctx.fill();
         ctx.stroke();
-        ctx.strokeStyle = '#333c46';
+        ctx.strokeStyle = '#47515c';
         ctx.lineWidth = 0.4;
         for (let k = 0; k < 4; k++) {
             const tx = 11.1 + k * 1.5;
@@ -1072,33 +1076,33 @@ function drawHydraulicStatic(ctx) {
             ctx.lineTo(tx, wy + 2.0);
             ctx.stroke();
         }
-        ctx.fillStyle = '#8b98a6';
+        ctx.fillStyle = '#bcc6d0';
         ctx.fillRect(12.2, side < 0 ? wy + 0.2 : wy + 1.45, 2.4, 0.6);
     }
 
-    // 3) 车尾（东侧）U 形钢管推行扶手（双焊座 + 弯管 + 橙黑防滑握套）
+    // 3) 车尾（东侧）U 形钢管推行扶手（双焊座 + 哑光白弯管 + 橙黑防滑握套）
     ctx.save();
     // 扶手投影
-    ctx.strokeStyle = 'rgba(2, 6, 10, 0.38)';
+    ctx.strokeStyle = 'rgba(2, 6, 10, 0.34)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(hw + 0.4, -5.0);
     ctx.lineTo(hw + 4.8, -5.0);
-    ctx.lineTo(hw + 4.8, 5.8);
-    ctx.lineTo(hw + 0.4, 5.8);
+    ctx.lineTo(hw + 4.8, 5.6);
+    ctx.lineTo(hw + 0.4, 5.6);
     ctx.stroke();
 
     // 焊接安装法兰座
-    ctx.fillStyle = '#475569';
-    ctx.strokeStyle = '#0f172a';
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 0.45;
     ctx.fillRect(hw - 0.6, -6.4, 1.8, 2.2);
     ctx.strokeRect(hw - 0.6, -6.4, 1.8, 2.2);
     ctx.fillRect(hw - 0.6, 4.2, 1.8, 2.2);
     ctx.strokeRect(hw - 0.6, 4.2, 1.8, 2.2);
 
-    // U 形不锈钢管本体
-    ctx.strokeStyle = '#111827';
+    // U 形哑光白钢管本体
+    ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 2.05;
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -1108,8 +1112,8 @@ function drawHydraulicStatic(ctx) {
     ctx.lineTo(hw + 0.5, 5.3);
     ctx.stroke();
 
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = '#e5eaef';
+    ctx.lineWidth = 1.15;
     ctx.beginPath();
     ctx.moveTo(hw + 0.5, -5.3);
     ctx.lineTo(hw + 4.5, -5.3);
@@ -1131,18 +1135,24 @@ function drawHydraulicStatic(ctx) {
     ctx.restore();
 
     // -----------------------------------------------------------------
-    // D. 低矮纤长主车体（现代停机坪浅灰白 + 安全橙/黑警示条，风格统一但轮廓明显异于 GPU）
+    // D. 低矮纤长主车体（略低调的哑光白漆面 + 安全橙/黑警示条 + 边角轻磨损）
     // -----------------------------------------------------------------
     const bodyGrad = ctx.createLinearGradient(-hw, -hh, hw * 0.4, hh);
-    bodyGrad.addColorStop(0.0, '#d8e0e7');
-    bodyGrad.addColorStop(0.55, '#c1ccd6');
-    bodyGrad.addColorStop(1.0, '#a3b1be');
+    bodyGrad.addColorStop(0.0, '#eef1f4');
+    bodyGrad.addColorStop(0.55, '#e0e6eb');
+    bodyGrad.addColorStop(1.0, '#cbd4dc');
     ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = '#0e141b';
+    ctx.strokeStyle = '#151d26';
     ctx.lineWidth = 0.85;
     traceRoundRect(ctx, -hw, -hh, hw * 2, hh * 2, 1.8);
     ctx.fill();
     ctx.stroke();
+
+    // 边角轻微磨损露底灰
+    ctx.fillStyle = 'rgba(71, 85, 105, 0.40)';
+    ctx.fillRect(-hw + 0.5, -hh + 0.4, 1.6, 0.55);
+    ctx.fillRect(hw - 2.1, -hh + 0.4, 1.5, 0.55);
+    ctx.fillRect(-hw + 0.6, hh - 2.1, 1.3, 0.5);
 
     // 车体南沿与东沿安全橙-黑警示条
     const drawOrangeStripe = (sx, sy, sw, sh) => {
@@ -1201,13 +1211,13 @@ function drawHydraulicStatic(ctx) {
     ctx.arc(fanCx, fanCy, fanR - 0.15, 0, TWO_PI);
     ctx.fill();
 
-    // 2) 右侧（东半）液压油箱顶盖（不锈钢带 8 颗紧固螺栓 + 加油口盖 + 渗油痕 + 顶面油位观察窗）
+    // 2) 右侧（东半）液压油箱顶盖（哑光白漆面带 8 颗紧固螺栓 + 加油口盖 + 渗油痕 + 顶面油位观察窗）
     const tankX = -0.8, tankY = -1.2, tankW = 13.8, tankH = 7.4;
     const tankGrad = ctx.createLinearGradient(tankX, tankY, tankX, tankY + tankH);
-    tankGrad.addColorStop(0, '#c6d0d9');
-    tankGrad.addColorStop(1, '#98a6b4');
+    tankGrad.addColorStop(0, '#e6ebef');
+    tankGrad.addColorStop(1, '#ccd5de');
     ctx.fillStyle = tankGrad;
-    ctx.strokeStyle = '#334155';
+    ctx.strokeStyle = '#475569';
     ctx.lineWidth = 0.55;
     traceRoundRect(ctx, tankX, tankY, tankW, tankH, 0.9);
     ctx.fill();
@@ -1740,7 +1750,7 @@ export function getEastCorridorHydraulicCartProp(opts = {}) {
     const cx = opts.cx ?? EAST_HYD_CART_SPEC.cx;
     const cy = opts.cy ?? EAST_HYD_CART_SPEC.cy;
     const { boxLeft, boxTop, boxW, boxH } = EAST_HYD_CART_SPEC;
-    const cacheKey = `__l8CorridorHydStatic_v1_${cx.toFixed(1)}_${cy.toFixed(1)}`;
+    const cacheKey = `__l8CorridorHydStatic_v2_${cx.toFixed(1)}_${cy.toFixed(1)}`;
     const worldX = cx + boxLeft;
     const worldY = cy + boxTop;
 
