@@ -292,32 +292,66 @@ function traceSmoothClosed(ctx, pts) {
     ctx.closePath();
 }
 
-// 融水水洼列表（少量分散小洼，克制半透明；动态层复用同一坐标做微弱水波反光）
+// 融水水洼列表（适中密度 14 处，分散在双侧道床肩部与轨间低洼，半透明透出湿石；动态层复用同一坐标做微弱水波反光）
 const MELT_PUDDLES = [
-    { cx: 56.0,  cy: 11.4,  rx: 8.5,  ry: 2.6,  seed: 11.4, phase: 0.4 },
-    { cx: 142.0, cy: -2.2,  rx: 9.5,  ry: 2.8,  seed: 23.7, phase: 1.9 },
-    { cx: 224.0, cy: 11.8,  rx: 7.5,  ry: 2.3,  seed: 47.8, phase: 4.2 },
-    { cx: 326.0, cy: -11.8, rx: 8.0,  ry: 2.2,  seed: 68.5, phase: 0.9 },
-    { cx: 428.0, cy: 10.6,  rx: 9.2,  ry: 2.7,  seed: 91.6, phase: 4.8 },
+    { cx: 22.0,  cy: -12.4, rx: 8.0,  ry: 2.3,  seed: 7.3,  phase: 1.1 },
+    { cx: 52.0,  cy: 12.0,  rx: 9.2,  ry: 2.6,  seed: 11.4, phase: 0.4 },
+    { cx: 88.0,  cy: 2.4,   rx: 8.6,  ry: 2.5,  seed: 17.9, phase: 2.7 },
+    { cx: 132.0, cy: -2.0,  rx: 9.8,  ry: 2.9,  seed: 23.7, phase: 1.9 },
+    { cx: 162.0, cy: 12.2,  rx: 8.6,  ry: 2.5,  seed: 29.1, phase: 0.7 },
+    { cx: 190.0, cy: -12.6, rx: 8.4,  ry: 2.4,  seed: 34.5, phase: 3.4 },
+    { cx: 226.0, cy: 12.0,  rx: 8.6,  ry: 2.5,  seed: 47.8, phase: 4.2 },
+    { cx: 272.0, cy: 14.4,  rx: 8.8,  ry: 2.5,  seed: 58.1, phase: 2.2 },
+    { cx: 316.0, cy: -12.4, rx: 8.8,  ry: 2.4,  seed: 68.5, phase: 0.9 },
+    { cx: 344.0, cy: 18.2,  rx: 8.8,  ry: 2.5,  seed: 73.9, phase: 4.6 },
+    { cx: 384.0, cy: 1.6,   rx: 8.8,  ry: 2.6,  seed: 79.3, phase: 3.8 },
+    { cx: 428.0, cy: 11.6,  rx: 9.8,  ry: 2.8,  seed: 91.6, phase: 4.8 },
+    { cx: 452.0, cy: -12.4, rx: 8.2,  ry: 2.4,  seed: 85.1, phase: 2.4 },
+    { cx: 468.0, cy: -2.2,  rx: 8.0,  ry: 2.4,  seed: 97.4, phase: 1.5 },
 ];
 
-// 成片小块冰面列表（小块分散、低不透明度清透薄冰，露出底层碎石枕木；动态层叠加缓慢光线微动）
+// 成片不规则薄冰列表（适中密度 11 处，分散在轨间低洼与道床肩部，避开道岔尖轨滑床板区 x=242..288，保持清透破碎感）
 const ICE_SHEETS = [
-    { cx: 78.0,  cy: -1.8,  rx: 10.5, ry: 3.4,  seed: 102.3, phase: 0.0, glintAng: -0.35 },
-    { cx: 184.0, cy: 3.6,   rx: 9.2,  ry: 3.1,  seed: 118.9, phase: 2.1, glintAng: -0.28 },
-    { cx: 312.0, cy: -2.4,  rx: 8.8,  ry: 2.9,  seed: 134.5, phase: 4.0, glintAng: -0.32 },
-    { cx: 438.0, cy: -1.6,  rx: 11.0, ry: 3.5,  seed: 151.7, phase: 1.3, glintAng: -0.38 },
+    { cx: 28.0,  cy: 1.6,   rx: 10.6, ry: 3.4,  seed: 96.4,  phase: 0.8, glintAng: -0.32 },
+    { cx: 78.0,  cy: -1.8,  rx: 11.8, ry: 3.6,  seed: 102.3, phase: 0.0, glintAng: -0.35 },
+    { cx: 120.0, cy: 12.2,  rx: 10.0, ry: 2.8,  seed: 110.7, phase: 3.1, glintAng: -0.25 },
+    { cx: 152.0, cy: -12.4, rx: 9.6,  ry: 2.7,  seed: 114.2, phase: 1.5, glintAng: -0.31 },
+    { cx: 182.0, cy: 2.6,   rx: 11.0, ry: 3.4,  seed: 118.9, phase: 2.1, glintAng: -0.28 },
+    { cx: 228.0, cy: -2.4,  rx: 9.4,  ry: 3.0,  seed: 126.1, phase: 4.7, glintAng: -0.36 },
+    { cx: 304.0, cy: 15.6,  rx: 10.2, ry: 2.9,  seed: 130.9, phase: 3.5, glintAng: -0.26 },
+    { cx: 318.0, cy: -2.0,  rx: 10.8, ry: 3.3,  seed: 134.5, phase: 4.0, glintAng: -0.32 },
+    { cx: 356.0, cy: -12.6, rx: 9.8,  ry: 2.7,  seed: 142.8, phase: 1.7, glintAng: -0.27 },
+    { cx: 406.0, cy: 2.0,   rx: 11.4, ry: 3.5,  seed: 147.2, phase: 2.9, glintAng: -0.34 },
+    { cx: 444.0, cy: -1.8,  rx: 11.8, ry: 3.6,  seed: 151.7, phase: 1.3, glintAng: -0.38 },
 ];
 
-// 哑光积雪小块列表（少量分散、带半透明消退，贴在车挡背风与道床外肩，不压贴钢轨）
+// 哑光积雪不规则小块列表（平衡密度 22 处：道床双肩 + 车挡/信号机/道岔外侧 + 轨间枕木低槽薄雪，半透明透出枕木碎石，钢轨顶面始终无雪）
 const SNOW_DRIFTS = [
-    { cx: -2.0,  cy: -12.6, rx: 7.0,  ry: 2.4,  thick: 0.68, seed: 201.1 },
-    { cx: 14.0,  cy: 12.8,  rx: 8.2,  ry: 2.3,  thick: 0.62, seed: 209.4 },
-    { cx: 98.0,  cy: -13.2, rx: 8.8,  ry: 2.4,  thick: 0.60, seed: 226.3 },
-    { cx: 162.0, cy: 13.0,  rx: 7.6,  ry: 2.2,  thick: 0.56, seed: 234.7 },
-    { cx: 294.0, cy: -13.4, rx: 7.4,  ry: 2.1,  thick: 0.58, seed: 274.6 },
-    { cx: 404.0, cy: 12.6,  rx: 8.4,  ry: 2.3,  thick: 0.64, seed: 294.5 },
-    { cx: 462.0, cy: -12.6, rx: 7.8,  ry: 2.4,  thick: 0.66, seed: 318.7 },
+    // 北侧道床外肩与枕木端头
+    { cx: -2.0,  cy: -12.8, rx: 9.2,  ry: 3.0,  thick: 0.80, seed: 201.1 }, // 车挡背风处
+    { cx: 44.0,  cy: -13.0, rx: 10.2, ry: 2.8,  thick: 0.74, seed: 215.8 },
+    { cx: 104.0, cy: -13.2, rx: 11.0, ry: 2.9,  thick: 0.76, seed: 226.3 },
+    { cx: 156.0, cy: -13.0, rx: 9.8,  ry: 2.7,  thick: 0.70, seed: 238.4 },
+    { cx: 198.0, cy: -13.5, rx: 10.0, ry: 2.8,  thick: 0.76, seed: 248.1 }, // 信号机底座背风雪
+    { cx: 288.0, cy: -13.4, rx: 10.2, ry: 2.8,  thick: 0.74, seed: 274.6 },
+    { cx: 344.0, cy: -13.2, rx: 10.0, ry: 2.7,  thick: 0.70, seed: 288.3 },
+    { cx: 428.0, cy: -13.1, rx: 10.6, ry: 2.8,  thick: 0.74, seed: 306.2 },
+    { cx: 466.0, cy: -12.8, rx: 9.8,  ry: 2.9,  thick: 0.78, seed: 318.7 },
+    // 南侧道床外肩与道岔加宽南肩
+    { cx: 14.0,  cy: 13.0,  rx: 10.6, ry: 2.9,  thick: 0.76, seed: 209.4 },
+    { cx: 82.0,  cy: 13.1,  rx: 10.2, ry: 2.8,  thick: 0.72, seed: 221.2 },
+    { cx: 154.0, cy: 13.0,  rx: 10.6, ry: 2.8,  thick: 0.74, seed: 234.7 },
+    { cx: 212.0, cy: 13.2,  rx: 9.6,  ry: 2.7,  thick: 0.70, seed: 254.9 },
+    { cx: 332.0, cy: 20.6,  rx: 10.8, ry: 3.0,  thick: 0.72, seed: 283.9 }, // 道岔加宽南肩残雪
+    { cx: 404.0, cy: 13.0,  rx: 11.0, ry: 2.9,  thick: 0.76, seed: 294.5 },
+    { cx: 454.0, cy: 12.8,  rx: 9.8,  ry: 2.8,  thick: 0.74, seed: 312.6 },
+    // 轨间枕木低槽不规则薄粉雪（半透明轻薄，清晰透出下方枕木与碎石，严避道岔尖轨滑床板与辙叉核心）
+    { cx: 6.0,   cy: -0.6,  rx: 9.6,  ry: 3.2,  thick: 0.64, seed: 331.4 }, // 车挡内侧背风薄雪
+    { cx: 62.0,  cy: 1.4,   rx: 10.2, ry: 3.1,  thick: 0.56, seed: 339.2 },
+    { cx: 112.0, cy: -1.4,  rx: 11.2, ry: 3.3,  thick: 0.58, seed: 347.9 },
+    { cx: 168.0, cy: 1.6,   rx: 10.0, ry: 3.1,  thick: 0.54, seed: 362.5 },
+    { cx: 214.0, cy: -0.6,  rx: 9.4,  ry: 3.0,  thick: 0.54, seed: 378.1 },
+    { cx: 422.0, cy: -1.6,  rx: 11.0, ry: 3.2,  thick: 0.60, seed: 394.6 },
 ];
 
 // 道岔南侧分支曲线几何（自 x = 246 尖轨起平滑向南侧分岔，精确在辙叉心轨 x = 362 处南偏 17.0px 与南基本轨相交，其后沿辙叉角直线引出）
@@ -486,18 +520,24 @@ function drawMeltWetnessUnderlayer(ctx) {
         ctx.fill();
     });
 
-    // (c) 雪水沿道床边缘汇流细流痕（少量细短支流，克制自然）
+    // (c) 雪水沿道床边缘汇流细流痕（适中 10 条顺肩坡自然汇出的湿润细流）
     const rivulets = [
-        [ [18, 12.6],  [26, 14.4],  [36, 15.8],  [48, 16.4] ],
-        [ [102, -13.4],[112, -15.0],[124, -16.1],[136, -16.4] ],
-        [ [298, -13.6],[309, -15.1],[320, -16.0] ],
-        [ [408, 12.2], [418, 14.0], [430, 15.5], [442, 16.0] ],
+        [ [16, 12.6],  [25, 14.5],  [36, 15.9],  [48, 16.5] ],
+        [ [46, -13.2], [56, -14.9], [68, -16.1] ],
+        [ [102, -13.4],[112, -15.0],[124, -16.1],[136, -16.5] ],
+        [ [156, 13.0], [168, 14.8], [180, 16.0], [194, 16.4] ],
+        [ [226, 12.8], [238, 14.6], [250, 16.0] ],
+        [ [286, 15.6], [298, 17.8], [312, 19.6] ],
+        [ [298, -13.6],[309, -15.1],[320, -16.1] ],
+        [ [352, -13.4],[364, -15.0],[376, -16.1] ],
+        [ [408, 12.4], [418, 14.2], [430, 15.6], [442, 16.2] ],
+        [ [436, -13.4],[448, -15.0],[460, -16.1] ],
     ];
     rivulets.forEach((chain) => {
         const pts = chain.map(([x, y]) => proj3D(x, y, zBal + 0.1));
         // 深色湿润汇流细槽
-        ctx.strokeStyle = 'rgba(4, 9, 16, 0.44)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(4, 9, 16, 0.50)';
+        ctx.lineWidth = 1.72;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         ctx.beginPath();
@@ -505,9 +545,9 @@ function drawMeltWetnessUnderlayer(ctx) {
         for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
         ctx.stroke();
 
-        // 汇流水膜克制暗湿冷边（不发白）
-        ctx.strokeStyle = 'rgba(74, 102, 128, 0.14)';
-        ctx.lineWidth = 0.55;
+        // 汇流水膜冷蓝微湿细边（可读且不发白）
+        ctx.strokeStyle = 'rgba(110, 160, 198, 0.24)';
+        ctx.lineWidth = 0.62;
         ctx.beginPath();
         ctx.moveTo(pts[0].x, pts[0].y - 0.25);
         for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y - 0.25);
@@ -636,42 +676,42 @@ function drawMeltPuddlesStatic(ctx) {
         const pts = buildIrregularPuddlePts(p.cx, p.cy, p.rx, p.ry, zPuddle, p.seed);
         const center = proj3D(p.cx, p.cy, zPuddle);
 
-        // 水洼外圈浅潮湿暗边（同步不规则收腰轮廓）
-        const rimPts = buildIrregularPuddlePts(p.cx, p.cy, p.rx + 1.3, p.ry + 0.7, zPuddle - 0.05, p.seed);
+        // 水洼外圈潮湿暗边（同步不规则收腰轮廓）
+        const rimPts = buildIrregularPuddlePts(p.cx, p.cy, p.rx + 1.4, p.ry + 0.75, zPuddle - 0.05, p.seed);
         traceSmoothClosed(ctx, rimPts);
-        ctx.fillStyle = 'rgba(4, 9, 15, 0.34)';
+        ctx.fillStyle = 'rgba(4, 9, 15, 0.38)';
         ctx.fill();
 
-        // 半透明水面主体（能隐约看到下方湿石，带冷色调环境天光反射）
+        // 半透明水面主体（能隐约看到下方湿石，带克制冷色调天光反射）
         ctx.save();
         traceSmoothClosed(ctx, pts);
         const pGrad = ctx.createLinearGradient(center.x - p.rx * 0.7, center.y - p.ry, center.x + p.rx * 0.7, center.y + p.ry);
-        pGrad.addColorStop(0.00, 'rgba(11, 24, 38, 0.54)');
-        pGrad.addColorStop(0.40, 'rgba(28, 56, 82, 0.44)');
-        pGrad.addColorStop(0.65, 'rgba(16, 36, 56, 0.52)');
-        pGrad.addColorStop(1.00, 'rgba(8, 17, 28, 0.58)');
+        pGrad.addColorStop(0.00, 'rgba(12, 27, 43, 0.58)');
+        pGrad.addColorStop(0.40, 'rgba(33, 66, 96, 0.49)');
+        pGrad.addColorStop(0.65, 'rgba(18, 41, 64, 0.56)');
+        pGrad.addColorStop(1.00, 'rgba(8, 18, 30, 0.60)');
         ctx.fillStyle = pGrad;
         ctx.fill();
         ctx.clip();
 
-        // 水面深沉冷灰蓝倒影（压低明度，不发白）
-        ctx.fillStyle = 'rgba(96, 136, 168, 0.11)';
+        // 水面冷灰蓝天光倒影（清晰可读出湿润水洼，绝不发白）
+        ctx.fillStyle = 'rgba(126, 176, 212, 0.22)';
         ctx.beginPath();
-        ctx.ellipse(center.x - p.rx * 0.12, center.y - p.ry * 0.18, p.rx * 0.54, p.ry * 0.32, -0.18, 0, Math.PI * 2);
+        ctx.ellipse(center.x - p.rx * 0.12, center.y - p.ry * 0.18, p.rx * 0.55, p.ry * 0.33, -0.18, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
 
         // 水岸湿润细边
         traceSmoothClosed(ctx, pts);
-        ctx.strokeStyle = 'rgba(104, 146, 178, 0.14)';
-        ctx.lineWidth = 0.45;
+        ctx.strokeStyle = 'rgba(138, 188, 222, 0.24)';
+        ctx.lineWidth = 0.50;
         ctx.stroke();
     });
 }
 
 // =========================================================================
-// 5. 半透明不规则薄冰片（多角破碎折边 + 凹缺冰舌 + 零星碎冰渣，清透不发白）
+// 5. 半透明不规则薄冰片（多角破碎折边 + 凹缺冰舌 + 零星碎冰渣，清透适中）
 // =========================================================================
 function drawIceSheetsStatic(ctx) {
     const { zBal } = EAST_STATION_TRACK_SPEC;
@@ -681,32 +721,32 @@ function drawIceSheetsStatic(ctx) {
         const pts = buildIrregularIcePts(ic.cx, ic.cy, ic.rx, ic.ry, zIce, ic.seed);
         const center = proj3D(ic.cx, ic.cy, zIce);
 
-        // (a) 清透低不透明度暗冰体（锐利折角轮廓，杜绝圆润规则感与乳白感）
+        // (a) 清透半透明薄冰体（锐利折角轮廓，可读出冰蓝薄冰且透出下方碎石与枕木）
         ctx.save();
         tracePoly(ctx, pts);
         const iceGrad = ctx.createLinearGradient(
             center.x - ic.rx * 0.8, center.y - ic.ry,
             center.x + ic.rx * 0.8, center.y + ic.ry
         );
-        iceGrad.addColorStop(0.00, 'rgba(102, 152, 188, 0.10)');
-        iceGrad.addColorStop(0.35, 'rgba(148, 196, 226, 0.17)');
-        iceGrad.addColorStop(0.60, 'rgba(92, 144, 182, 0.10)');
-        iceGrad.addColorStop(0.84, 'rgba(158, 204, 232, 0.16)');
-        iceGrad.addColorStop(1.00, 'rgba(84, 134, 172, 0.09)');
+        iceGrad.addColorStop(0.00, 'rgba(122, 178, 216, 0.19)');
+        iceGrad.addColorStop(0.35, 'rgba(172, 220, 246, 0.29)');
+        iceGrad.addColorStop(0.60, 'rgba(110, 166, 206, 0.18)');
+        iceGrad.addColorStop(0.84, 'rgba(180, 224, 248, 0.28)');
+        iceGrad.addColorStop(1.00, 'rgba(98, 154, 196, 0.16)');
         ctx.fillStyle = iceGrad;
         ctx.fill();
         ctx.clip();
 
-        // (b) 克制斜向薄冰光泽带（无刺眼纯白条）
+        // (b) 斜向薄冰通透光泽带（玻璃态薄冰感，无刺眼实白块）
         ctx.save();
         ctx.translate(center.x, center.y);
         ctx.rotate(ic.glintAng);
         const sheenGrad = ctx.createLinearGradient(-ic.rx, 0, ic.rx, 0);
-        sheenGrad.addColorStop(0.00, 'rgba(180, 218, 240, 0.0)');
-        sheenGrad.addColorStop(0.42, 'rgba(184, 222, 244, 0.11)');
-        sheenGrad.addColorStop(0.48, 'rgba(204, 234, 250, 0.18)');
-        sheenGrad.addColorStop(0.55, 'rgba(176, 214, 238, 0.06)');
-        sheenGrad.addColorStop(1.00, 'rgba(180, 218, 240, 0.0)');
+        sheenGrad.addColorStop(0.00, 'rgba(194, 228, 248, 0.0)');
+        sheenGrad.addColorStop(0.42, 'rgba(202, 234, 252, 0.18)');
+        sheenGrad.addColorStop(0.48, 'rgba(222, 244, 255, 0.28)');
+        sheenGrad.addColorStop(0.55, 'rgba(190, 224, 246, 0.11)');
+        sheenGrad.addColorStop(1.00, 'rgba(194, 228, 248, 0.0)');
         ctx.fillStyle = sheenGrad;
         ctx.fillRect(-ic.rx * 1.4, -ic.ry * 1.5, ic.rx * 2.8, ic.ry * 3.0);
         ctx.restore();
@@ -714,18 +754,18 @@ function drawIceSheetsStatic(ctx) {
         // (c) 冰面内部 2 条精细应力裂纹与少量微气泡
         for (let ci = 0; ci < 2; ci++) {
             const cs = ic.seed + ci * 13.3;
-            const xA = ic.cx + (trHash(cs) - 0.5) * ic.rx * 0.9;
+            const xA = ic.cx + (trHash(cs) - 0.5) * ic.rx * 0.92;
             const yA = ic.cy + (trHash(cs + 1.7) - 0.5) * ic.ry * 0.9;
-            const xB = xA + (trHash(cs + 3.1) - 0.5) * 7.5;
-            const yB = yA + (trHash(cs + 4.9) - 0.5) * 3.0;
-            const xC = xB + (trHash(cs + 6.7) - 0.5) * 5.5;
+            const xB = xA + (trHash(cs + 3.1) - 0.5) * 7.8;
+            const yB = yA + (trHash(cs + 4.9) - 0.5) * 3.1;
+            const xC = xB + (trHash(cs + 6.7) - 0.5) * 5.6;
             const yC = yB + (trHash(cs + 8.3) - 0.5) * 2.4;
             const pA = proj3D(xA, yA, zIce + 0.04);
             const pB = proj3D(xB, yB, zIce + 0.04);
             const pC = proj3D(xC, yC, zIce + 0.04);
 
-            ctx.strokeStyle = 'rgba(176, 214, 238, 0.28)';
-            ctx.lineWidth = 0.4;
+            ctx.strokeStyle = 'rgba(202, 234, 252, 0.40)';
+            ctx.lineWidth = 0.45;
             ctx.beginPath();
             ctx.moveTo(pA.x, pA.y);
             ctx.lineTo(pB.x, pB.y);
@@ -739,79 +779,79 @@ function drawIceSheetsStatic(ctx) {
                 ic.cy + (trHash(bs + 2.1) - 0.5) * ic.ry * 1.0,
                 zIce + 0.03
             );
-            ctx.fillStyle = 'rgba(176, 214, 236, 0.20)';
+            ctx.fillStyle = 'rgba(196, 230, 248, 0.28)';
             ctx.beginPath();
-            ctx.arc(bp.x, bp.y, 0.35 + trHash(bs + 4.3) * 0.4, 0, Math.PI * 2);
+            ctx.arc(bp.x, bp.y, 0.38 + trHash(bs + 4.3) * 0.40, 0, Math.PI * 2);
             ctx.fill();
         }
 
         ctx.restore();
 
-        // (d) 冰片折角结晶边 + 1~2 枚游离碎冰片
+        // (d) 冰片折角结晶边 + 2 枚游离碎冰片
         tracePoly(ctx, pts);
-        ctx.strokeStyle = 'rgba(156, 202, 232, 0.20)';
-        ctx.lineWidth = 0.45;
+        ctx.strokeStyle = 'rgba(180, 220, 244, 0.33)';
+        ctx.lineWidth = 0.52;
         ctx.stroke();
 
         for (let fi = 0; fi < 2; fi++) {
             const fs = ic.seed + 41.3 + fi * 19.7;
             const fa = trHash(fs) * Math.PI * 2;
-            const fx = ic.cx + Math.cos(fa) * (ic.rx * (1.05 + trHash(fs + 2.1) * 0.45));
+            const fx = ic.cx + Math.cos(fa) * (ic.rx * (1.03 + trHash(fs + 2.1) * 0.45));
             const fy = ic.cy + Math.sin(fa) * (ic.ry * (0.95 + trHash(fs + 3.7) * 0.45));
-            const shard = buildIrregularIcePts(fx, fy, 1.8 + trHash(fs + 5.1) * 1.4, 0.8 + trHash(fs + 6.9) * 0.6, zIce, fs);
-            fillStrokePoly(ctx, shard, 'rgba(136, 186, 218, 0.14)', 'rgba(168, 210, 236, 0.20)', 0.4);
+            const shard = buildIrregularIcePts(fx, fy, 1.9 + trHash(fs + 5.1) * 1.5, 0.85 + trHash(fs + 6.9) * 0.65, zIce, fs);
+            fillStrokePoly(ctx, shard, 'rgba(156, 204, 234, 0.23)', 'rgba(190, 226, 248, 0.30)', 0.40);
         }
     });
 }
 
 // =========================================================================
-// 6. 哑光不规则积雪小块（分散轻薄、融蚀凹缺、带半透明自然消退，零镜面反光）
+// 6. 哑光不规则积雪小块（平衡密度与通透度，半透明边缘消退，透出枕木碎石，零镜面反光）
 // =========================================================================
 function drawMatteSnowDriftsStatic(ctx) {
     const { zSlp } = EAST_STATION_TRACK_SPEC;
 
     SNOW_DRIFTS.forEach((d) => {
-        const zSnow = zSlp + 0.12 + d.thick * 0.32;
+        const zSnow = zSlp + 0.13 + d.thick * 0.30;
 
         // (a) 外缘半透明薄霜消退过渡
-        const featherPts = buildIrregularSnowPts(d.cx, d.cy, d.rx + 1.8, d.ry + 1.0, zSlp + 0.08, d.seed + 1.1);
+        const featherPts = buildIrregularSnowPts(d.cx, d.cy, d.rx + 2.1, d.ry + 1.15, zSlp + 0.08, d.seed + 1.1);
         traceSmoothClosed(ctx, featherPts);
-        ctx.fillStyle = `rgba(180, 198, 214, ${(0.18 * d.thick).toFixed(2)})`;
+        ctx.fillStyle = `rgba(192, 210, 226, ${(0.27 * d.thick).toFixed(2)})`;
         ctx.fill();
 
         // (b) 积雪浅冷影底缘
         const shadowPts = buildIrregularSnowPts(d.cx + 0.3, d.cy + 0.55, d.rx * 0.94, d.ry * 0.92, zSlp + 0.11, d.seed);
         traceSmoothClosed(ctx, shadowPts);
-        ctx.fillStyle = `rgba(104, 124, 146, ${(0.30 * d.thick).toFixed(2)})`;
+        ctx.fillStyle = `rgba(116, 138, 160, ${(0.34 * d.thick).toFixed(2)})`;
         ctx.fill();
 
-        // (c) 积雪主体（带半透明哑光粉雪，不规则风蚀形状）
-        const bodyPts = buildIrregularSnowPts(d.cx, d.cy, d.rx * 0.90, d.ry * 0.88, zSnow, d.seed);
+        // (c) 积雪主体（半透明哑光粉雪，不规则风蚀形状）
+        const bodyPts = buildIrregularSnowPts(d.cx, d.cy, d.rx * 0.91, d.ry * 0.89, zSnow, d.seed);
         const cPt = proj3D(d.cx, d.cy, zSnow);
         const sGrad = ctx.createLinearGradient(cPt.x, cPt.y - d.ry * 1.1, cPt.x, cPt.y + d.ry * 1.1);
-        sGrad.addColorStop(0.00, `rgba(228, 238, 246, ${(0.64 * d.thick).toFixed(2)})`);
-        sGrad.addColorStop(0.58, `rgba(198, 213, 226, ${(0.56 * d.thick).toFixed(2)})`);
-        sGrad.addColorStop(1.00, `rgba(156, 176, 196, ${(0.44 * d.thick).toFixed(2)})`);
+        sGrad.addColorStop(0.00, `rgba(234, 242, 249, ${(0.80 * d.thick).toFixed(2)})`);
+        sGrad.addColorStop(0.58, `rgba(208, 222, 235, ${(0.70 * d.thick).toFixed(2)})`);
+        sGrad.addColorStop(1.00, `rgba(168, 188, 208, ${(0.54 * d.thick).toFixed(2)})`);
         traceSmoothClosed(ctx, bodyPts);
         ctx.fillStyle = sGrad;
         ctx.fill();
 
         // (d) 偏心略厚小雪脊（哑光柔和）
-        if (d.thick >= 0.64) {
-            const crestPts = buildIrregularSnowPts(d.cx - d.rx * 0.14, d.cy - d.ry * 0.12, d.rx * 0.44, d.ry * 0.40, zSnow + 0.22, d.seed + 7.7);
+        if (d.thick >= 0.66) {
+            const crestPts = buildIrregularSnowPts(d.cx - d.rx * 0.14, d.cy - d.ry * 0.12, d.rx * 0.46, d.ry * 0.42, zSnow + 0.22, d.seed + 7.7);
             traceSmoothClosed(ctx, crestPts);
-            ctx.fillStyle = `rgba(238, 244, 250, ${(0.42 * d.thick).toFixed(2)})`;
+            ctx.fillStyle = `rgba(242, 248, 253, ${(0.50 * d.thick).toFixed(2)})`;
             ctx.fill();
         }
 
         // (e) 外缘零星干雪碎斑（自然消退）
-        for (let k = 0; k < 5; k++) {
+        for (let k = 0; k < 6; k++) {
             const ks = d.seed * 3.1 + k * 9.7;
             const ang = trHash(ks) * Math.PI * 2;
-            const dist = 0.88 + trHash(ks + 2.3) * 0.42;
+            const dist = 0.88 + trHash(ks + 2.3) * 0.45;
             const sp = proj3D(d.cx + Math.cos(ang) * d.rx * dist, d.cy + Math.sin(ang) * d.ry * dist, zSlp + 0.1);
-            const r = 0.45 + trHash(ks + 4.1) * 0.65;
-            ctx.fillStyle = 'rgba(214, 226, 238, 0.34)';
+            const r = 0.46 + trHash(ks + 4.1) * 0.72;
+            ctx.fillStyle = 'rgba(220, 232, 242, 0.40)';
             ctx.beginPath();
             ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
             ctx.fill();
@@ -1380,11 +1420,11 @@ function drawEastStationTrackDynamic(ctx, time) {
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(ic.glintAng);
-        const alpha = 0.03 + 0.09 * Math.pow(wave, 2.2);
+        const alpha = 0.05 + 0.13 * Math.pow(wave, 2.1);
         const g = ctx.createLinearGradient(-ic.rx * 0.5, 0, ic.rx * 0.5, 0);
-        g.addColorStop(0.0, 'rgba(176, 214, 238, 0)');
-        g.addColorStop(0.5, `rgba(190, 224, 245, ${alpha.toFixed(3)})`);
-        g.addColorStop(1.0, 'rgba(176, 214, 238, 0)');
+        g.addColorStop(0.0, 'rgba(182, 220, 244, 0)');
+        g.addColorStop(0.5, `rgba(208, 238, 254, ${alpha.toFixed(3)})`);
+        g.addColorStop(1.0, 'rgba(182, 220, 244, 0)');
         ctx.fillStyle = g;
         ctx.fillRect(-ic.rx * 0.5, -ic.ry * 0.48, ic.rx * 1.0, ic.ry * 0.96);
         ctx.restore();
@@ -1396,10 +1436,10 @@ function drawEastStationTrackDynamic(ctx, time) {
         const pulse = 0.5 + 0.5 * Math.sin(time * 0.95 + p.phase);
         const driftX = Math.cos(time * 0.52 + p.phase) * p.rx * 0.16;
         const cp = proj3D(p.cx + driftX, p.cy - p.ry * 0.08, zPuddle + 0.05);
-        const a = 0.03 + 0.07 * pulse;
-        ctx.fillStyle = `rgba(128, 174, 208, ${a.toFixed(3)})`;
+        const a = 0.05 + 0.10 * pulse;
+        ctx.fillStyle = `rgba(150, 198, 232, ${a.toFixed(3)})`;
         ctx.beginPath();
-        ctx.ellipse(cp.x, cp.y, p.rx * (0.30 + 0.06 * pulse), p.ry * 0.20, -0.15, 0, Math.PI * 2);
+        ctx.ellipse(cp.x, cp.y, p.rx * (0.31 + 0.06 * pulse), p.ry * 0.21, -0.15, 0, Math.PI * 2);
         ctx.fill();
     });
 
@@ -1495,7 +1535,7 @@ const TRACK_CACHE_MIN_Y = -36;
 const TRACK_CACHE_MAX_Y = 42;
 const TRACK_CACHE_W = TRACK_CACHE_MAX_X - TRACK_CACHE_MIN_X; // 518
 const TRACK_CACHE_H = TRACK_CACHE_MAX_Y - TRACK_CACHE_MIN_Y; // 78
-const TRACK_CACHE_KEY = '__l8EastStationSidingTrackStatic_v8';
+const TRACK_CACHE_KEY = '__l8EastStationSidingTrackStatic_v11';
 
 function getStationSidingStaticCanvas() {
     if (window[TRACK_CACHE_KEY]) return window[TRACK_CACHE_KEY];

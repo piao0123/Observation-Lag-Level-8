@@ -2225,123 +2225,336 @@ function buildTrainSideIcePts(cx, cz, rx, rz, y3d, seed) {
     return pts;
 }
 
-// 主轨南侧边缘不规则融水小洼与薄冰片（呼应车体融雪滴落，极克制少量）
+// 生成车顶“薄片状”不规则薄积雪层轮廓（宽长延展、自然风蚀收边与融缺凹湾，拒绝一团一块的厚坨感）
+function buildTrainThinSnowSheetPts(x0, x1, y0, y1, z, seed) {
+    const pts = [];
+    const len = x1 - x0;
+    const wid = y1 - y0;
+    const stepsX = Math.max(5, Math.min(9, Math.round(len / 9.5)));
+    const biteN = 0.18 + trainHash(seed * 3.7) * 0.64; // 北沿一处风蚀/融缺凹湾
+    const biteS = 0.18 + trainHash(seed * 6.1) * 0.64; // 南沿一处融缺凹湾
+
+    // 北沿（x0 -> x1）
+    for (let i = 0; i <= stepsX; i++) {
+        const u = i / stepsX;
+        const endTaper = Math.sin(u * Math.PI);
+        const h = (trainHash(seed * 11.3 + i * 7.1) - 0.5) * wid * 0.34;
+        const dB = Math.abs(u - biteN);
+        const bay = dB < 0.24 ? (1 - dB / 0.24) * wid * 0.28 : 0;
+        const py = y0 + (1 - endTaper) * wid * 0.16 + h + bay;
+        const px = x0 + u * len + (i === 0 || i === stepsX ? 0 : (trainHash(seed * 15.7 + i * 4.3) - 0.5) * 2.2);
+        pts.push(proj3D(px, Math.min(y1 - 0.5, py), z));
+    }
+    // 东端柔和收尖
+    const eastMidY = (y0 + y1) * 0.5 + (trainHash(seed * 19.1) - 0.5) * wid * 0.28;
+    pts.push(proj3D(x1 + 1.4 + trainHash(seed * 21.3) * 2.2, eastMidY, z));
+    // 南沿（x1 -> x0）
+    for (let i = stepsX; i >= 0; i--) {
+        const u = i / stepsX;
+        const endTaper = Math.sin(u * Math.PI);
+        const h = (trainHash(seed * 27.9 + i * 8.3) - 0.5) * wid * 0.34;
+        const dB = Math.abs(u - biteS);
+        const bay = dB < 0.26 ? (1 - dB / 0.26) * wid * 0.30 : 0;
+        const py = y1 - (1 - endTaper) * wid * 0.16 + h - bay;
+        const px = x0 + u * len + (i === 0 || i === stepsX ? 0 : (trainHash(seed * 31.1 + i * 5.9) - 0.5) * 2.2);
+        pts.push(proj3D(px, Math.max(y0 + 0.5, py), z));
+    }
+    // 西端柔和收尖
+    const westMidY = (y0 + y1) * 0.5 + (trainHash(seed * 37.3) - 0.5) * wid * 0.28;
+    pts.push(proj3D(x0 - 1.4 - trainHash(seed * 41.7) * 2.2, westMidY, z));
+    return pts;
+}
+
+// 主轨南/北道床外肩的不规则积雪小块、薄冰片、融水水洼与汇流细迹（严格落在道床肩部 |y3d| >= 11.2，绝不压盖钢轨顶面 ±8.5）
 function drawMainTrackMeltDripsStatic(ctx) {
-    const { zBallast } = EAST_ARMORED_TRAIN_SPEC;
+    const { zBallast, zSleeper } = EAST_ARMORED_TRAIN_SPEC;
     const zP = zBallast + 0.25;
+    const zIce = zBallast + 0.52;
+    const zSn = zSleeper + 0.14;
+
+    // 1. 融水小洼（适中密度 13 处分散在南侧道床肩部，半透明深冷水面带柔和冷天光倒影）
     const puddles = [
-        { cx: -418, cy: 13.8, rx: 8.5, ry: 2.3, seed: 41.2 },
-        { cx: -215, cy: 14.2, rx: 7.8, ry: 2.1, seed: 53.7 },
-        { cx: -22,  cy: 13.6, rx: 9.0, ry: 2.4, seed: 67.4 },
-        { cx: 196,  cy: 14.0, rx: 8.2, ry: 2.2, seed: 81.9 },
-        { cx: 382,  cy: 13.8, rx: 7.6, ry: 2.1, seed: 94.5 },
+        { cx: -486, cy: 14.1, rx: 8.8, ry: 2.3, seed: 35.1 },
+        { cx: -412, cy: 14.2, rx: 9.4, ry: 2.5, seed: 41.2 },
+        { cx: -328, cy: 13.9, rx: 8.8, ry: 2.4, seed: 47.6 },
+        { cx: -228, cy: 14.2, rx: 9.2, ry: 2.4, seed: 53.7 },
+        { cx: -136, cy: 13.9, rx: 8.6, ry: 2.3, seed: 60.8 },
+        { cx: -32,  cy: 14.0, rx: 9.6, ry: 2.5, seed: 67.4 },
+        { cx: 58,   cy: 14.2, rx: 8.8, ry: 2.4, seed: 74.3 },
+        { cx: 146,  cy: 14.0, rx: 9.0, ry: 2.4, seed: 78.5 },
+        { cx: 214,  cy: 14.2, rx: 9.2, ry: 2.4, seed: 81.9 },
+        { cx: 304,  cy: 13.9, rx: 8.8, ry: 2.3, seed: 88.2 },
+        { cx: 382,  cy: 14.1, rx: 9.4, ry: 2.5, seed: 94.5 },
+        { cx: 458,  cy: 14.0, rx: 8.8, ry: 2.4, seed: 99.3 },
+        { cx: -86,  cy: 14.2, rx: 8.6, ry: 2.3, seed: 64.1 },
     ];
     puddles.forEach((p) => {
-        const pts = buildTrainRoofSnowPts(p.cx, p.cy, p.rx, p.ry, zP, p.seed);
-        traceTrainSmoothClosed(ctx, pts);
-        ctx.fillStyle = 'rgba(8, 19, 32, 0.48)';
+        // 外圈暗湿润晕
+        const rimPts = buildTrainRoofSnowPts(p.cx, p.cy, p.rx + 1.5, p.ry + 0.7, zP - 0.04, p.seed);
+        traceTrainSmoothClosed(ctx, rimPts);
+        ctx.fillStyle = 'rgba(4, 9, 15, 0.38)';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(165, 216, 246, 0.18)';
-        ctx.lineWidth = 0.45;
+
+        const pts = buildTrainRoofSnowPts(p.cx, p.cy, p.rx, p.ry, zP, p.seed);
+        const cp = proj3D(p.cx, p.cy, zP);
+        ctx.save();
+        traceTrainSmoothClosed(ctx, pts);
+        ctx.fillStyle = 'rgba(13, 31, 48, 0.58)';
+        ctx.fill();
+        ctx.clip();
+        ctx.fillStyle = 'rgba(128, 178, 214, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(cp.x - p.rx * 0.10, cp.y - p.ry * 0.14, p.rx * 0.52, p.ry * 0.32, -0.16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        traceTrainSmoothClosed(ctx, pts);
+        ctx.strokeStyle = 'rgba(138, 188, 222, 0.24)';
+        ctx.lineWidth = 0.50;
         ctx.stroke();
+    });
+
+    // 1B. 南侧道床外坡融水汇流细迹（6 条顺坡脚汇出）
+    const shoulderRivulets = [
+        [ [-438, 13.8], [-428, 15.6], [-416, 16.8] ],
+        [ [-296, 13.9], [-284, 15.7], [-270, 16.9] ],
+        [ [-132, 14.0], [-120, 15.7], [-106, 16.9] ],
+        [ [36,   14.0], [48,   15.8], [62,   16.9] ],
+        [ [218,  13.9], [230,  15.7], [244,  16.9] ],
+        [ [394,  13.8], [406,  15.7], [420,  16.8] ],
+    ];
+    shoulderRivulets.forEach((chain) => {
+        const pts = chain.map(([x, y]) => proj3D(x, y, zBallast + 0.1));
+        ctx.strokeStyle = 'rgba(4, 9, 16, 0.48)';
+        ctx.lineWidth = 1.65;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(110, 160, 198, 0.24)';
+        ctx.lineWidth = 0.60;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y - 0.25);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y - 0.25);
+        ctx.stroke();
+    });
+
+    // 2. 主轨外肩不规则碎薄冰片（适中 10 处沿南肩分布，清透折角多边形 + 细裂纹 + 游离碎冰，严守钢轨外侧 |y3d| >= 11.2）
+    const shoulderIce = [
+        { cx: -454, cy: 13.7, rx: 10.0, ry: 2.4, seed: 141.3 },
+        { cx: -352, cy: 13.8, rx: 9.8,  ry: 2.4, seed: 147.9 },
+        { cx: -268, cy: 13.7, rx: 10.4, ry: 2.5, seed: 152.7 },
+        { cx: -166, cy: 13.6, rx: 9.8,  ry: 2.4, seed: 163.9 },
+        { cx: -62,  cy: 13.8, rx: 10.0, ry: 2.4, seed: 169.4 },
+        { cx: 34,   cy: 13.7, rx: 10.4, ry: 2.5, seed: 174.1 },
+        { cx: 144,  cy: 13.7, rx: 10.0, ry: 2.4, seed: 185.6 },
+        { cx: 254,  cy: 13.8, rx: 10.2, ry: 2.5, seed: 196.4 },
+        { cx: 348,  cy: 13.7, rx: 9.8,  ry: 2.4, seed: 201.5 },
+        { cx: 432,  cy: 13.6, rx: 10.4, ry: 2.5, seed: 207.8 },
+    ];
+    shoulderIce.forEach((ic) => {
+        const verts = 10;
+        const pts = [];
+        for (let i = 0; i < verts; i++) {
+            const a = (i / verts) * Math.PI * 2 + (trainHash(ic.seed * 7.3 + i * 5.1) - 0.5) * 0.28;
+            const rs = 0.60 + trainHash(ic.seed * 13.1 + i * 8.9) * 0.64;
+            const py = Math.max(11.2, ic.cy + Math.sin(a) * ic.ry * rs);
+            pts.push(proj3D(ic.cx + Math.cos(a) * ic.rx * rs, py, zIce));
+        }
+        fillStrokePoly(ctx, pts, 'rgba(150, 204, 236, 0.25)', 'rgba(186, 226, 248, 0.35)', 0.48);
+        const pA = proj3D(ic.cx - ic.rx * 0.42, ic.cy - 0.3, zIce + 0.04);
+        const pB = proj3D(ic.cx + ic.rx * 0.08, ic.cy + 0.42, zIce + 0.04);
+        const pC = proj3D(ic.cx + ic.rx * 0.44, ic.cy - 0.2, zIce + 0.04);
+        ctx.strokeStyle = 'rgba(208, 238, 254, 0.40)';
+        ctx.lineWidth = 0.42;
+        ctx.beginPath();
+        ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.lineTo(pC.x, pC.y);
+        ctx.stroke();
+
+        // 1 枚游离小碎冰片
+        const fs = ic.seed + 31.7;
+        const fx = ic.cx + (trainHash(fs) > 0.5 ? 1 : -1) * (ic.rx * (0.95 + trainHash(fs + 1.1) * 0.30));
+        const fy = Math.max(11.6, ic.cy + (trainHash(fs + 2.1) - 0.4) * 2.0);
+        const sp = proj3D(fx, fy, zIce);
+        ctx.fillStyle = 'rgba(168, 216, 244, 0.26)';
+        ctx.beginPath();
+        ctx.moveTo(sp.x - 1.6, sp.y - 0.4);
+        ctx.lineTo(sp.x + 0.5, sp.y - 1.0);
+        ctx.lineTo(sp.x + 1.8, sp.y + 0.5);
+        ctx.lineTo(sp.x - 0.7, sp.y + 0.9);
+        ctx.closePath();
+        ctx.fill();
+    });
+
+    // 3. 主轨外肩不规则哑光积雪小块（平衡 17 处分散在南肩与端头及北肩间隙，半透明清晰可读，严避钢轨 ±8.5）
+    const shoulderSnow = [
+        // 南侧道床外肩沿线
+        { cx: -494, cy: 14.1, rx: 9.8,  ry: 2.5, th: 0.78, seed: 211.4 },
+        { cx: -418, cy: 14.3, rx: 10.4, ry: 2.5, th: 0.74, seed: 217.2 },
+        { cx: -348, cy: 14.2, rx: 10.8, ry: 2.5, th: 0.74, seed: 223.7 },
+        { cx: -268, cy: 14.3, rx: 10.2, ry: 2.4, th: 0.72, seed: 236.1 },
+        { cx: -188, cy: 14.1, rx: 10.4, ry: 2.5, th: 0.74, seed: 244.5 },
+        { cx: -102, cy: 14.2, rx: 10.8, ry: 2.5, th: 0.76, seed: 256.1 },
+        { cx: -18,  cy: 14.3, rx: 9.8,  ry: 2.4, th: 0.72, seed: 262.4 },
+        { cx: 64,   cy: 14.2, rx: 10.4, ry: 2.5, th: 0.74, seed: 274.0 },
+        { cx: 142,  cy: 14.1, rx: 10.6, ry: 2.5, th: 0.74, seed: 279.8 },
+        { cx: 232,  cy: 14.3, rx: 10.2, ry: 2.4, th: 0.72, seed: 291.2 },
+        { cx: 318,  cy: 14.2, rx: 10.4, ry: 2.5, th: 0.74, seed: 298.4 },
+        { cx: 396,  cy: 14.3, rx: 10.2, ry: 2.5, th: 0.74, seed: 311.1 },
+        { cx: 458,  cy: 14.1, rx: 10.4, ry: 2.6, th: 0.78, seed: 317.4 },
+        // 北侧道床肩部（两端与车厢间隙可见残雪）
+        { cx: -500, cy: -13.6,rx: 8.8,  ry: 2.3, th: 0.74, seed: 320.5 },
+        { cx: -346, cy: -13.8,rx: 9.2,  ry: 2.3, th: 0.70, seed: 323.8 },
+        { cx: -10,  cy: -13.8,rx: 9.2,  ry: 2.3, th: 0.70, seed: 327.4 },
+        { cx: 486,  cy: -13.4,rx: 9.2,  ry: 2.5, th: 0.76, seed: 329.1 }, // NE 车挡背风积雪
+    ];
+    shoulderSnow.forEach((d) => {
+        const wetPts = buildTrainRoofSnowPts(d.cx + 0.3, d.cy + 0.3, d.rx + 1.6, d.ry + 0.65, zSn - 0.04, d.seed);
+        traceTrainSmoothClosed(ctx, wetPts);
+        ctx.fillStyle = 'rgba(5, 10, 16, 0.31)';
+        ctx.fill();
+
+        const fPts = buildTrainRoofSnowPts(d.cx, d.cy, d.rx + 1.1, d.ry + 0.5, zSn, d.seed + 1.3);
+        traceTrainSmoothClosed(ctx, fPts);
+        ctx.fillStyle = `rgba(192, 210, 226, ${(0.28 * d.th).toFixed(2)})`;
+        ctx.fill();
+
+        const bPts = buildTrainRoofSnowPts(d.cx, d.cy, d.rx * 0.91, d.ry * 0.86, zSn + 0.14, d.seed);
+        traceTrainSmoothClosed(ctx, bPts);
+        ctx.fillStyle = `rgba(226, 238, 248, ${(0.71 * d.th).toFixed(2)})`;
+        ctx.fill();
     });
 }
 
-// 单节车厢冬日积雪 / 中下部结冰 / 融水滴痕（静态 2.5× 烘焙，严格跟随每节画家序）
+// 单节车厢冬日积雪（真实薄片状薄雪层）/ 中下部破碎结冰 / 融水滴痕（静态 2.5× 烘焙，严格跟随每节画家序）
 const TRAIN_ICE_GLINT_ANCHORS = [];
 
 function drawCarWinterWeatheringStatic(ctx, carIdx, x, w, role) {
-    const { hullHalfW, zSkirt, zEave, zRoof } = EAST_ARMORED_TRAIN_SPEC;
+    const { hullHalfW, roofHalfW, zSkirt, zEave, zRoof } = EAST_ARMORED_TRAIN_SPEC;
     const baseSeed = (carIdx + 1) * 37.3;
 
-    // 1. 车顶克制但清晰可辨的不规则哑光积雪（每节 3~4 处分散风蚀雪斑，总覆盖控制在车顶约 20%~25%，
-    //    避开餐车烟囱、控制室雷达/光电、动力舱高温散热口与双联炮塔，保留蓝灰迷彩主体）
-    const roofPatchesByRole = {
-        PASSENGER: [
-            { rx: 14.5, ry: 4.4, ox: 46.0,  oy: -6.8, z: zRoof + 0.12, th: 0.90 },
-            { rx: 13.0, ry: 4.0, ox: 90.0,  oy: 6.2,  z: zRoof + 0.12, th: 0.86 },
-            { rx: 12.0, ry: 3.8, ox: 134.0, oy: -5.8, z: zRoof + 0.12, th: 0.84 },
-            { rx: 8.8,  ry: 3.2, ox: 28.0,  oy: -1.4, z: zRoof + 6.72, th: 0.80 }, // 供水箱顶背风积雪
-            { rx: 6.8,  ry: 2.8, ox: 64.0,  oy: -2.0, z: zRoof + 5.52, th: 0.74 }, // 空调机顶一角薄雪
-        ],
-        DINING: [
-            { rx: 13.5, ry: 4.2, ox: 16.0,  oy: -6.4, z: zRoof + 0.12, th: 0.88 },
-            { rx: 14.0, ry: 4.2, ox: 88.0,  oy: -6.2, z: zRoof + 0.12, th: 0.84 },
-            { rx: 14.5, ry: 4.4, ox: 130.0, oy: 5.8,  z: zRoof + 0.12, th: 0.88 },
-            { rx: 7.5,  ry: 2.9, ox: 108.0, oy: 1.4,  z: zRoof + 5.52, th: 0.76 }, // 远离热烟囱的空调顶残雪
-        ],
-        VIP: [
-            { rx: 14.0, ry: 4.3, ox: 26.0,  oy: -6.6, z: zRoof + 0.12, th: 0.90 },
-            { rx: 12.5, ry: 3.8, ox: 80.0,  oy: 6.4,  z: zRoof + 0.12, th: 0.84 },
-            { rx: 13.5, ry: 4.2, ox: 130.0, oy: -5.6, z: zRoof + 0.12, th: 0.86 },
-            { rx: 7.4,  ry: 2.6, ox: 62.0,  oy: -4.2, z: zRoof + 5.30, th: 0.74 }, // 天窗框北沿残雪
-        ],
-        CMD: [
-            { rx: 13.0, ry: 4.0, ox: 20.0,  oy: -6.4, z: zRoof + 0.12, th: 0.88 },
-            { rx: 12.5, ry: 3.8, ox: 140.0, oy: 5.8,  z: zRoof + 0.12, th: 0.84 },
-            { rx: 10.5, ry: 3.6, ox: 60.0,  oy: -4.4, z: zRoof + 20.15, th: 0.86 }, // 指挥舱顶背风角积雪
-            { rx: 8.2,  ry: 2.8, ox: 104.0, oy: 4.6,  z: zRoof + 20.15, th: 0.78 }, // 指挥舱顶右沿残雪
-        ],
-        LOCO: [
-            { rx: 12.5, ry: 3.8, ox: 16.0,  oy: -6.4, z: zRoof + 0.12, th: 0.84 },
-            { rx: 11.0, ry: 3.5, ox: 52.0,  oy: 6.8,  z: zRoof + 0.12, th: 0.78 },
-            { rx: 12.0, ry: 3.8, ox: 142.0, oy: 5.8,  z: zRoof + 0.12, th: 0.82 },
-        ],
-        CARGO: [
-            { rx: 14.5, ry: 4.4, ox: 22.0,  oy: -6.4, z: zRoof + 0.12, th: 0.90 },
-            { rx: 13.0, ry: 4.0, ox: 68.0,  oy: 6.2,  z: zRoof + 0.12, th: 0.84 },
-            { rx: 13.5, ry: 4.2, ox: 104.0, oy: -5.8, z: zRoof + 0.12, th: 0.88 },
-            { rx: 9.2,  ry: 3.8, ox: 126.0, oy: 1.6,  z: zRoof + 0.12, th: 0.82 }, // 车头前额顶肩积雪
-        ],
-    };
-    const roofList = roofPatchesByRole[role] || [];
-    roofList.forEach((sp, si) => {
-        const s = baseSeed + si * 13.7 + 4.1;
-        const cx = x + sp.ox;
-        // (a) 雪缘浅暗融化湿痕
-        const wetPts = buildTrainRoofSnowPts(cx + 0.4, sp.oy + 0.35, sp.rx + 2.0, sp.ry + 1.0, sp.z - 0.04, s);
-        traceTrainSmoothClosed(ctx, wetPts);
-        ctx.fillStyle = 'rgba(6, 12, 20, 0.34)';
+    // 辅助：在水平车顶/设备顶面上铺设一片薄薄的、半透明风蚀哑光薄雪片（无厚坨高光、清晰透出底层蓝灰涂装与铆缝）
+    const drawThinRoofSnowSheet = (x0, x1, y0, y1, z, opacity, seed) => {
+        // (a) 仅沿南向/融化侧留极淡湿润边，不画厚重黑边
+        const meltPts = buildTrainThinSnowSheetPts(x0 + 0.4, x1 + 0.6, y0 + 0.5, y1 + 1.0, z - 0.03, seed);
+        traceTrainSmoothClosed(ctx, meltPts);
+        ctx.fillStyle = 'rgba(6, 13, 22, 0.20)';
         ctx.fill();
 
-        // (b) 半透明外缘消退薄霜
-        const fPts = buildTrainRoofSnowPts(cx, sp.oy, sp.rx + 1.2, sp.ry + 0.65, sp.z, s + 1.7);
-        traceTrainSmoothClosed(ctx, fPts);
-        ctx.fillStyle = `rgba(186, 204, 220, ${(0.30 * sp.th).toFixed(2)})`;
+        // (b) 外延极薄粉雪霜雾过渡（自然羽化消融进车顶冷装甲）
+        const apronPts = buildTrainThinSnowSheetPts(x0 - 1.4, x1 + 1.4, y0 - 0.9, y1 + 0.9, z, seed + 2.3);
+        traceTrainSmoothClosed(ctx, apronPts);
+        ctx.fillStyle = `rgba(198, 214, 228, ${(opacity * 0.34).toFixed(2)})`;
         ctx.fill();
 
-        // (c) 哑光清晰但带自然半透明消退的粉雪主体（零镜面高光）
-        const bPts = buildTrainRoofSnowPts(cx, sp.oy, sp.rx * 0.92, sp.ry * 0.88, sp.z + 0.22, s);
-        const cp = proj3D(cx, sp.oy, sp.z + 0.22);
-        const sg = ctx.createLinearGradient(cp.x, cp.y - sp.ry, cp.x, cp.y + sp.ry);
-        sg.addColorStop(0.0, `rgba(236, 243, 250, ${(0.88 * sp.th).toFixed(2)})`);
-        sg.addColorStop(0.6, `rgba(208, 222, 236, ${(0.78 * sp.th).toFixed(2)})`);
-        sg.addColorStop(1.0, `rgba(164, 184, 206, ${(0.58 * sp.th).toFixed(2)})`);
-        traceTrainSmoothClosed(ctx, bPts);
+        // (c) 薄片状哑光积雪主体（平薄半透明，透出下方迷彩与设备边界）
+        const sheetPts = buildTrainThinSnowSheetPts(x0, x1, y0, y1, z + 0.10, seed);
+        const midPt = proj3D((x0 + x1) * 0.5, (y0 + y1) * 0.5, z + 0.10);
+        const spanY = Math.max(4, (y1 - y0) * 0.65);
+        const sg = ctx.createLinearGradient(midPt.x, midPt.y - spanY, midPt.x, midPt.y + spanY);
+        sg.addColorStop(0.0, `rgba(232, 240, 248, ${(opacity * 0.92).toFixed(2)})`);
+        sg.addColorStop(0.55,`rgba(210, 223, 236, ${(opacity * 0.78).toFixed(2)})`);
+        sg.addColorStop(1.0, `rgba(176, 194, 212, ${(opacity * 0.54).toFixed(2)})`);
+        traceTrainSmoothClosed(ctx, sheetPts);
         ctx.fillStyle = sg;
         ctx.fill();
 
-        // (d) 偏心微厚哑光雪脊
-        if (sp.th >= 0.82) {
-            const cPts = buildTrainRoofSnowPts(cx - sp.rx * 0.12, sp.oy - sp.ry * 0.14, sp.rx * 0.48, sp.ry * 0.44, sp.z + 0.36, s + 5.3);
-            traceTrainSmoothClosed(ctx, cPts);
-            ctx.fillStyle = `rgba(244, 248, 252, ${(0.58 * sp.th).toFixed(2)})`;
+        // (d) 内部极轻的风吹条纹薄层（模拟真实风扫过平顶形成的薄雪深浅层次，绝非厚雪包）
+        const len = x1 - x0;
+        const wid = y1 - y0;
+        if (len >= 16 && wid >= 4.2) {
+            const innerPts = buildTrainThinSnowSheetPts(
+                x0 + len * 0.10, x1 - len * 0.22,
+                y0 + wid * 0.08, y0 + wid * 0.58,
+                z + 0.16, seed + 9.1
+            );
+            traceTrainSmoothClosed(ctx, innerPts);
+            ctx.fillStyle = `rgba(240, 246, 252, ${(opacity * 0.42).toFixed(2)})`;
             ctx.fill();
         }
+    };
+
+    // 1. 车顶薄片状真实薄雪层（保持薄片质感，在克制基础上微增一点点覆盖：每节 3~4 片轻薄延展薄雪，大片露出蓝灰装甲与设备细节）
+    const roofSheetsByRole = {
+        PASSENGER: [
+            { x0: 12,  x1: 54,  y0: -10.6, y1: -5.5, z: zRoof + 0.08, op: 0.52 },
+            { x0: 88,  x1: 136, y0: 5.0,   y1: 10.5, z: zRoof + 0.08, op: 0.49 },
+            { x0: 110, x1: 144, y0: -10.5, y1: -6.0, z: zRoof + 0.08, op: 0.46 },
+            { x0: 19,  x1: 40,  y0: -4.8,  y1: 1.8,  z: zRoof + 6.72, op: 0.48 }, // 供水箱顶薄雪片
+        ],
+        DINING: [
+            // 避开热排烟罩/双烟囱，在后段平顶、南沿一处与空调顶留薄雪
+            { x0: 84,  x1: 138, y0: -10.5, y1: -5.2, z: zRoof + 0.08, op: 0.52 },
+            { x0: 114, x1: 148, y0: 5.2,   y1: 10.5, z: zRoof + 0.08, op: 0.46 },
+            { x0: 88,  x1: 107, y0: -5.0,  y1: 1.6,  z: zRoof + 5.52, op: 0.46 },
+        ],
+        VIP: [
+            // 沿天窗外侧留 2 片薄雪 + 前后空调顶极薄残雪（天窗玻璃完全清爽）
+            { x0: 12,  x1: 56,  y0: -10.6, y1: -5.4, z: zRoof + 0.08, op: 0.52 },
+            { x0: 76,  x1: 122, y0: 5.8,   y1: 10.6, z: zRoof + 0.08, op: 0.48 },
+            { x0: 26,  x1: 41,  y0: -4.6,  y1: 1.4,  z: zRoof + 5.52, op: 0.44 },
+            { x0: 119, x1: 134, y0: -4.4,  y1: 1.8,  z: zRoof + 5.52, op: 0.45 },
+        ],
+        CMD: [
+            // 下层前后两处局部薄雪 + 上层指挥舱北侧局部薄雪（雷达与光电球周边清爽）
+            { x0: 10,  x1: 44,  y0: -10.5, y1: -4.4, z: zRoof + 0.08, op: 0.50 },
+            { x0: 128, x1: 152, y0: -9.6,  y1: -3.6, z: zRoof + 0.08, op: 0.46 },
+            { x0: 55,  x1: 90,  y0: -7.7,  y1: -1.8, z: zRoof + 20.12, op: 0.52 },
+        ],
+        LOCO: [
+            // 动力舱散热与双炮塔保持洁净，在首尾边角与机罩凉端留 3 条轻薄雪片
+            { x0: 10,  x1: 48,  y0: -10.6, y1: -6.2, z: zRoof + 0.08, op: 0.48 },
+            { x0: 110, x1: 148, y0: 6.0,   y1: 10.5, z: zRoof + 0.08, op: 0.46 },
+            { x0: 91,  x1: 104, y0: -7.0,  y1: -0.6, z: zRoof + 9.10, op: 0.42 }, // 机罩凉端极薄残雪
+        ],
+        CARGO: [
+            // 货舱北/南边沿各 1 条 + 步战车模块顶 1 片 + 驾驶室顶局部薄雪
+            { x0: 12,  x1: 46,  y0: -10.6, y1: -5.8, z: zRoof + 0.08, op: 0.50 },
+            { x0: 22,  x1: 58,  y0: 6.2,   y1: 10.6, z: zRoof + 0.08, op: 0.45 },
+            { x0: 65,  x1: 89,  y0: -5.6,  y1: 2.6,  z: zRoof + 7.32, op: 0.48 },
+            { x0: 98,  x1: 130, y0: -6.4,  y1: 4.8,  z: zRoof + 0.08, op: 0.52 },
+        ],
+    };
+    const roofList = roofSheetsByRole[role] || [];
+    roofList.forEach((sh, si) => {
+        const s = baseSeed + si * 13.7 + 4.1;
+        drawThinRoofSnowSheet(x + sh.x0, x + sh.x1, sh.y0, sh.y1, sh.z, sh.op, s);
     });
 
-    // 2. 融化效果：自车顶斜肩/窗台顺流而下的垂直融水湿痕（沿世界垂直向下，每节 2~3 条细克制湿迹）
-    const dripXs = [x + 31.0 + (carIdx % 2) * 8.0, x + 84.0 + (carIdx % 3) * 6.0, x + 132.0 - (carIdx % 2) * 7.0];
+    // 近侧 BP-1 顶部倒角斜肩保留 1 处克制短薄雪檐（与侧壁融水自然呼应，不铺满肩线）
+    const shX0 = x + 34 + (carIdx % 3) * 28;
+    const shX1 = Math.min(role === 'CARGO' ? x + 128 : x + 144, shX0 + 27);
+    const shPts = [
+        proj3D(shX0, roofHalfW - 0.5, zRoof + 0.06),
+        proj3D(shX1, roofHalfW - 0.5, zRoof + 0.06),
+        proj3D(shX1 - 2.0, roofHalfW + 1.35, zRoof - 2.0),
+        proj3D((shX0 + shX1) * 0.5, roofHalfW + 0.95, zRoof - 1.35),
+        proj3D(shX0 + 1.8, roofHalfW + 1.45, zRoof - 2.05),
+    ];
+    traceTrainSmoothClosed(ctx, shPts);
+    ctx.fillStyle = 'rgba(216, 230, 242, 0.28)';
+    ctx.fill();
+
+    // 2. 融化效果：自车顶斜肩/窗台顺流而下的垂直融水湿痕（每节增至 5 条长短深浅不一的湿迹 + 裙板底沿暗湿带）
+    const dripXs = [
+        x + 18.0 + (carIdx % 2) * 6.0,
+        x + 48.0 + (carIdx % 3) * 5.0,
+        x + 82.0 + (carIdx % 2) * 7.0,
+        x + 112.0 - (carIdx % 3) * 4.0,
+        x + 138.0 - (carIdx % 2) * 6.0,
+    ];
     dripXs.forEach((dx, di) => {
         const ds = baseSeed + 51.3 + di * 9.7;
-        const zTop = (di === 1) ? (zEave - 1.5) : (zEave - 6.0 - trainHash(ds) * 8.0);
-        const zBot = zSkirt + 1.0 + trainHash(ds + 2.3) * 5.5;
+        const zTop = (di % 2 === 1) ? (zEave - 0.8) : (zEave - 5.0 - trainHash(ds) * 9.0);
+        const zBot = zSkirt + 0.6 + trainHash(ds + 2.3) * 5.0;
         const pTop = proj3D(dx, hullHalfW + 0.14, zTop);
         const pBot = proj3D(dx, hullHalfW + 0.14, zBot);
 
         // 暗湿水痕主体
-        ctx.strokeStyle = 'rgba(6, 13, 22, 0.36)';
-        ctx.lineWidth = 1.35;
+        ctx.strokeStyle = 'rgba(6, 13, 22, 0.38)';
+        ctx.lineWidth = 1.35 + (di % 2) * 0.25;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(pTop.x, pTop.y);
@@ -2349,22 +2562,29 @@ function drawCarWinterWeatheringStatic(ctx, carIdx, x, w, role) {
         ctx.stroke();
 
         // 湿润边缘微弱水膜反光
-        ctx.strokeStyle = 'rgba(176, 222, 248, 0.22)';
+        ctx.strokeStyle = 'rgba(164, 214, 242, 0.22)';
         ctx.lineWidth = 0.45;
         ctx.beginPath();
         ctx.moveTo(pTop.x - 0.35, pTop.y);
         ctx.lineTo(pBot.x - 0.35, pBot.y);
         ctx.stroke();
     });
+    // 裙板下沿零星融水湿暗段
+    [x + 16, x + 76, x + 124].forEach((wx, wi) => {
+        drawSideQuad(ctx, wx, wx + 22 + (wi % 2) * 6, hullHalfW + 0.13, zSkirt + 0.3, zSkirt + 3.0, 'rgba(6, 12, 20, 0.26)', null);
+    });
 
-    // 3. 车身中下部不规则结冰（z ∈ [10.5, 25.0]，破碎多角冰壳 + 透出底层蓝灰迷彩铆钉 + 细小冰凌）
+    // 3. 车身中下部不规则破碎结冰（每节增至 3~4 处分散薄冰壳，半透明透出蓝灰涂装铆钉与门窗，附细小冰凌）
     const icePatches = [
-        { ox: 26.0 + (carIdx % 2) * 14.0, cz: 15.8, rx: 10.5, rz: 4.8 },
-        { ox: 88.0 + (carIdx % 3) * 9.0,  cz: 14.4, rx: 12.0, rz: 4.5 },
+        { ox: 20.0 + (carIdx % 2) * 8.0,  cz: 15.6, rx: 11.5, rz: 4.8 },
+        { ox: 60.0 + (carIdx % 3) * 6.0,  cz: 14.0, rx: 10.5, rz: 4.3 },
+        { ox: 102.0 + (carIdx % 2) * 7.0, cz: 15.2, rx: 12.2, rz: 4.7 },
     ];
     if (role === 'CARGO') {
         // 车头排障侧颊下部额外一处飞溅结冰
-        icePatches.push({ ox: 136.0, cz: 15.2, rx: 7.5, rz: 4.2 });
+        icePatches.push({ ox: 138.0, cz: 15.0, rx: 8.6, rz: 4.4 });
+    } else if (carIdx % 2 === 0) {
+        icePatches.push({ ox: 140.0, cz: 14.6, rx: 9.2, rz: 4.1 });
     }
 
     icePatches.forEach((ip, ii) => {
@@ -2374,19 +2594,19 @@ function drawCarWinterWeatheringStatic(ctx, carIdx, x, w, role) {
         const center = proj3D(cx, hullHalfW + 0.16, ip.cz);
 
         // 冰壳边缘浅湿晕
-        const wetPts = buildTrainSideIcePts(cx, ip.cz - 0.4, ip.rx + 1.4, ip.rz + 0.8, hullHalfW + 0.14, s);
+        const wetPts = buildTrainSideIcePts(cx, ip.cz - 0.4, ip.rx + 1.5, ip.rz + 0.8, hullHalfW + 0.14, s);
         tracePoly(ctx, wetPts);
-        ctx.fillStyle = 'rgba(5, 11, 18, 0.26)';
+        ctx.fillStyle = 'rgba(5, 11, 18, 0.28)';
         ctx.fill();
 
         // 半透明破碎薄冰壳本体（折角轮廓，清晰透出下方蓝灰装甲）
         ctx.save();
         tracePoly(ctx, pts);
         const ig = ctx.createLinearGradient(center.x - ip.rx * 0.7, center.y - ip.rz, center.x + ip.rx * 0.7, center.y + ip.rz);
-        ig.addColorStop(0.00, 'rgba(154, 210, 242, 0.15)');
-        ig.addColorStop(0.38, 'rgba(210, 240, 255, 0.28)');
-        ig.addColorStop(0.68, 'rgba(138, 198, 234, 0.16)');
-        ig.addColorStop(1.00, 'rgba(196, 234, 255, 0.25)');
+        ig.addColorStop(0.00, 'rgba(150, 206, 238, 0.17)');
+        ig.addColorStop(0.38, 'rgba(206, 238, 255, 0.30)');
+        ig.addColorStop(0.68, 'rgba(136, 196, 232, 0.18)');
+        ig.addColorStop(1.00, 'rgba(194, 232, 252, 0.27)');
         ctx.fillStyle = ig;
         ctx.fill();
         ctx.clip();
@@ -2397,9 +2617,9 @@ function drawCarWinterWeatheringStatic(ctx, carIdx, x, w, role) {
         ctx.rotate(-0.42);
         const sg = ctx.createLinearGradient(-ip.rx, 0, ip.rx, 0);
         sg.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
-        sg.addColorStop(0.45, 'rgba(235, 250, 255, 0.24)');
-        sg.addColorStop(0.52, 'rgba(255, 255, 255, 0.42)');
-        sg.addColorStop(0.60, 'rgba(220, 244, 255, 0.08)');
+        sg.addColorStop(0.45, 'rgba(228, 246, 255, 0.22)');
+        sg.addColorStop(0.52, 'rgba(248, 253, 255, 0.36)');
+        sg.addColorStop(0.60, 'rgba(216, 242, 255, 0.08)');
         sg.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
         ctx.fillStyle = sg;
         ctx.fillRect(-ip.rx * 1.4, -ip.rz * 1.4, ip.rx * 2.8, ip.rz * 2.8);
@@ -2409,7 +2629,7 @@ function drawCarWinterWeatheringStatic(ctx, carIdx, x, w, role) {
         const pA = proj3D(cx - ip.rx * 0.4, hullHalfW + 0.18, ip.cz + ip.rz * 0.3);
         const pB = proj3D(cx + ip.rx * 0.05, hullHalfW + 0.18, ip.cz - ip.rz * 0.1);
         const pC = proj3D(cx + ip.rx * 0.45, hullHalfW + 0.18, ip.cz + ip.rz * 0.15);
-        ctx.strokeStyle = 'rgba(236, 250, 255, 0.48)';
+        ctx.strokeStyle = 'rgba(226, 246, 255, 0.46)';
         ctx.lineWidth = 0.42;
         ctx.beginPath();
         ctx.moveTo(pA.x, pA.y);
@@ -2421,7 +2641,7 @@ function drawCarWinterWeatheringStatic(ctx, carIdx, x, w, role) {
 
         // 折角冰晶边线
         tracePoly(ctx, pts);
-        ctx.strokeStyle = 'rgba(214, 240, 255, 0.34)';
+        ctx.strokeStyle = 'rgba(206, 236, 255, 0.34)';
         ctx.lineWidth = 0.48;
         ctx.stroke();
 
@@ -2429,17 +2649,17 @@ function drawCarWinterWeatheringStatic(ctx, carIdx, x, w, role) {
         for (let k = 0; k < 3; k++) {
             const ks = s + 19.3 + k * 7.1;
             const ix = cx + (k - 1) * (ip.rx * 0.52) + (trainHash(ks) - 0.5) * 2.4;
-            const len = 2.0 + trainHash(ks + 3.1) * 2.8;
+            const len = 2.1 + trainHash(ks + 3.1) * 2.9;
             const hw = 0.55 + trainHash(ks + 5.7) * 0.45;
             fillStrokePoly(ctx, [
                 proj3D(ix - hw, hullHalfW + 0.17, zSkirt + 0.8),
                 proj3D(ix + hw, hullHalfW + 0.17, zSkirt + 0.8),
                 proj3D(ix + (trainHash(ks + 8.3) - 0.5) * 0.4, hullHalfW + 0.17, zSkirt + 0.8 - len),
-            ], 'rgba(208, 238, 255, 0.52)', 'rgba(240, 250, 255, 0.42)', 0.35);
+            ], 'rgba(204, 236, 255, 0.54)', 'rgba(236, 248, 255, 0.42)', 0.35);
         }
 
-        // 记录动态微光锚点（防重复）
-        if (TRAIN_ICE_GLINT_ANCHORS.length < 14) {
+        // 记录动态微光锚点（防重复，覆盖全部 6 节车厢）
+        if (TRAIN_ICE_GLINT_ANCHORS.length < 24) {
             TRAIN_ICE_GLINT_ANCHORS.push({
                 x: cx,
                 z: ip.cz,
@@ -3154,7 +3374,7 @@ const SHARED_TRAIN_MIN_Y = -16;
 const SHARED_TRAIN_MAX_Y = 66;
 const SHARED_TRAIN_BOX_W = SHARED_TRAIN_MAX_X - SHARED_TRAIN_MIN_X; // 1036
 const SHARED_TRAIN_BOX_H = SHARED_TRAIN_MAX_Y - SHARED_TRAIN_MIN_Y; // 82
-const SHARED_TRAIN_CACHE_KEY = '__l8EastArmoredTrainStatic_v10';
+const SHARED_TRAIN_CACHE_KEY = '__l8EastArmoredTrainStatic_v13';
 
 function getSharedArmoredTrainStaticCanvas() {
     if (window[SHARED_TRAIN_CACHE_KEY]) return window[SHARED_TRAIN_CACHE_KEY];

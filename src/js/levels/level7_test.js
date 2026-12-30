@@ -23,6 +23,11 @@ import { getEastCorridorMidGlassDoorProp } from './level7_test/level7_test_corri
 import { getEastCorridorEntryArmoredDoorProp } from './level7_test/level7_test_corridor_entry_door.js';
 import { getEastArmoredTrainProp } from './level7_test/level7_test_armored_train.js';
 import { getEastStationSidingTrackProp } from './level7_test/level7_test_station_track.js';
+import { drawEastStationPlatform } from './level7_test/level7_test_station_platform.js';
+import { getEastStationPlatformDoorsProp } from './level7_test/level7_test_station_platform_doors.js';
+import { getEastStationConsoleProp } from './level7_test/level7_test_station_console.js';
+import { getEastStationPlatformLightingProp } from './level7_test/level7_test_station_lighting.js';
+import { getEastStationOverheadSignProp } from './level7_test/level7_test_station_overhead_sign.js';
 
 // =========================================================================
 // LEVEL 8: 测试关卡 · 指挥中心全图 (COMMAND CENTER - FULL MAP TEST LEVEL)
@@ -1054,88 +1059,21 @@ const LEVEL_7_TEST = {
                     //     蓝色装甲门预留带 (3c) 独立叠加于正式地面之上，装填吊臂占位 (1D) 叠加于最上层，待第三次替换。
 
                     // 5B. 车站&列车：6 节满编装甲列车与主轨已由 1F 独立道具层 getEastArmoredTrainProp 实装，
-                    //     北侧额外铁道已由 1E 独立道具层 getEastStationSidingTrackProp 实装（替代原红色额外铁轨占位）；
-                    //     以下保留黄色站台 / 绿色控制台 / 蓝色站台门三处俯视平面占位（纯视觉无碰撞，不做透视收分）。
+                    //     北侧额外铁道已由 1E 独立道具层 getEastStationSidingTrackProp 实装；
+                    //     站台地面层已由 level7_test_station_platform.js 正式实装，站台门（三扇连体动态屏蔽门）与
+                    //     站台控制台（两层行车调度台）已分别由独立动态道具层正式实装（均为纯视觉无碰撞）。
                     ctx.save();
                     ctx.translate(2413.8, 1514.2);
                     ctx.rotate(-0.5824); // -33.37° 与现有列车走向严格一致
 
-                    // 5B 边界辅助函数（与 SW 斜墙内缘、NE 潜艇干船坞西南边严格对齐）
-                    const getStWallSWX = (y) => -592.35 - 0.94296 * y;
-                    const getStDockNEX = (y) => 529.30 + 0.33481 * y;
-
-                    // 圆形主控室 (2600.4, 1168.9, R=115.6) 在本局部坐标系下圆心 (+345.77, -185.73)，底缘切线 y = -70.13
-                    const yPlatTop   = -69.0; // 紧贴圆形主控室底缘，不卡入主控室范围
-                    const yPlatBotNE = -29.5; // NE 半段让开红色额外铁轨北沿 (y = -26.30)，留 3.2px 净空不压轨
-                    const yPlatBotSW =  10.5; // SW 无额外铁轨半段贴近现有列车车厢北沿 (eave y = +13.23)
-                    const xPlatStep  = -51.0; // 站台下沿折退位（让开列车中点 x = -44.0 处起始的红色额外铁轨）
-
-                    // (1) 黄色占位：站台地面层（俯视平铺六边形阶梯轮廓，无透视收分）
-                    const xTopSW = getStWallSWX(yPlatTop);
-                    const xTopNE = getStDockNEX(yPlatTop) - 3.0;
-                    const xBotNE = getStDockNEX(yPlatBotNE) - 3.0;
-                    const xBotSW = getStWallSWX(yPlatBotSW);
-
-                    ctx.beginPath();
-                    ctx.moveTo(xTopSW, yPlatTop);
-                    ctx.lineTo(xTopNE, yPlatTop);
-                    ctx.lineTo(xBotNE, yPlatBotNE);
-                    ctx.lineTo(xPlatStep, yPlatBotNE);
-                    ctx.lineTo(xPlatStep, yPlatBotSW);
-                    ctx.lineTo(xBotSW, yPlatBotSW);
-                    ctx.closePath();
-                    ctx.fillStyle = 'rgba(250, 204, 21, 0.16)';
-                    ctx.fill();
-                    ctx.strokeStyle = '#facc15';
-                    ctx.lineWidth = 2.2;
-                    ctx.lineJoin = 'miter';
-                    ctx.stroke();
+                    // (1) 站台正式地面层（严格沿用原黄色六边形阶梯占位范围，平铺绘制）
+                    drawEastStationPlatform(ctx);
 
                     // (2) 原红色额外铁轨占位已由独立道具层 getEastStationSidingTrackProp 正式实装（纯视觉无碰撞）
 
-                    // (3) 绿色占位：长条调度台型站台控制台（俯视平铺，沿站台方向，北半部探出黄色站台上沿 y = -69.0 之外）
-                    const conX = -68.0;
-                    const conY = -98.0; // 探出黄色站台上沿 (-69.0) 外侧 29px，内收站台内 19px
-                    const conW = 160.0;
-                    const conH = 48.0;
-                    const conR = 6.0;
-                    ctx.beginPath();
-                    ctx.moveTo(conX + conR, conY);
-                    ctx.lineTo(conX + conW - conR, conY);
-                    ctx.quadraticCurveTo(conX + conW, conY, conX + conW, conY + conR);
-                    ctx.lineTo(conX + conW, conY + conH - conR);
-                    ctx.quadraticCurveTo(conX + conW, conY + conH, conX + conW - conR, conY + conH);
-                    ctx.lineTo(conX + conR, conY + conH);
-                    ctx.quadraticCurveTo(conX, conY + conH, conX, conY + conH - conR);
-                    ctx.lineTo(conX, conY + conR);
-                    ctx.quadraticCurveTo(conX, conY, conX + conR, conY);
-                    ctx.closePath();
-                    ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
-                    ctx.fill();
-                    ctx.strokeStyle = '#22c55e';
-                    ctx.lineWidth = 2.2;
-                    ctx.stroke();
+                    // (3) 原绿色站台控制台占位已由独立动态道具层 getEastStationConsoleProp 正式实装（纯视觉无碰撞）
 
-                    // (4) 蓝色占位：两扇站台门（俯视平铺，设在 SW 无额外铁轨侧靠近车厢，门位正对 01 客舱前双开门与 02/03 登车门区）
-                    const doorY = -4.5; // 紧贴黄色站台 SW 临轨沿 (y = +10.5 内退 3px)，门厚 12px
-                    const doorH = 12.0;
-                    const doorW = 96.0;
-                    [
-                        -442.0 - doorW * 0.5, // 门 1：正对 01 客舱前双开登车门 (x = -447.8)
-                        -232.0 - doorW * 0.5, // 门 2：正对 02 餐车右登车门 (-254.5) / 03 VIP 左登车门 (-211.4)
-                    ].forEach((dx) => {
-                        ctx.fillStyle = 'rgba(59, 130, 246, 0.28)';
-                        ctx.fillRect(dx, doorY, doorW, doorH);
-                        ctx.strokeStyle = '#3b82f6';
-                        ctx.lineWidth = 2.2;
-                        ctx.strokeRect(dx, doorY, doorW, doorH);
-                        // 中缝示意线（区分双开站台门）
-                        ctx.beginPath();
-                        ctx.moveTo(dx + doorW * 0.5, doorY);
-                        ctx.lineTo(dx + doorW * 0.5, doorY + doorH);
-                        ctx.lineWidth = 1.4;
-                        ctx.stroke();
-                    });
+                    // (4) 原蓝色站台门占位已由独立动态道具层 getEastStationPlatformDoorsProp 正式实装（纯视觉无碰撞）
 
                     ctx.restore();
 
@@ -1364,6 +1302,11 @@ const LEVEL_7_TEST = {
             }),
 
             // =========================================================
+            // 1E-light. 东侧房间 · 车站站台嵌地边缘照明灯带（地面层一部分，蓝银冷白 + 单段做旧闪烁，纯视觉无碰撞）
+            // =========================================================
+            getEastStationPlatformLightingProp(),
+
+            // =========================================================
             // 1E. 东侧房间 · 车站区冬日实装铁道（北侧尽头支线，含道岔/信号灯/车挡/积雪冰面融化，纯视觉无碰撞）
             //     置于装甲列车之前，确保列车上层车体与观测顶自然遮挡铁道南侧道岔边缘
             // =========================================================
@@ -1374,6 +1317,16 @@ const LEVEL_7_TEST = {
             }),
 
             // =========================================================
+            // 1E-doors. 东侧房间 · 车站站台门（三扇连体动态屏蔽门，正常纯银玻璃 + 双向外滑开合，纯视觉无碰撞）
+            // =========================================================
+            getEastStationPlatformDoorsProp(),
+
+            // =========================================================
+            // 1E-console. 东侧房间 · 车站站台行车调度控制台（上层三联大屏 + 下层五台笔电，动态屏显与指示灯，纯视觉无碰撞）
+            // =========================================================
+            getEastStationConsoleProp(),
+
+            // =========================================================
             // 1F. 东侧房间 · 列车区 6 节满编蓝灰迷彩装甲列车（BP-1 重甲 + 现代改装，纯视觉无碰撞）
             //     顺序 SW→NE：01 防空车 / 02 人员车 / 03 通信车 / 04 控制舱 / 05 动力舱 / 06 货舱(车头)
             // =========================================================
@@ -1382,6 +1335,11 @@ const LEVEL_7_TEST = {
                 originY: 1514.2,
                 angle: -0.5824,
             }),
+
+            // =========================================================
+            // 1G. 东侧房间 · 车站站台悬臂吊挂站牌（3D 同透视立杆/横杆/斜拉杆/吊挂灯箱站牌+静态信息屏，跨越列车车顶上方，纯视觉无碰撞）
+            // =========================================================
+            getEastStationOverheadSignProp(),
 
             // =========================================================
             // 2. 4 扇重型自动防爆装甲门 (完全实装自动感应平移门系统，窄型紧凑装甲外壳，翡翠暗绿配色)
