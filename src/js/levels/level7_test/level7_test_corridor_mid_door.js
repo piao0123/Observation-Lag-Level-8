@@ -36,7 +36,7 @@ export const EAST_CORRIDOR_MID_DOOR_SPEC = {
     pulleyRadius: 2.9,      // 主/从动滑轮半径（无打滑角速度联动，转动清晰可辨）
     openDurationSec: 0.72,  // 平稳顺畅开门时长
     closeDurationSec: 0.88, // 略缓平稳关门时长
-    baseFillRgba: 'rgba(166, 214, 255, 0.72)',
+    baseFillRgba: 'rgba(156, 210, 255, 0.36)',
 };
 
 function clamp01(v) {
@@ -303,34 +303,34 @@ function drawSleekGlassLeaf(ctx, S, leafY, isNorthLeaf) {
     const sideTrim = 1.0;              // 精确整数 1.0px（与外框线不互吃，左右严格等宽）
     const endTrim = 1.5;               // 南北端头亮面不锈钢收口条
 
-    // 1) 左右对称柔和贴地暗影（取消单向 +0.8px 右偏影，避免阴影与右包边混在一起造成视觉不等宽）
-    ctx.fillStyle = 'rgba(6, 12, 20, 0.28)';
-    ctx.fillRect(leafX - 0.45, leafY + 0.3, leafW + 0.9, leafH);
-
-    // 2) 整块纯净蓝银玻璃主体（x = 2373.0..2378.0，宽 5.0px）
+    // 1) 整块纯净蓝银玻璃主体几何（x = 2373.0..2378.0，宽 5.0px）
     const gx = leafX + sideTrim;
     const gy = leafY + endTrim;
     const gw = leafW - sideTrim * 2;   // 5.0px
     const gh = leafH - endTrim * 2;    // 40.0px
 
+    // 左右对称柔和贴地暗影（镂空玻璃可视区，避免暗影罩脏下方真实地面与滑轨）
+    ctx.fillStyle = 'rgba(6, 12, 20, 0.28)';
+    ctx.beginPath();
+    ctx.rect(leafX - 0.45, leafY + 0.3, leafW + 0.9, leafH);
+    ctx.rect(gx, gy, gw, gh);
+    ctx.fill('evenodd');
+
+    // 2) 真半透明蓝银玻璃主体（与通道玻璃、站台门透明度对齐）
     ctx.save();
     ctx.beginPath();
     ctx.rect(gx, gy, gw, gh);
     ctx.clip();
 
-    // 2A) 蓝银折中铺色底
+    // 2A) 真半透明蓝银底色
     ctx.fillStyle = S.baseFillRgba;
     ctx.fillRect(gx, gy, gw, gh);
 
-    // 2B) 极薄冷白透底
-    ctx.fillStyle = 'rgba(244, 251, 255, 0.11)';
-    ctx.fillRect(gx, gy, gw, gh);
-
-    // 2C) 玻璃截面横向对称微明暗
+    // 2C) 玻璃截面横向对称微明暗（中部 0.00 完全通透，两侧边缘保留厚切面折光）
     const thickGrad = ctx.createLinearGradient(gx, 0, gx + gw, 0);
     thickGrad.addColorStop(0.00, 'rgba(248, 253, 255, 0.26)');
-    thickGrad.addColorStop(0.28, 'rgba(240, 250, 255, 0.04)');
-    thickGrad.addColorStop(0.72, 'rgba(240, 250, 255, 0.04)');
+    thickGrad.addColorStop(0.28, 'rgba(240, 250, 255, 0.00)');
+    thickGrad.addColorStop(0.72, 'rgba(240, 250, 255, 0.00)');
     thickGrad.addColorStop(1.00, 'rgba(248, 253, 255, 0.26)');
     ctx.fillStyle = thickGrad;
     ctx.fillRect(gx, gy, gw, gh);

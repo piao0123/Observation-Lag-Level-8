@@ -1151,23 +1151,8 @@ const LEVEL_7_TEST = {
                         hpScale,
                     });
 
-                    // (b) 夹层环带折中铺色（位于第 2 层深色地面与第 4–9 层玻璃之间，R=88.0..115.6，仅保留入口门东沿 x>=2514.0 主环带，西侧余角直接删除）：
-                    //     在已确认的透亮浅银明度上微调加入克制暖黄/香槟色调，呈柔和偏黄银色（不过黄、不发绿）
-                    const entryDoorEnd = entryDoorX + entryDoorW; // 2514.0
-                    const dyOutDoorE = Math.sqrt(crROut * crROut - (entryDoorEnd - crCx) * (entryDoorEnd - crCx));
-                    const outAngTopE = Math.atan2(-dyOutDoorE, entryDoorEnd - crCx);
-                    const outAngBotE = Math.atan2(+dyOutDoorE, entryDoorEnd - crCx);
-
-                    ctx.beginPath();
-                    ctx.moveTo(entryDoorEnd, crCy - dyOutDoorE);
-                    ctx.arc(crCx, crCy, crROut, outAngTopE, outAngBotE, false);
-                    ctx.lineTo(entryDoorEnd, corYBot);
-                    ctx.lineTo(inEastBotX, corYBot);
-                    ctx.arc(crCx, crCy, crRIn, inCutAngBot, inCutAngTop, true);
-                    ctx.lineTo(entryDoorEnd, corYTop);
-                    ctx.closePath();
-                    ctx.fillStyle = 'rgba(255, 238, 200, 0.62)';
-                    ctx.fill();
+                    // (b) 主控室环形玻璃夹层底色已并入 getEastControlRoomGlassInterlayerProp 真半透明黄银玻璃层（画在所有地面层之上），
+                    //     此处不再铺设阻挡地面贴图的底层色块，确保下方菱形钢板与相邻船坞/主控室地面清晰透出。
 
                     // (c) 主控室内部金属防滑花纹钢板地板（严格限定在内圈 R=88.0 + 西侧入口门喉道，不侵入玻璃夹层与通道）
                     drawEastControlRoomFloor(ctx, {

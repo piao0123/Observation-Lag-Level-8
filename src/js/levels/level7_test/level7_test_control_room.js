@@ -3070,6 +3070,8 @@ export const EAST_GLASS_INTERLAYER_SPEC = {
     entryDoorX: 2498.0,
     entryDoorW: 16.0,
     paneCount: 12,
+    // 真半透明黄银色玻璃底色（与站台门 0.36–0.40 透明度对齐，透出下方真实地面贴图）
+    baseFillRgba: 'rgba(255, 234, 188, 0.36)',
 };
 
 function drawGlassInterlayerStatic(ctx) {
@@ -3120,20 +3122,19 @@ function drawGlassInterlayerStatic(ctx) {
     ctx.clip();
 
     // =====================================================================
-    // 1. 夹层素色底面：去除原不透明深灰 #242424（避免叠白反光显银灰金属感），
-    //    改为极清透的纯白半透明素底（无灰底色、无标记，让下方暗场自然透出呈白透玻璃观感）
+    // 1. 真半透明黄银色玻璃本体（与站台门 0.36–0.40 透明度齐平，下方菱形钢板与相邻地面清晰透出）
     // =====================================================================
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillStyle = EAST_GLASS_INTERLAYER_SPEC.baseFillRgba;
     ctx.fillRect(-rOut - 2, -rOut - 2, (rOut + 2) * 2, (rOut + 2) * 2);
 
     // =====================================================================
-    // 2. 透明玻璃本体：极薄纯白清透平板玻璃（收轻内外宽灰边渐变，去金属倒角感、不磨砂）
+    // 2. 平板玻璃厚切边折光渐变（中部保持 0.00 完全通透，仅内外截面边缘泛起清亮折射光）
     // =====================================================================
     const glassTint = ctx.createRadialGradient(0, 0, rIn, 0, 0, rOut);
-    glassTint.addColorStop(0.0, 'rgba(255, 255, 255, 0.15)');   // 内边厚玻璃截面轻薄纯白折射
-    glassTint.addColorStop(0.10, 'rgba(255, 255, 255, 0.06)');  // 中部极清透微白平板玻璃（合并透出 ~86%）
-    glassTint.addColorStop(0.90, 'rgba(255, 255, 255, 0.06)');
-    glassTint.addColorStop(1.0, 'rgba(255, 255, 255, 0.15)');   // 外边厚玻璃截面轻薄纯白折射
+    glassTint.addColorStop(0.0, 'rgba(255, 248, 232, 0.24)');   // 内边厚玻璃截面折射
+    glassTint.addColorStop(0.12, 'rgba(255, 248, 232, 0.00)');  // 中部零额外遮挡，清晰透出地面
+    glassTint.addColorStop(0.88, 'rgba(255, 248, 232, 0.00)');
+    glassTint.addColorStop(1.0, 'rgba(255, 248, 232, 0.24)');   // 外边厚玻璃截面折射
     ctx.fillStyle = glassTint;
     ctx.fillRect(-rOut - 2, -rOut - 2, (rOut + 2) * 2, (rOut + 2) * 2);
 
@@ -3428,7 +3429,7 @@ function drawGlassInterlayerStatic(ctx) {
 export function getEastControlRoomGlassInterlayerProp(opts = {}) {
     const crCx = opts.crCx ?? EAST_GLASS_INTERLAYER_SPEC.crCx;
     const crCy = opts.crCy ?? EAST_GLASS_INTERLAYER_SPEC.crCy;
-    const cacheKey = `__l8EastGlassInterlayerStatic_v12_${crCx.toFixed(1)}_${crCy.toFixed(1)}`;
+    const cacheKey = `__l8EastGlassInterlayerStatic_v13_${crCx.toFixed(1)}_${crCy.toFixed(1)}`;
     const halfBox = 124;
     const boxSize = halfBox * 2; // 248
 

@@ -45,7 +45,7 @@ export const EAST_CONTROL_ENTRY_DOOR_SPEC = {
     redLineX: 2510.8,             // 新旧设施分界红虚线 X（紧贴滑轨东沿 2509.3，闭门被 2499..2513 门扇完全盖住）
     glassPaneLength: 40.0,        // 中部厚重纯银防弹玻璃长 40.0px（相对门扇 y = 21..61）
     glassPaneThickness: 9.2,      // 厚重防弹玻璃净宽 9.2px（外加厚压条框总宽 11.4px）
-    silverGlassRgba: 'rgba(218, 224, 232, 0.80)', // 第三种中性纯银（无蓝偏、无黄偏）
+    silverGlassRgba: 'rgba(218, 224, 232, 0.38)', // 第三种中性纯银真半透明（对齐站台门 0.36–0.40，透出下方真实门槛与地面）
     openDurationSec: 1.65,        // 手轮解锁退锁舌 + 密封泄压 + 重型液压滑开总时长
     closeDurationSec: 1.80,       // 重型液压滑回 + 压紧锁舌回压排气 + 锁轮总时长
     unlockEndT: 0.36,             // seqT ∈ [0, 0.36]: 手轮旋转解锁 + 凸轮连杆带动 6 点锁具退回
@@ -80,8 +80,7 @@ function easeHeavyHydraulic(t, accelFrac = 0.26, decelFrac = 0.30) {
     return clamp01(accelArea + cruiseArea + 0.5 * vc * (u + (b / Math.PI) * Math.sin((Math.PI * u) / b)));
 }
 
-function traceRoundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
+function appendRoundRectSubpath(ctx, x, y, w, h, r) {
     if (ctx.roundRect) {
         ctx.roundRect(x, y, w, h, r);
     } else {
@@ -97,6 +96,11 @@ function traceRoundRect(ctx, x, y, w, h, r) {
         ctx.quadraticCurveTo(x, y, x + rr, y);
         ctx.closePath();
     }
+}
+
+function traceRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    appendRoundRectSubpath(ctx, x, y, w, h, r);
 }
 
 // 预烘焙三色状态灯光晕贴图（红锁死 / 橙解锁 / 蓝开启，全链路零 shadowBlur）
@@ -617,10 +621,12 @@ function drawHeavyArmoredSlidingLeaf(ctx, S, state, leafTopY, slide) {
 
     const wheelCy = glassY + glassH + 12.6; // 闭门 y = 1208.6，全开 y = 1138.6（仍在门洞口清晰可见）
 
-    // 1) 厚重门扇对称接地暗影
+    // 1) 厚重门扇对称接地暗影（镂空防弹玻璃视窗区，确保玻璃下方门槛与滑轨真实透出不被阴影压黑）
     ctx.fillStyle = 'rgba(4, 8, 14, 0.52)';
-    traceRoundRect(ctx, leafX - 0.75, leafTopY + 0.6, leafW + 1.5, leafH + 1.0, 2.2);
-    ctx.fill();
+    ctx.beginPath();
+    appendRoundRectSubpath(ctx, leafX - 0.75, leafTopY + 0.6, leafW + 1.5, leafH + 1.0, 2.2);
+    appendRoundRectSubpath(ctx, glassX, glassY, glassW, glassH, 0.9);
+    ctx.fill('evenodd');
 
     // 2) 动态活动锁舌（与手轮和偏心凸轮严格联动：锁死实打实咬合楔座与锁盒，解锁完全退入体腔）
     // 2A) 南端重型双主锁栓（Primary Deadbolts，锁死探出 3.4px 深插南侧钢盒，解锁完全缩回）
@@ -796,12 +802,16 @@ function drawHeavyArmoredSlidingLeaf(ctx, S, state, leafTopY, slide) {
     const frameW = glassW + clampPad * 2; // 11.5px
     const frameH = glassH + clampPad * 2; // 42.3px
 
-    // 6A) 厚重机加工枪灰钢压条固定框（Heavy Bolted Clamping Frame）
+    // 6A) 厚重机加工枪灰钢压条固定框（Heavy Bolted Clamping Frame，镂空中间玻璃孔洞以便真透明透底）
     ctx.fillStyle = '#24303e';
+    ctx.beginPath();
+    appendRoundRectSubpath(ctx, frameX, frameY, frameW, frameH, 1.6);
+    appendRoundRectSubpath(ctx, glassX, glassY, glassW, glassH, 0.9);
+    ctx.fill('evenodd');
+
     ctx.strokeStyle = '#090f17';
     ctx.lineWidth = 0.7;
     traceRoundRect(ctx, frameX, frameY, frameW, frameH, 1.6);
-    ctx.fill();
     ctx.stroke();
 
     // 压条框外缘拉丝亮银倒角棱
@@ -810,25 +820,22 @@ function drawHeavyArmoredSlidingLeaf(ctx, S, state, leafTopY, slide) {
     traceRoundRect(ctx, frameX + 0.5, frameY + 0.5, frameW - 1.0, frameH - 1.0, 1.3);
     ctx.stroke();
 
-    // 6B) 厚重多层纯银色防弹玻璃本体（通道蓝银、主控室黄银之外的第三种中性纯银）
+    // 6B) 厚重多层纯银色防弹玻璃本体（通道蓝银、主控室黄银之外的第三种中性纯银，真半透明透出下方门槛与滑轨）
     ctx.save();
     traceRoundRect(ctx, glassX, glassY, glassW, glassH, 0.9);
     ctx.clip();
 
-    // 深厚装甲玻璃底衬 + 第三种中性纯银主铺色 rgba(218, 224, 232, 0.80)
-    ctx.fillStyle = '#191e25';
-    ctx.fillRect(glassX, glassY, glassW, glassH);
-
+    // 真半透明中性纯银玻璃主铺色 rgba(218, 224, 232, 0.38)（去除原不透明 #191e25 底衬）
     ctx.fillStyle = S.silverGlassRgba;
     ctx.fillRect(glassX, glassY, glassW, glassH);
 
-    // 明显厚于通道玻璃的阶梯 45° 厚切面折射带（1.8px 宽强切面折射 + 切面内折深界线 + 中央高密度纯银夹胶层）
+    // 明显厚于通道玻璃的阶梯 45° 厚切面折射带（1.8px 宽强切面折射 + 切面内折深界线 + 中央 0.00 全通透透底）
     const thickGrad = ctx.createLinearGradient(glassX, 0, glassX + glassW, 0);
     thickGrad.addColorStop(0.00, 'rgba(255, 255, 255, 0.78)'); // 西切面强折光
     thickGrad.addColorStop(0.16, 'rgba(236, 240, 244, 0.36)');
     thickGrad.addColorStop(0.22, 'rgba(30, 35, 42, 0.38)');    // 西切面内折深线（厚玻璃立体感核心）
-    thickGrad.addColorStop(0.32, 'rgba(218, 224, 230, 0.08)'); // 中央厚夹胶纯银芯
-    thickGrad.addColorStop(0.68, 'rgba(218, 224, 230, 0.08)');
+    thickGrad.addColorStop(0.32, 'rgba(218, 224, 230, 0.00)'); // 中央保持通透，透出下方真实地面与导轨
+    thickGrad.addColorStop(0.68, 'rgba(218, 224, 230, 0.00)');
     thickGrad.addColorStop(0.78, 'rgba(30, 35, 42, 0.38)');    // 东切面内折深线
     thickGrad.addColorStop(0.84, 'rgba(236, 240, 244, 0.36)');
     thickGrad.addColorStop(1.00, 'rgba(255, 255, 255, 0.78)'); // 东切面强折光

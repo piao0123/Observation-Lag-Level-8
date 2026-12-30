@@ -36,8 +36,8 @@ export const EAST_CORRIDOR_GLASS_SPEC = {
     hpCx: 2164.3,
     hpCy: 1172.4,
     hpScale: 312.0 * (0.90 + 0.04808 / 0.25096),
-    // 蓝银主控铺色参数（供汇报与排查核对）
-    baseFillRgba: 'rgba(166, 214, 255, 0.72)',
+    // 真半透明蓝银色玻璃底色（与站台门 0.36–0.40 透明度对齐，清晰透出下方菱形钢板与停机坪外沿地面）
+    baseFillRgba: 'rgba(156, 210, 255, 0.36)',
 };
 
 function computeCorridorGlassGeometry() {
@@ -152,25 +152,19 @@ function drawCorridorGlassSegment(ctx, seg) {
     ctx.clip();
 
     // =====================================================================
-    // Layer 3. 蓝银折中铺色底（Record 067 科技蓝银模板，与主控室黄银明度齐平但色相偏冷科技感）
+    // Layer 3. 真半透明蓝银色玻璃本体（与站台门 0.36–0.40 透明度对齐，透出下方真实地面贴图）
     // =====================================================================
     ctx.fillStyle = EAST_CORRIDOR_GLASS_SPEC.baseFillRgba;
     ctx.fillRect(xMin - 4, yLo - 4, (xMax - xMin) + 8, bandH + 8);
 
     // =====================================================================
-    // Layer 4. 极薄冷白素底（复刻主控室 0.08 极薄素底）
-    // =====================================================================
-    ctx.fillStyle = 'rgba(244, 251, 255, 0.08)';
-    ctx.fillRect(xMin - 4, yLo - 4, (xMax - xMin) + 8, bandH + 8);
-
-    // =====================================================================
-    // Layer 5. 平板玻璃厚度渐变（复刻主控室 0.15 / 0.06 / 0.06 / 0.15 结构）
+    // Layer 5. 平板玻璃厚切边折光渐变（中部保持 0.00 完全通透，边缘保留清晰厚度折射）
     // =====================================================================
     const glassTint = ctx.createLinearGradient(0, yIn, 0, yOut);
-    glassTint.addColorStop(0.00, 'rgba(242, 250, 255, 0.15)');
-    glassTint.addColorStop(0.10, 'rgba(242, 250, 255, 0.06)');
-    glassTint.addColorStop(0.90, 'rgba(242, 250, 255, 0.06)');
-    glassTint.addColorStop(1.00, 'rgba(242, 250, 255, 0.15)');
+    glassTint.addColorStop(0.00, 'rgba(242, 250, 255, 0.22)');
+    glassTint.addColorStop(0.12, 'rgba(242, 250, 255, 0.00)');
+    glassTint.addColorStop(0.88, 'rgba(242, 250, 255, 0.00)');
+    glassTint.addColorStop(1.00, 'rgba(242, 250, 255, 0.22)');
     ctx.fillStyle = glassTint;
     ctx.fillRect(xMin - 4, yLo - 4, (xMax - xMin) + 8, bandH + 8);
 
@@ -476,7 +470,7 @@ export function getEastCorridorGlassProp() {
     const by = 1102;
     const bw = 326;
     const bh = 152;
-    const cacheKey = '__l8EastCorridorBlueSilverGlass_v4';
+    const cacheKey = '__l8EastCorridorBlueSilverGlass_v5';
 
     return {
         type: 'east_corridor_glass',
