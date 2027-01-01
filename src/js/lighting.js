@@ -535,9 +535,9 @@
         var pfov = eff ? eff.fov : ((typeof pl.fov === 'number' && pl.fov > 0) ? pl.fov : Math.PI / 2.2);
         var pdist = eff ? eff.viewDistance : ((typeof pl.viewDistance === 'number' && pl.viewDistance > 0) ? pl.viewDistance : 500);
         var pa = pl.angle || 0;
-        // 2026-11-07：L0 玩家视锥是红的，辉光改红跟锥走（之前是绿，叠出来暗黄）；其他关保持绿
+        // 2026-11-07：L0（及 L8 地狱形态）玩家视锥是红的，辉光改红跟锥走（避免叠绿发黄）；其他关保持绿
         // 2026-11-07：辉光顶点跟视锥走，移到眼睛处（前方 10px）
-        var pRgb = (lid === 'level0_test') ? '255,51,68' : '0,255,102';
+        var pRgb = (lid === 'level0_test' || (lid === 'level7_test' && window.__l8HellFormVisualEnabled)) ? '255,51,68' : '0,255,102';
         coneGlow(ctx, pl.x + Math.cos(pa) * 10, pl.y + Math.sin(pa) * 10, pa, pfov / 2, pdist, segs, pRgb, 0.25, _sk);
       }
 

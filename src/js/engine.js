@@ -2385,10 +2385,13 @@ function initMapLayout() {
     } else if (currentLevelId === 'level7_lab' || currentLevelId === 'level7_test') {
         // L7/L8 设计：所有武器开局即解锁（本关不掉落武器，弹药靠击杀掉落补充）
         unlockedWeapons = [WEAPONS.RIFLE.id, WEAPONS.PISTOL.id, WEAPONS.SMG.id, WEAPONS.SNIPER.id, WEAPONS.GRENADE.id];
+        if (currentLevelId !== 'level7_test' && currentWeapon && currentWeapon.isL8HellWeapon) {
+            currentWeapon = WEAPONS.RIFLE;
+        }
     } else {
         // 测试版V2：L1–L6 恢复默认只解锁步枪（撤销 V26 全解锁；其余武器靠关卡掉落解锁）
         unlockedWeapons = [WEAPONS.RIFLE.id];
-        if (!currentWeapon || (currentWeapon.id === WEAPONS.MACHINE_GUN.id || currentWeapon.id === WEAPONS.UAV.id || currentWeapon.id === WEAPONS.TRIPLE_SHOTGUN.id || currentWeapon.id === WEAPONS.RUNE_SCYTHE.id || currentWeapon.id === WEAPONS.LAVA_CIRCLE.id || currentWeapon.id === WEAPONS.SOUL_SIPHON.id)) {
+        if (!currentWeapon || currentWeapon.isL8HellWeapon || (currentWeapon.id === WEAPONS.MACHINE_GUN.id || currentWeapon.id === WEAPONS.UAV.id || currentWeapon.id === WEAPONS.TRIPLE_SHOTGUN.id || currentWeapon.id === WEAPONS.RUNE_SCYTHE.id || currentWeapon.id === WEAPONS.LAVA_CIRCLE.id || currentWeapon.id === WEAPONS.SOUL_SIPHON.id)) {
             currentWeapon = WEAPONS.RIFLE;
         }
     }
@@ -5198,6 +5201,18 @@ window.addEventListener('keydown', e => {
         }
     }
 
+    // L8 地狱形态武器专属选定键位（Q = 三管霰弹枪，F = 转管机枪；不占 1–5 常规武器与 6–8 连杀键位）
+    if (e.code === 'KeyQ') {
+        if (getCurrentLevelId() === 'level7_test') {
+            switchWeapon(L8_HELL_WEAPONS.TRIPLE_SHOTGUN);
+        }
+    }
+    if (e.code === 'KeyF') {
+        if (getCurrentLevelId() === 'level7_test') {
+            switchWeapon(L8_HELL_WEAPONS.MINIGUN);
+        }
+    }
+
     // 实验：L7/L8 步枪快慢机切换（V 键，仅当前武器是步枪时生效）
     if (e.code === 'KeyV') {
         const _lvl = getCurrentLevelId();
@@ -5216,7 +5231,7 @@ window.addEventListener('keydown', e => {
             resetGame();
         } else if (!isPaused) {
             const _lvl = getCurrentLevelId();
-            if (_lvl === 'level7_lab' || _lvl === 'level7_test') {
+            if ((_lvl === 'level7_lab' || _lvl === 'level7_test') && !(currentWeapon && currentWeapon.isL8HellWeapon)) {
                 const currentWpId = (currentWeapon ? currentWeapon.id : 1);
                 const a = __l78AmmoGet(currentWpId);
                 const cap = (L78_MAG_SIZE[currentWpId] || 30);
@@ -5281,7 +5296,30 @@ function setupCanvasListeners() {
                 : [WEAPONS.RIFLE, WEAPONS.PISTOL, WEAPONS.SMG, WEAPONS.SNIPER, WEAPONS.GRENADE];
 
             // Bottom-Left Weapon Box Click Detection
-            if (my >= startY && my <= startY + 46) {
+            if (currentLevelId === 'level7_test') {
+                const l8BoxW = 110, l8BoxH = 45, l8Gap = 8, l8StartX = 25;
+                const l8StartY = height - l8BoxH - 12;
+                if (my >= l8StartY && my <= l8StartY + l8BoxH) {
+                    for (let i = 0; i < normalWps.length; i++) {
+                        const bx = l8StartX + i * (l8BoxW + l8Gap);
+                        if (mx >= bx && mx <= bx + l8BoxW) {
+                            const wp = normalWps[i];
+                            if (unlockedWeapons.includes(wp.id)) {
+                                switchWeapon(wp);
+                                return;
+                            }
+                        }
+                    }
+                    for (let i = 0; i < L8_HELL_WEAPON_UI_SLOTS.length; i++) {
+                        const slot = L8_HELL_WEAPON_UI_SLOTS[i];
+                        const bx = l8StartX + slot.slotIndex * (l8BoxW + l8Gap);
+                        if (mx >= bx && mx <= bx + l8BoxW) {
+                            switchWeapon(slot.weapon);
+                            return;
+                        }
+                    }
+                }
+            } else if (my >= startY && my <= startY + 46) {
                 const boxSize = 46;
                 const gap = 10;
                 const startX = 25;
@@ -5458,6 +5496,8 @@ const WEAPON_NAME_MAP = {
     "榴弹": "Grenade",
     "机枪": "Machine Gun",
     "重型三管猎枪": "Triple Shotgun",
+    "三管霰弹枪": "Triple Shotgun",
+    "转管机枪": "Minigun",
     "符文光镰": "Rune Scythe",
     "地狱熔岩阵": "Lava Circle",
     "灵魂汲取": "Soul Siphon",
@@ -6477,8 +6517,8 @@ function shoot() {
         return;
     }
     
-    // 实验：L7/L8 有限弹药——普通武器每次开火扣 1 发（机枪/UAV 已在上方 return，不会走到这里）
-    if (currentLevelId === 'level7_lab' || currentLevelId === 'level7_test') {
+    // 实验：L7/L8 有限弹药——普通武器每次开火扣 1 发（机枪/UAV/地狱形态武器不走常规弹匣扣弹）
+    if ((currentLevelId === 'level7_lab' || currentLevelId === 'level7_test') && !(currentWeapon && currentWeapon.isL8HellWeapon)) {
         if (!__l78AmmoConsume(currentWeapon.id)) {
             // 换弹中不刷"弹药耗尽"（只在真正无弹时提示）
             if (!__l78Reloading && typeof addLog === 'function') addLog("弹药耗尽！");
@@ -6507,9 +6547,14 @@ function shoot() {
     }
     const worldMouse = getWorldMouse();
     const angle = Math.atan2(worldMouse.y - player.y, worldMouse.x - player.x);
-    // 打击感：枪口火光（2026-11-01）
+    // 打击感：枪口火光（转管机枪与固定击发枪管对齐；其余武器保持原位）
     if (typeof window.__juiceMuzzle === 'function' && activeWeapon.type !== 'grenade') {
-        window.__juiceMuzzle(player.x, player.y, angle);
+        if (activeWeapon && activeWeapon.hellKey === 'minigun') {
+            const mPos = __getL8MinigunFireMuzzleWorld(player.x, player.y, angle);
+            window.__juiceMuzzle(mPos.x, mPos.y, angle);
+        } else {
+            window.__juiceMuzzle(player.x, player.y, angle);
+        }
     }
 
     const isLevel0 = (typeof getCurrentLevelId === 'function' && getCurrentLevelId() === 'level0_test');
@@ -6628,6 +6673,25 @@ function shoot() {
                 });
             }
         }
+    } else if (activeWeapon && activeWeapon.hellKey === 'minigun') {
+        // 转管机枪：子弹固定从第 3 根（12 点位顶部居中偏内）击发枪管口射出，远距微收敛瞄准准星
+        const mPos = __getL8MinigunFireMuzzleWorld(player.x, player.y, angle);
+        const distToMouse = Math.hypot(worldMouse.x - player.x, worldMouse.y - player.y);
+        const fireAngle = (distToMouse > 48)
+            ? Math.atan2(worldMouse.y - mPos.y, worldMouse.x - mPos.x)
+            : angle;
+        playerBullets.push({
+            x: mPos.x,
+            y: mPos.y,
+            startX: mPos.x, startY: mPos.y,
+            vx: Math.cos(fireAngle) * activeWeapon.speed,
+            vy: Math.sin(fireAngle) * activeWeapon.speed,
+            traveled: 0,
+            maxRange: activeWeapon.range,
+            damage: activeWeapon.damage,
+            radius: activeWeapon.radius,
+            penetrations: 1
+        });
     } else {
         playerBullets.push({
             x: player.x + Math.cos(angle) * 24,
@@ -9981,6 +10045,1010 @@ function drawZones() {
 
 
 
+// =========================================================================
+// L8 专属：地狱形态外观（默认常开测试版）+ 地狱形态武器 UI（三管霰弹枪 + 转管机枪）
+// - 正常玩家模型（drawAgent）一笔不动；通过 window.__l8HellFormVisualEnabled 独立切换
+// - 配色完全独立（红框黑底，选中态参照 L0 武器 UI），不共享也不修改 L0–L8 其他任何 UI 的颜色
+// =========================================================================
+window.__l8HellFormVisualEnabled = true;
+
+const L8_HELL_WEAPONS = {
+    TRIPLE_SHOTGUN: {
+        id: 101,
+        name: "三管霰弹枪",
+        nameEn: "Triple Shotgun",
+        range: 380,
+        cooldown: 35,
+        damage: 32,
+        pellets: 12,
+        spread: 0.28,
+        speed: 20,
+        radius: 3.8,
+        type: 'shotgun',
+        isL8HellWeapon: true,
+        hellKey: 'triple_shotgun'
+    },
+    MINIGUN: {
+        id: 102,
+        name: "转管机枪",
+        nameEn: "Minigun",
+        range: 700,
+        cooldown: 5,
+        damage: 24,
+        speed: 21,
+        radius: 3.4,
+        type: 'bullet',
+        isL8HellWeapon: true,
+        hellKey: 'minigun'
+    }
+};
+
+const L8_HELL_WEAPON_UI_THEME = {
+    // 未选中：黑底红标
+    bgFill: 'rgba(22, 6, 8, 0.88)',
+    borderColor: '#FF3344',
+    accentColor: '#FF3344',
+    borderWidth: 1,
+    // 选中态：反色 → 红底黑标（独立配色，不影响其他任何 UI）
+    selectedBgFill: '#FF3344',
+    selectedBorderColor: '#0a0203',
+    selectedBorderWidth: 1.5,
+    selectedIconColor: '#0a0203',
+    selectedTextColor: '#0a0203'
+};
+
+// 转管机枪固定击发枪管规划：6 根并排枪管绕轴旋转，子弹/枪口焰统一从第 3 根（索引 2，顶部居中偏内 12 点位，对齐机匣击针与提把中轴）射出
+const L8_MINIGUN_MOUNT = { x: 2, y: 6.2 };
+const L8_MINIGUN_BARREL_YS = [-4.3, -2.58, -0.86, 0.86, 2.58, 4.3];
+const L8_MINIGUN_FIRE_BARREL_INDEX = 2;
+const L8_MINIGUN_MUZZLE_LOCAL_X = 32.6; // 枪管束口端（机枪局部坐标系）
+
+function __getL8MinigunFireMuzzleWorld(px, py, angle) {
+    const lx = L8_MINIGUN_MOUNT.x + L8_MINIGUN_MUZZLE_LOCAL_X;
+    const ly = L8_MINIGUN_MOUNT.y + L8_MINIGUN_BARREL_YS[L8_MINIGUN_FIRE_BARREL_INDEX];
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    return {
+        x: px + cosA * lx - sinA * ly,
+        y: py + sinA * lx + cosA * ly
+    };
+}
+
+const L8_HELL_WEAPON_UI_SLOTS = [
+    { key: 'triple_shotgun', slotIndex: 5, keyLabel: '[Q]', nameZh: '三管霰弹枪', nameEn: 'TRIPLE SHOTGUN', weapon: L8_HELL_WEAPONS.TRIPLE_SHOTGUN },
+    { key: 'minigun',        slotIndex: 6, keyLabel: '[F]', nameZh: '转管机枪',   nameEn: 'MINIGUN',        weapon: L8_HELL_WEAPONS.MINIGUN }
+];
+
+const __l8HellWeaponIconCache = {};
+
+function __buildL8HellShotgunIconCanvas(iw, ih, color) {
+    const scale = 3;
+    const c = document.createElement('canvas');
+    c.width = iw * scale;
+    c.height = ih * scale;
+    const g = c.getContext('2d');
+    if (!g) return c;
+
+    g.scale(scale, scale);
+    g.fillStyle = color;
+    g.strokeStyle = color;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+
+    // 1. 粗枪管 + 前准星 + 中部照门
+    g.beginPath();
+    g.moveTo(2.4, 5.4);
+    g.lineTo(55.5, 5.4);
+    g.lineTo(55.5, 8.5);
+    g.lineTo(2.4, 8.5);
+    g.quadraticCurveTo(1.5, 8.4, 1.5, 7.0);
+    g.quadraticCurveTo(1.5, 5.5, 2.4, 5.4);
+    g.closePath();
+    g.fill();
+
+    // 枪口前准星
+    g.fillRect(3.4, 4.65, 1.9, 0.85);
+    // 枪管中段准星小凸起
+    g.fillRect(39.1, 4.45, 0.9, 1.0);
+
+    // 2. 渐厚木质护木 + 机匣主体 + 弯握把 + 斜下老式枪托（按正侧剪影一体成形）
+    g.beginPath();
+    g.moveTo(28.8, 8.3);
+    g.quadraticCurveTo(30.2, 9.6, 32.0, 9.8);
+    g.lineTo(48.5, 10.65);
+    g.lineTo(51.5, 11.0);
+    g.lineTo(62.4, 11.0);
+    // 扳机护圈后方进入手枪式弯握把
+    g.quadraticCurveTo(64.8, 12.6, 66.2, 15.8);
+    g.quadraticCurveTo(67.2, 18.4, 68.5, 18.5);
+    g.quadraticCurveTo(70.5, 18.3, 71.1, 16.5);
+    // 枪托下缘斜直向下到托底踵尖
+    g.lineTo(86.1, 22.35);
+    g.quadraticCurveTo(86.9, 22.55, 87.0, 21.7);
+    // 枪托后底板（微前倾，上下圆角）
+    g.lineTo(87.65, 12.2);
+    g.quadraticCurveTo(87.65, 11.2, 86.7, 11.05);
+    // 枪托上缘缓斜回到握把颈部与机匣上斜面
+    g.lineTo(69.6, 8.65);
+    g.quadraticCurveTo(68.2, 8.8, 66.8, 9.15);
+    g.lineTo(60.5, 6.85);
+    g.quadraticCurveTo(57.8, 5.5, 55.2, 5.4);
+    g.lineTo(28.8, 8.3);
+    g.closePath();
+    g.fill();
+
+    // 3. 三个外露弯钩击锤（间距拉清，保证在 90x24 下三枚击锤颗颗数得清）
+    const hammers = [
+        { bx: 53.6, by: 5.55, mx: 54.45, my: 2.8, tx: 53.55, ty: 1.25 },
+        { bx: 56.5, by: 5.95, mx: 57.35, my: 3.35, tx: 56.45, ty: 1.85 },
+        { bx: 59.35, by: 6.5, mx: 60.2, my: 4.0, tx: 59.3, ty: 2.55 }
+    ];
+    // 先在击锤基座之间切清缝隙，避免下采样时粘连
+    g.lineWidth = 1.0;
+    for (let i = 0; i < hammers.length; i++) {
+        const h = hammers[i];
+        g.beginPath();
+        g.moveTo(h.bx, h.by);
+        g.quadraticCurveTo(h.mx, h.my, h.tx, h.ty);
+        g.stroke();
+        // 击锤顶钩小弯头
+        g.beginPath();
+        g.moveTo(h.tx, h.ty);
+        g.lineTo(h.tx - 0.55, h.ty + 0.55);
+        g.stroke();
+    }
+
+    // 4. 扳机护圈（先镂空内部再描框 + 画三道独立扳机）
+    g.save();
+    g.globalCompositeOperation = 'destination-out';
+    g.beginPath();
+    g.ellipse(56.8, 13.0, 5.4, 2.25, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+
+    // 扳机护圈外框
+    g.lineWidth = 1.0;
+    g.beginPath();
+    g.moveTo(49.8, 10.75);
+    g.quadraticCurveTo(51.0, 10.85, 51.35, 12.6);
+    g.quadraticCurveTo(51.8, 15.5, 56.8, 15.5);
+    g.quadraticCurveTo(62.2, 15.5, 62.75, 12.8);
+    g.quadraticCurveTo(63.1, 11.4, 64.1, 11.2);
+    g.stroke();
+
+    // 三道独立弯曲扳机（间距 3.0px，暗缝约 2.1px，数得清）
+    const triggerXs = [53.8, 56.8, 59.8];
+    g.lineWidth = 0.82;
+    for (let i = 0; i < triggerXs.length; i++) {
+        const tx = triggerXs[i];
+        g.beginPath();
+        g.moveTo(tx, 10.85);
+        g.quadraticCurveTo(tx + 0.55, 12.9, tx - 0.15, 14.65);
+        g.stroke();
+    }
+
+    // 5. 底杆开膛杆（护圈底后方垂下，末端水滴形拇指圆头）
+    g.lineWidth = 1.05;
+    g.beginPath();
+    g.moveTo(58.4, 15.4);
+    g.quadraticCurveTo(60.4, 16.0, 60.7, 17.9);
+    g.stroke();
+    g.beginPath();
+    g.ellipse(60.6, 18.65, 1.32, 1.42, 0.18, 0, Math.PI * 2);
+    g.fill();
+
+    // 6. 前后背带环（外圆 + 内部镂空）
+    const swivels = [
+        { x: 20.6, y: 9.25, ro: 1.15, ri: 0.52 },
+        { x: 75.7, y: 19.35, ro: 1.08, ri: 0.48 }
+    ];
+    for (let i = 0; i < swivels.length; i++) {
+        const s = swivels[i];
+        g.beginPath();
+        g.arc(s.x, s.y, s.ro, 0, Math.PI * 2);
+        g.fill();
+    }
+    g.save();
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < swivels.length; i++) {
+        const s = swivels[i];
+        g.beginPath();
+        g.arc(s.x, s.y, s.ri, 0, Math.PI * 2);
+        g.fill();
+    }
+    g.restore();
+
+    return c;
+}
+
+function __buildL8HellMinigunIconCanvas(iw, ih, color) {
+    const scale = 3;
+    const c = document.createElement('canvas');
+    c.width = iw * scale;
+    c.height = ih * scale;
+    const g = c.getContext('2d');
+    if (!g) return c;
+
+    g.scale(scale, scale);
+    g.fillStyle = color;
+    g.strokeStyle = color;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+
+    // 1. 枪管束：三排清晰横线（上下行距留足暗缝，绝不糊成一片）
+    const barrelRows = [
+        { y: 8.2,  h: 1.5 },
+        { y: 11.1, h: 1.3 },
+        { y: 13.8, h: 1.5 }
+    ];
+    for (let i = 0; i < barrelRows.length; i++) {
+        const r = barrelRows[i];
+        g.beginPath();
+        g.roundRect(7.8, r.y, 35.6, r.h, 0.55);
+        g.fill();
+    }
+
+    // 2. 四道竖向固定环（前部三道紧凑 + 中段一道加宽，略探出枪管束上下缘以分清轮廓）
+    const clampRings = [
+        { x: 10.2, w: 1.8 },
+        { x: 14.3, w: 1.8 },
+        { x: 18.6, w: 1.8 },
+        { x: 28.5, w: 2.9 }
+    ];
+    for (let i = 0; i < clampRings.length; i++) {
+        const cr = clampRings[i];
+        g.beginPath();
+        g.roundRect(cr.x, 7.35, cr.w, 8.8, 0.65);
+        g.fill();
+    }
+
+    // 3. 主机匣 / 电机壳体（前阶梯法兰 + 厚实方筒主体 + 后阶梯尾盖）
+    g.beginPath();
+    g.roundRect(42.8, 7.25, 2.5, 9.0, 0.5);
+    g.fill();
+
+    g.beginPath();
+    g.roundRect(44.8, 6.15, 23.4, 10.75, 0.8);
+    g.fill();
+
+    // 机匣前下沿阶梯下唇
+    g.fillRect(45.1, 16.5, 3.8, 1.0);
+    // 机匣后端阶梯块
+    g.fillRect(67.8, 7.5, 1.4, 8.4);
+    g.beginPath();
+    g.roundRect(68.2, 10.9, 2.6, 4.7, 0.4);
+    g.fill();
+
+    // 4. 顶部提把（前竖柱 + 顶横梁 + 后竖柱，中间镂空清晰）
+    g.beginPath();
+    g.moveTo(46.2, 6.35);
+    g.lineTo(46.2, 1.55);
+    g.lineTo(56.8, 1.55);
+    g.quadraticCurveTo(58.4, 1.55, 58.4, 3.05);
+    g.lineTo(58.4, 6.35);
+    g.closePath();
+    g.fill();
+
+    // 镂空提把内窗 + 机匣上沿特征窄横槽
+    g.save();
+    g.globalCompositeOperation = 'destination-out';
+    g.beginPath();
+    g.roundRect(48.4, 3.3, 7.8, 2.85, 0.35);
+    g.fill();
+    g.fillRect(51.6, 7.8, 4.2, 0.85);
+    g.restore();
+
+    // 5. 机匣下方方盒子（圆柱形电瓶侧面投影，按剪影轮廓照原样绘制）
+    g.beginPath();
+    g.moveTo(48.8, 16.65);
+    g.lineTo(67.7, 16.65);
+    g.lineTo(67.7, 21.85);
+    g.lineTo(66.5, 22.8);
+    g.lineTo(49.4, 22.8);
+    g.lineTo(48.8, 22.15);
+    g.closePath();
+    g.fill();
+
+    // 6. 后连接支架 + 下方两道弧形电源线 + 上翘前倾后握把
+    // 后连接横架
+    g.fillRect(70.2, 11.1, 10.6, 1.9);
+    // 后架下方控制块与尾座
+    g.fillRect(76.3, 12.8, 2.7, 3.0);
+    g.fillRect(78.2, 10.9, 3.1, 2.7);
+
+    // 两条下方弧形电缆线
+    g.lineWidth = 0.82;
+    g.beginPath();
+    g.moveTo(68.8, 14.8);
+    g.quadraticCurveTo(72.6, 17.7, 75.8, 14.3);
+    g.stroke();
+
+    g.beginPath();
+    g.moveTo(67.5, 18.2);
+    g.bezierCurveTo(71.8, 18.9, 74.9, 17.9, 76.7, 15.1);
+    g.stroke();
+
+    // 上翘前倾后握把（含前侧拇指扳机凸起与斜切顶帽）
+    g.beginPath();
+    g.moveTo(78.5, 11.4);
+    g.quadraticCurveTo(78.5, 8.2, 76.7, 5.7);
+    // 前侧拇指小扳机凸起
+    g.lineTo(75.55, 5.55);
+    g.lineTo(76.1, 4.45);
+    g.lineTo(74.4, 2.45);
+    g.quadraticCurveTo(74.1, 1.9, 74.8, 1.55);
+    g.lineTo(76.5, 0.95);
+    g.quadraticCurveTo(77.3, 0.75, 77.9, 1.4);
+    g.lineTo(78.9, 2.9);
+    g.quadraticCurveTo(80.8, 6.7, 81.8, 11.35);
+    g.closePath();
+    g.fill();
+
+    return c;
+}
+
+function __getL8HellWeaponIcon(key, iw, ih, color) {
+    const cacheKey = key + '_' + iw + 'x' + ih + '_' + color;
+    if (!__l8HellWeaponIconCache[cacheKey]) {
+        __l8HellWeaponIconCache[cacheKey] = (key === 'triple_shotgun')
+            ? __buildL8HellShotgunIconCanvas(iw, ih, color)
+            : __buildL8HellMinigunIconCanvas(iw, ih, color);
+    }
+    return __l8HellWeaponIconCache[cacheKey];
+}
+
+function drawL8HellWeaponIcons() {
+    if (getCurrentLevelId() !== 'level7_test') return;
+
+    const boxW = 110, boxH = 45;
+    const gap = 8;
+    const startX = 25;
+    const startY = height - boxH - 12;
+    const iw = 90, ih = 24;
+    const theme = L8_HELL_WEAPON_UI_THEME;
+    const isZh = (window.__gameLang === 'zh');
+
+    for (let i = 0; i < L8_HELL_WEAPON_UI_SLOTS.length; i++) {
+        const slot = L8_HELL_WEAPON_UI_SLOTS[i];
+        const x = startX + slot.slotIndex * (boxW + gap);
+        const y = startY;
+        const isSelected = !!(currentWeapon && currentWeapon.id === slot.weapon.id);
+
+        const bgFill = isSelected ? theme.selectedBgFill : theme.bgFill;
+        const borderColor = isSelected ? theme.selectedBorderColor : theme.borderColor;
+        const borderWidth = isSelected ? theme.selectedBorderWidth : theme.borderWidth;
+        const textColor = isSelected ? theme.selectedTextColor : theme.accentColor;
+        const iconColor = isSelected ? theme.selectedIconColor : theme.accentColor;
+
+        ctx.save();
+        // 红框黑底 / L0 风格亮红选中态（独立配色，不影响其他任何 UI）
+        ctx.fillStyle = bgFill;
+        ctx.fillRect(x, y, boxW, boxH);
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = borderWidth;
+        ctx.strokeRect(x, y, boxW, boxH);
+
+        // 武器名（左上，与 L8 现有武器 UI 同字号位置）
+        ctx.fillStyle = textColor;
+        ctx.font = 'bold 9px monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(isZh ? slot.nameZh : slot.nameEn, x + 5, y + 3);
+
+        // 键位编号（右上，[Q] / [F]）
+        ctx.font = '9px monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(slot.keyLabel, x + boxW - 5, y + 3);
+
+        // 居中武器剪影图（90x24，3x 超采样离屏缓存保证细节锐利）
+        const ix = x + (boxW - iw) / 2;
+        const iy = y + 12;
+        const iconCanvas = __getL8HellWeaponIcon(slot.key, iw, ih, iconColor);
+        const prevSmooth = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = true;
+        if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(iconCanvas, 0, 0, iconCanvas.width, iconCanvas.height, ix, iy, iw, ih);
+        ctx.imageSmoothingEnabled = prevSmooth;
+
+        // 弹药标注（右下，与游戏无限弹药规范一致）
+        ctx.fillStyle = textColor;
+        ctx.font = '9px monospace';
+        ctx.textBaseline = 'alphabetic';
+        ctx.textAlign = 'right';
+        ctx.fillText('∞', x + boxW - 5, y + boxH - 4);
+
+        ctx.restore();
+    }
+}
+
+// =========================================================================
+// L8 地狱形态本体外观渲染（独立函数，正常玩家 drawAgent 一笔不动）
+// 体型、步态周期、朝向与正常模型完全一致；支持三种持枪状态切换
+// =========================================================================
+const __l8HellFlameState = {
+    particles: [],
+    lastTime: 0,
+    spawnAcc: 0,
+    lastPx: null,
+    lastPy: null
+};
+
+function __updateL8HellFlames(px, py, angle) {
+    const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+    if (!__l8HellFlameState.lastTime) __l8HellFlameState.lastTime = now;
+    let dt = (now - __l8HellFlameState.lastTime) / 1000;
+    __l8HellFlameState.lastTime = now;
+    if (dt < 0) dt = 0;
+    if (dt > 0.06) dt = 0.06;
+    if (typeof isPaused !== 'undefined' && isPaused) dt = 0;
+
+    // 切关或瞬移时清空旧火苗，避免拉长残影
+    if (__l8HellFlameState.lastPx !== null) {
+        const jumpDist = Math.hypot(px - __l8HellFlameState.lastPx, py - __l8HellFlameState.lastPy);
+        if (jumpDist > 120) __l8HellFlameState.particles.length = 0;
+    }
+    __l8HellFlameState.lastPx = px;
+    __l8HellFlameState.lastPy = py;
+
+    const list = __l8HellFlameState.particles;
+    if (dt > 0) {
+        // 持续沿身体轮廓外缘生成火苗（刻意避开前方持枪扇区，绝不遮挡枪械与轮廓）
+        __l8HellFlameState.spawnAcc += dt * 42;
+        while (__l8HellFlameState.spawnAcc >= 1) {
+            __l8HellFlameState.spawnAcc -= 1;
+            if (list.length >= 28) break;
+            // 在身体轮廓外圈选角，避开枪口正前 ±0.52 rad 扇区
+            let a = Math.random() * Math.PI * 2;
+            let diff = Math.atan2(Math.sin(a - angle), Math.cos(a - angle));
+            if (Math.abs(diff) < 0.52) {
+                a = angle + (diff >= 0 ? 0.52 : -0.52) + (Math.random() * 0.9) * (diff >= 0 ? 1 : -1);
+            }
+            const isEmber = (Math.random() < 0.22);
+            const r = isEmber ? (6 + Math.random() * 6) : (9.5 + Math.random() * 4.5);
+            list.push({
+                x: px + Math.cos(a) * r,
+                y: py + Math.sin(a) * r,
+                vx: (Math.random() - 0.5) * 10,
+                vy: isEmber ? -(34 + Math.random() * 24) : -(22 + Math.random() * 22),
+                age: 0,
+                life: isEmber ? (0.34 + Math.random() * 0.24) : (0.36 + Math.random() * 0.28),
+                size: isEmber ? (1.4 + Math.random() * 1.0) : (3.0 + Math.random() * 2.4),
+                phase: Math.random() * Math.PI * 2,
+                front: isEmber
+            });
+        }
+
+        for (let i = list.length - 1; i >= 0; i--) {
+            const p = list[i];
+            p.age += dt;
+            if (p.age >= p.life) {
+                list.splice(i, 1);
+                continue;
+            }
+            p.x += (p.vx + Math.sin(p.age * 13 + p.phase) * 9) * dt;
+            p.y += p.vy * dt;
+            p.vy *= (1 - 0.45 * dt);
+        }
+    }
+}
+
+function __drawL8HellFlameLayer(frontLayer) {
+    const list = __l8HellFlameState.particles;
+    if (!list.length) return;
+    ctx.save();
+    for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        if (Boolean(p.front) !== frontLayer) continue;
+        const t = p.age / p.life; // 0 -> 1
+        const fadeIn = Math.min(1, t / 0.16);
+        const fadeOut = 1 - Math.pow(t, 1.35);
+        const alpha = fadeIn * fadeOut * (frontLayer ? 0.78 : 0.88);
+        if (alpha <= 0.02) continue;
+
+        const rad = p.size * (1 - 0.58 * t);
+        const tipH = rad * (frontLayer ? 1.5 : 2.15);
+
+        if (frontLayer) {
+            // 极少量的上飘小火星，落在轮廓顶部上方，不盖住身体和枪
+            ctx.fillStyle = t < 0.45
+                ? `rgba(254, 240, 138, ${alpha.toFixed(2)})`
+                : `rgba(249, 115, 22, ${alpha.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+            ctx.fill();
+        } else {
+            // 沿身体轮廓向上窜的橙黄到红渐变火苗舌
+            const grad = ctx.createLinearGradient(p.x, p.y + rad * 0.6, p.x, p.y - tipH);
+            if (t < 0.35) {
+                grad.addColorStop(0, `rgba(253, 224, 71, ${alpha.toFixed(2)})`);
+                grad.addColorStop(0.45, `rgba(249, 115, 22, ${(alpha * 0.95).toFixed(2)})`);
+                grad.addColorStop(1, `rgba(220, 38, 38, ${(alpha * 0.65).toFixed(2)})`);
+            } else {
+                grad.addColorStop(0, `rgba(251, 146, 60, ${alpha.toFixed(2)})`);
+                grad.addColorStop(0.55, `rgba(220, 38, 38, ${(alpha * 0.9).toFixed(2)})`);
+                grad.addColorStop(1, `rgba(127, 29, 29, ${(alpha * 0.35).toFixed(2)})`);
+            }
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y - tipH);
+            ctx.quadraticCurveTo(p.x + rad * 1.15, p.y - rad * 0.1, p.x, p.y + rad * 0.78);
+            ctx.quadraticCurveTo(p.x - rad * 1.15, p.y - rad * 0.1, p.x, p.y - tipH);
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
+    ctx.restore();
+}
+
+// 持枪状态 1：普通武器（位置、角度、尺寸与 L8 正常模型完全一致，配色随地狱形态改为红黑）
+function __drawL8HellNormalGun() {
+    const gunBlack = '#121114';
+    const gunDarkRed = '#3b0d12';
+    const gunCrimson = '#991b1b';
+    const accentRed = '#FF3344';
+
+    ctx.save();
+    ctx.translate(4, 3);
+    // 伸缩枪托（红黑）
+    ctx.fillStyle = gunBlack;
+    ctx.fillRect(-4, -1.5, 4, 3);
+    ctx.fillStyle = gunCrimson;
+    ctx.fillRect(-3, -2, 2.5, 1);
+    // 枪身与机匣（黑底配暗红导轨条）
+    ctx.fillStyle = gunBlack;
+    ctx.fillRect(0, -2, 17, 4);
+    ctx.fillStyle = gunCrimson;
+    ctx.fillRect(1, -0.55, 14.5, 1.1);
+    ctx.strokeStyle = '#050304';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(0, -2, 17, 4);
+    // 弯曲战术弹匣（暗红黑）
+    ctx.fillStyle = gunDarkRed;
+    ctx.beginPath();
+    ctx.moveTo(7, 1);
+    ctx.quadraticCurveTo(8, 5, 10, 8);
+    ctx.lineTo(8, 8.5);
+    ctx.quadraticCurveTo(6, 5, 5, 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#050304';
+    ctx.lineWidth = 0.65;
+    ctx.stroke();
+    // 顶部红点瞄具（黑壳 + 亮红点）
+    ctx.fillStyle = gunBlack;
+    ctx.fillRect(2, -3.2, 7, 1.5);
+    ctx.fillStyle = accentRed;
+    ctx.fillRect(4.5, -3.6, 2, 1);
+    // 侧挂激光器（暗红黑）
+    ctx.fillStyle = gunDarkRed;
+    ctx.fillRect(6, 1.8, 4.5, 1.5);
+    // 快拆消音器（黑身配暗红箍）
+    ctx.fillStyle = gunBlack;
+    ctx.fillRect(17, -2.5, 6, 5);
+    ctx.fillStyle = gunCrimson;
+    ctx.fillRect(17.6, -2.2, 1.2, 4.4);
+    // 枪口红点指示
+    ctx.fillStyle = accentRed;
+    ctx.fillRect(22.5, -0.8, 1.5, 1.6);
+    ctx.restore();
+}
+
+// 持枪状态 2：三管霰弹枪（参考 L0 造型与比例，黑红配色，俯视品字形三根粗枪管严格齐平）
+function __drawL8HellTripleShotgun() {
+    ctx.save();
+    ctx.translate(4, 3);
+
+    // 1. 黑红老式枪托与弯握把
+    ctx.fillStyle = '#240b0e';
+    ctx.beginPath();
+    ctx.moveTo(-4, -2.2);
+    ctx.lineTo(-11.2, -3.3);
+    ctx.lineTo(-12.2, 4.8);
+    ctx.lineTo(-7.2, 5.4);
+    ctx.lineTo(-4, 3.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#070304';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 枪托暗红饰条
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(-10.2, -1.5, 5.5, 2.2);
+
+    // 2. 重型黑铁机匣 + 暗红铆接边框 + 3 个外露击锤
+    ctx.fillStyle = '#15161a';
+    ctx.fillRect(-4.2, -4.3, 9.4, 8.6);
+    ctx.strokeStyle = '#050507';
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(-4.2, -4.3, 9.4, 8.6);
+    // 机匣侧红线装饰
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(-3.2, -3.5, 7.4, 1.0);
+    ctx.fillRect(-3.2, 2.5, 7.4, 1.0);
+
+    // 三个外露击锤（黑底红尖）
+    const hammerYs = [-3.3, -0.9, 1.5];
+    for (let i = 0; i < hammerYs.length; i++) {
+        ctx.fillStyle = '#272930';
+        ctx.fillRect(-5.8, hammerYs[i], 2.1, 1.8);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(-5.8, hammerYs[i] + 0.35, 0.9, 1.1);
+    }
+
+    // 3. 黑红前护木 + 暗红铁箍
+    ctx.fillStyle = '#290d10';
+    ctx.fillRect(2.6, -4.1, 8.6, 8.2);
+    ctx.strokeStyle = '#070304';
+    ctx.lineWidth = 1.0;
+    ctx.strokeRect(2.6, -4.1, 8.6, 8.2);
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(4.6, -4.4, 1.4, 8.8);
+    ctx.fillRect(8.6, -4.4, 1.4, 8.8);
+
+    // 4. 品字形三根粗枪管（下二上一，三根枪口严格齐平在 x = 25.4，中间枪管不突出）
+    const barrelLen = 20.4;
+    const muzzleX = 5 + barrelLen; // 25.4，三管完全齐平
+    const lowerBarrels = [
+        { y: -4.15, h: 2.55 },
+        { y: 1.6,   h: 2.55 }
+    ];
+    for (let i = 0; i < lowerBarrels.length; i++) {
+        const b = lowerBarrels[i];
+        ctx.fillStyle = '#17181d';
+        ctx.fillRect(5, b.y, barrelLen, b.h);
+        // 侧管暗红金属反光棱线
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(5.2, b.y + 0.55, barrelLen - 1.2, 0.75);
+        ctx.strokeStyle = '#050507';
+        ctx.lineWidth = 0.85;
+        ctx.strokeRect(5, b.y, barrelLen, b.h);
+        // 下侧两管枪口
+        ctx.fillStyle = '#050506';
+        ctx.beginPath();
+        ctx.arc(muzzleX, b.y + b.h / 2, 1.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ff3322';
+        ctx.beginPath();
+        ctx.arc(muzzleX, b.y + b.h / 2, 0.52, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // 中央上管（品字顶管：居于两下管正中上方并压住两侧内缝，长度与两下管完全齐平于 muzzleX）
+    ctx.fillStyle = '#050507';
+    ctx.fillRect(5, -2.0, barrelLen, 4.0);
+    ctx.fillStyle = '#1f191c';
+    ctx.fillRect(5, -1.45, barrelLen, 2.9);
+    // 顶管鲜明红金属高光脊与准星
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(5.2, -0.55, barrelLen - 1.2, 1.0);
+    ctx.fillStyle = '#fca5a5';
+    ctx.fillRect(muzzleX - 2.0, -0.35, 1.4, 0.7);
+    ctx.strokeStyle = '#050507';
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(5, -1.45, barrelLen, 2.9);
+    // 顶管枪口（与两下管齐平，三口品字上中下对齐）
+    ctx.fillStyle = '#050506';
+    ctx.beginPath();
+    ctx.arc(muzzleX, 0, 1.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff4422';
+    ctx.beginPath();
+    ctx.arc(muzzleX, 0, 0.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+// 持枪状态 3：转管机枪（六根并排枪管束 + 固定环 + 身体侧后方大机匣与电瓶；固定第 3 根 12 点位枪管击发）
+function __drawL8HellMinigun() {
+    ctx.save();
+    ctx.translate(L8_MINIGUN_MOUNT.x, L8_MINIGUN_MOUNT.y); // 贴右侧腰际平端，机匣与电瓶落在身体侧后方
+
+    // 1. 侧后方圆柱形电瓶组 + 粗电缆（明显在身体侧后方，轮廓利落不琐碎）
+    ctx.fillStyle = '#14151a';
+    ctx.strokeStyle = '#050507';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-12.8, 1.4, 9.6, 6.8, 2.2);
+    ctx.fill();
+    ctx.stroke();
+    // 电瓶两端红黑端盖
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(-12.4, 2.2, 1.5, 5.2);
+    ctx.fillRect(-4.7, 2.2, 1.5, 5.2);
+    // 电瓶连机匣粗电源线
+    ctx.strokeStyle = '#1e2026';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(-6.0, 1.8);
+    ctx.quadraticCurveTo(-5.5, -1.6, -2.5, -1.2);
+    ctx.stroke();
+
+    // 2. 粗壮主机匣（体积明显大于普通武器，黑红硬朗工业块面）
+    ctx.fillStyle = '#181a20';
+    ctx.strokeStyle = '#050507';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-5.8, -4.8, 14.4, 9.8, 1.8);
+    ctx.fill();
+    ctx.stroke();
+    // 机匣暗红装甲侧条
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(-4.4, -3.6, 11.4, 1.3);
+    ctx.fillRect(-4.4, 2.5, 11.4, 1.3);
+    // 机匣顶部提把横梁（供左手前握，中轴对准第 3 根击发枪管）
+    ctx.fillStyle = '#2b2e36';
+    ctx.strokeStyle = '#050507';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(-1.5, -1.8, 7.6, 2.6, 0.9);
+    ctx.fill();
+    ctx.stroke();
+    // 机匣后握把支架
+    ctx.fillStyle = '#1b1d24';
+    ctx.fillRect(-9.2, -1.4, 3.6, 3.0);
+
+    // 3. 六根并排枪管束（黑底托槽 + 六条清晰金属管线 + 四道固定环）
+    ctx.fillStyle = '#050507';
+    ctx.fillRect(8.4, -5.2, 24.4, 10.4);
+
+    // 开火时枪管束呈现轻微旋转明暗流动，同时第 3 根（12 点位击发位）口端带灼热击发口标示
+    const isFiringNow = (typeof player !== 'undefined' && player && player.flashTimer > 0) || (typeof isMouseDown !== 'undefined' && isMouseDown);
+    const spinStep = isFiringNow ? (Math.floor(((typeof performance !== 'undefined') ? performance.now() : Date.now()) / 38) % 6) : 0;
+    const sixYs = L8_MINIGUN_BARREL_YS;
+    for (let i = 0; i < sixYs.length; i++) {
+        const by = sixYs[i] - 0.52;
+        const rotIdx = (i + spinStep) % 6;
+        const isFireBarrel = (i === L8_MINIGUN_FIRE_BARREL_INDEX);
+        if (isFireBarrel && isFiringNow) {
+            ctx.fillStyle = '#a3564c'; // 12 点位击发枪管略带热金属反光
+        } else {
+            ctx.fillStyle = (rotIdx === 0 || rotIdx === 5) ? '#4b535e' : ((rotIdx === 2 || rotIdx === 3) ? '#737d8a' : '#5c6572');
+        }
+        ctx.fillRect(8.6, by, 24.0, 1.05);
+    }
+
+    // 4 道竖向固定环（前部三道 + 中段加宽一道，探出枪管束上下缘）
+    const clampXs = [
+        { x: 16.4, w: 2.5 },
+        { x: 23.2, w: 1.7 },
+        { x: 26.2, w: 1.7 },
+        { x: 29.2, w: 1.9 }
+    ];
+    for (let i = 0; i < clampXs.length; i++) {
+        const c = clampXs[i];
+        ctx.fillStyle = '#121318';
+        ctx.strokeStyle = '#050507';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.roundRect(c.x, -5.85, c.w, 11.7, 0.6);
+        ctx.fill();
+        ctx.stroke();
+        // 固定环中段微弱暗红金属环线
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(c.x + 0.35, -5.2, Math.max(0.6, c.w - 0.7), 10.4);
+    }
+
+    // 第 3 根（固定击发位）枪口端灼红击发口标示
+    const fireBarrelY = sixYs[L8_MINIGUN_FIRE_BARREL_INDEX];
+    ctx.fillStyle = isFiringNow ? '#ff5522' : '#7f1d1d';
+    ctx.fillRect(L8_MINIGUN_MUZZLE_LOCAL_X - 0.7, fireBarrelY - 0.55, 0.9, 1.1);
+
+    ctx.restore();
+}
+
+function drawL8HellFormPlayer(x, y, angle, walkCycle, hp, maxHp, alpha = 1.0) {
+    __updateL8HellFlames(x, y, angle);
+
+    const hellKey = (currentWeapon && currentWeapon.isL8HellWeapon) ? currentWeapon.hellKey : 'normal';
+    const nowSec = ((typeof performance !== 'undefined') ? performance.now() : Date.now()) * 0.001;
+    const auraPulse = 1 + Math.sin(nowSec * 2.6) * 0.06;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // 1. 脚下淡淡的暗红贴地光晕（范围略大于身体投影，克制不浮夸）
+    const auraR = 23 * auraPulse;
+    const auraGrad = ctx.createRadialGradient(x, y, 4, x, y, auraR);
+    auraGrad.addColorStop(0, 'rgba(155, 18, 22, 0.34)');
+    auraGrad.addColorStop(0.58, 'rgba(115, 12, 16, 0.16)');
+    auraGrad.addColorStop(1, 'rgba(70, 6, 10, 0)');
+    ctx.fillStyle = auraGrad;
+    ctx.beginPath();
+    ctx.arc(x, y, auraR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. 身体轮廓外缘向上窜的动态火焰层（位于身体与枪后方，绝不遮挡身体轮廓和手上的枪）
+    __drawL8HellFlameLayer(false);
+
+    // 3. 旋转到玩家朝向坐标系，严格保持与正常模型一致的体型、步态与朝向
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    // 3.1 四肢·双脚（与正常模型同款 walkCycle 步幅，红身黑边）
+    const legOffset = Math.sin(walkCycle) * 5.5;
+    const legGrad = ctx.createLinearGradient(-10, 0, -1, 0);
+    legGrad.addColorStop(0, '#4a060a');
+    legGrad.addColorStop(0.6, '#b91c1c');
+    legGrad.addColorStop(1, '#ef233c');
+
+    ctx.fillStyle = legGrad;
+    ctx.strokeStyle = '#050202';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-9, -11.5 + legOffset, 8, 6, 2.5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.roundRect(-9, 5.5 - legOffset, 8, 6, 2.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // 3.2 躯干（暗红到亮红渐变填充 + 粗黑描边，与正常模型同尺寸）
+    const torsoGrad = ctx.createRadialGradient(2, 0, 1.5, -2, 0, 14);
+    torsoGrad.addColorStop(0, '#ff3b30');
+    torsoGrad.addColorStop(0.55, '#c8141e');
+    torsoGrad.addColorStop(1, '#450509');
+
+    ctx.fillStyle = torsoGrad;
+    ctx.strokeStyle = '#050202';
+    ctx.lineWidth = 2.7;
+    ctx.beginPath();
+    ctx.roundRect(-10, -10, 18, 20, 5.2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 细微肩部肌肉轮廓线（近看分清躯干与双肩，不加任何战术背心/装备杂件）
+    ctx.strokeStyle = 'rgba(20, 2, 4, 0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-4.5, -8.5);
+    ctx.quadraticCurveTo(2.5, -6.5, 4.5, -3.5);
+    ctx.moveTo(-4.5, 8.5);
+    ctx.quadraticCurveTo(2.5, 6.5, 4.5, 3.5);
+    ctx.stroke();
+
+    // 3.3 玩家护盾环保留（若持有护盾，不破坏既有反馈）
+    if (player.shield > 0) {
+        ctx.strokeStyle = '#FF3344';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+
+    // 3.4 四肢·双臂（从双肩连向不同持枪状态的握持位置，红身黑边）
+    let leftHand, rightHand;
+    if (hellKey === 'triple_shotgun') {
+        leftHand = { x: 10.5, y: -1.2 };
+        rightHand = { x: 4.0, y: 3.4 };
+    } else if (hellKey === 'minigun') {
+        leftHand = { x: 8.8, y: 2.2 };
+        rightHand = { x: -3.2, y: 8.0 };
+    } else {
+        leftHand = { x: 14, y: -2 };
+        rightHand = { x: 5, y: 5 };
+    }
+
+    // 上臂连段（在枪下层绘制，避免盖住枪身；暗红到亮红渐变 + 粗黑描边）
+    const armPairs = [
+        { sx: 1.5, sy: -8.4, ex: leftHand.x, ey: leftHand.y },
+        { sx: 1.5, sy: 8.4,  ex: rightHand.x, ey: rightHand.y }
+    ];
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#050202';
+    ctx.lineWidth = 6.2;
+    ctx.beginPath();
+    for (let i = 0; i < armPairs.length; i++) {
+        ctx.moveTo(armPairs[i].sx, armPairs[i].sy);
+        ctx.lineTo(armPairs[i].ex, armPairs[i].ey);
+    }
+    ctx.stroke();
+
+    for (let i = 0; i < armPairs.length; i++) {
+        const a = armPairs[i];
+        const armGrad = ctx.createLinearGradient(a.sx, a.sy, a.ex, a.ey);
+        armGrad.addColorStop(0, '#6e0a10');
+        armGrad.addColorStop(0.55, '#c8141e');
+        armGrad.addColorStop(1, '#ef233c');
+        ctx.strokeStyle = armGrad;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(a.sx, a.sy);
+        ctx.lineTo(a.ex, a.ey);
+        ctx.stroke();
+    }
+
+    // 3.5 三种持枪状态（切换时只换手上的枪，身体外观不变）
+    if (hellKey === 'triple_shotgun') {
+        __drawL8HellTripleShotgun();
+    } else if (hellKey === 'minigun') {
+        __drawL8HellMinigun();
+    } else {
+        __drawL8HellNormalGun();
+    }
+
+    // 3.6 双手握持手掌（暗红到亮红渐变 + 粗黑描边，渐变以各自手心为中心）
+    const hands = [leftHand, rightHand];
+    ctx.strokeStyle = '#050202';
+    ctx.lineWidth = 1.9;
+    for (let i = 0; i < hands.length; i++) {
+        const h = hands[i];
+        const hGrad = ctx.createRadialGradient(h.x + 0.5, h.y - 0.3, 0.4, h.x, h.y, 3.1);
+        hGrad.addColorStop(0, '#ff453a');
+        hGrad.addColorStop(0.6, '#c8141e');
+        hGrad.addColorStop(1, '#5c070d');
+        ctx.fillStyle = hGrad;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 2.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    }
+
+    // 开火枪口焰（跟随当前持枪口位置；转管机枪精确对准第 3 根 12 点位击发枪管口）
+    if (player.flashTimer > 0) {
+        const fx = (hellKey === 'minigun')
+            ? (L8_MINIGUN_MOUNT.x + L8_MINIGUN_MUZZLE_LOCAL_X + 1.4)
+            : (hellKey === 'triple_shotgun' ? 29.4 : 28);
+        const fy = (hellKey === 'minigun')
+            ? (L8_MINIGUN_MOUNT.y + L8_MINIGUN_BARREL_YS[L8_MINIGUN_FIRE_BARREL_INDEX])
+            : 3;
+        const fr = (hellKey === 'minigun') ? 8.2 : (hellKey === 'triple_shotgun' ? 9 : 7.5);
+        ctx.fillStyle = (hellKey === 'normal') ? '#FF9900' : '#FF3300';
+        ctx.beginPath();
+        ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(fx, fy, fr * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // 3.7 头部（红身黑边，与正常头盔同位置同尺寸；无五官细节，只留一对朝前的亮黄/亮白发光眼点）
+    const headGrad = ctx.createRadialGradient(1.5, 0, 1.0, -0.5, 0, 9.2);
+    headGrad.addColorStop(0, '#ff4b3e');
+    headGrad.addColorStop(0.55, '#c8121e');
+    headGrad.addColorStop(1, '#470509');
+
+    ctx.fillStyle = headGrad;
+    ctx.strokeStyle = '#050202';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(-0.5, 0, 8.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 一对发光眼睛（亮黄外晕 + 亮白眼芯，随玩家朝向清晰指示正面方向）
+    const eyeYs = [-2.95, 2.95];
+    for (let i = 0; i < eyeYs.length; i++) {
+        const ey = eyeYs[i];
+        ctx.fillStyle = 'rgba(254, 215, 64, 0.42)';
+        ctx.beginPath();
+        ctx.arc(5.1, ey, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.ellipse(5.3, ey, 1.55, 1.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(5.6, ey, 0.65, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.restore(); // 结束玩家局部坐标系
+
+    // 4. 极少量向上飘散的微小火星（落在人物上方外缘，不遮挡身体与枪）
+    __drawL8HellFlameLayer(true);
+
+    ctx.restore();
+}
+
 function draw() {
     if (!ensureCanvas()) return;
     if (window.__viewState && window.__viewState !== 'playing') {
@@ -11059,8 +12127,9 @@ function draw() {
 
     if (player.hp > 0) {
         // 主角视野范围：先绘制盲区，再在盲区之上绘制主角视锥，确保盲区内主角自己的视角清晰可见
-        const playerFovFill = (levelId === 'level0_test') ? 'rgba(255, 51, 68, 0.28)' : 'rgba(0, 255, 102, 0.28)';
-        const playerFovStroke = (levelId === 'level0_test') ? 'rgba(255, 51, 68, 0.85)' : 'rgba(0, 255, 102, 0.85)';
+        const isRedPlayerFov = (levelId === 'level0_test') || (levelId === 'level7_test' && window.__l8HellFormVisualEnabled);
+        const playerFovFill = isRedPlayerFov ? 'rgba(255, 51, 68, 0.28)' : 'rgba(0, 255, 102, 0.28)';
+        const playerFovStroke = isRedPlayerFov ? 'rgba(255, 51, 68, 0.85)' : 'rgba(0, 255, 102, 0.85)';
         const effFov = getPlayerEffectiveFOV();
         const playerEye = fovEyePoint(player.x, player.y, player.angle, 10);
         drawTacticalFOV(playerEye.x, playerEye.y, player.angle, effFov.fov, effFov.viewDistance, playerFovFill, playerFovStroke);
@@ -11349,7 +12418,11 @@ function draw() {
             ctx.strokeStyle = reticleColor; ctx.setLineDash([]);
             ctx.beginPath(); ctx.arc(worldMouse.x, worldMouse.y, 6, 0, Math.PI*2); ctx.stroke();
         }
-        drawAgent(player.x, player.y, player.angle, true, player.walkCycle, false, player.hp, player.maxHp, 0, 1.0);
+        if (levelId === 'level7_test' && window.__l8HellFormVisualEnabled) {
+            drawL8HellFormPlayer(player.x, player.y, player.angle, player.walkCycle, player.hp, player.maxHp, 1.0);
+        } else {
+            drawAgent(player.x, player.y, player.angle, true, player.walkCycle, false, player.hp, player.maxHp, 0, 1.0);
+        }
         if (player.rootTimer > 0) {
             ctx.save();
             ctx.translate(player.x, player.y);
@@ -11637,6 +12710,7 @@ function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     try {
         drawWeaponIcons();
+        drawL8HellWeaponIcons();
         drawGasMaskHud();
         drawReloadProgress();
     } catch (e) {

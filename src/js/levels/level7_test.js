@@ -46,8 +46,9 @@ const LEVEL_7_TEST = {
     themeColor: "#022c22",
     gridColor: "rgba(16, 185, 129, 0.22)",
     accentColor: "#10b981",
-    // 测试临时出生点：右侧房间中部空地，方便规划与测试右侧房间；原出生点 { x: 1600, y: 900 }，测完改回
-    playerStart: { x: 2310, y: 1180 },
+    // 【临时出生点】暂改回左侧房间中部空地（方便查看地狱形态武器 UI 效果，测试完需改回）
+    // 上一次临时坐标（右侧房间）：{ x: 2310, y: 1180 }；原默认出生点（中间房间）：{ x: 1600, y: 900 }
+    playerStart: { x: 805, y: 1200 },
 
     getMapLayout: (width, height) => {
         const cx = 1600;
